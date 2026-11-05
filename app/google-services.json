@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "726091366476",
+    "project_id": "gertie-rswnvf",
+    "storage_bucket": "gertie-rswnvf.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:726091366476:android:d80bf555996cc6856df4e9",
+        "android_client_info": {
+          "package_name": "com.scoutingnvf.gertiept"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDSJwl0eHfUnt5SYhJx5Or7sjdiSVfHNnA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,1205 @@
+package com.scoutingnvf.gertiept.ui
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.PersistentCacheSettings
+import com.scoutingnvf.gertiept.data.SampleData
+import com.scoutingnvf.gertiept.model.CalculatedSummary
+import com.scoutingnvf.gertiept.model.CampEdition
+import com.scoutingnvf.gertiept.model.CategoryWeight
+import com.scoutingnvf.gertiept.model.JuryMember
+import com.scoutingnvf.gertiept.model.Patrol
+import com.scoutingnvf.gertiept.model.Program
+import com.scoutingnvf.gertiept.model.RolePermission
+import com.scoutingnvf.gertiept.model.ScoreAuditLog
+import com.scoutingnvf.gertiept.model.ScoreEntry
+import com.scoutingnvf.gertiept.model.ScoringAspect
+import com.scoutingnvf.gertiept.model.Subcamp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlin.getValue
+import kotlin.math.roundToInt
+
+sealed interface LoginResult {
+    data class Success(val user: JuryMember) : LoginResult
+    data class MustChangePin(val user: JuryMember) : LoginResult
+    data class Error(val message: String) : LoginResult
+}
+
+class CampViewModel : ViewModel() {
+
+    private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
+    private var prefs: SharedPreferences? = null
+    private var userSelectedEditionId: String? = null
+
+    // Geregistreerde gebruikers (juryleden & beheerder)
+    private val _users = MutableStateFlow<List<JuryMember>>(SampleData.defaultJuryMembers)
+    val users: StateFlow<List<JuryMember>> = _users.asStateFlow()
+
+    // Huidig ingelogde jurylid
+    private val _currentJuryMember = MutableStateFlow<JuryMember?>(null)
+    val currentJuryMember: StateFlow<JuryMember?> = _currentJuryMember.asStateFlow()
+
+    // Rechten per medewerkersrol
+    private val _rolePermissions = MutableStateFlow<List<RolePermission>>(SampleData.defaultRolePermissions)
+    val rolePermissions: StateFlow<List<RolePermission>> = _rolePermissions.asStateFlow()
+
+    // Kamp-Edities
+    private val _campEditions = MutableStateFlow<List<CampEdition>>(emptyList())
+    val campEditions: StateFlow<List<CampEdition>> = _campEditions.asStateFlow()
+
+    private val _activeEditionId = MutableStateFlow<String>("")
+    val activeEditionId: StateFlow<String> = _activeEditionId.asStateFlow()
+
+    // Actieve kamp-data stateflows
+    private val _subcamps = MutableStateFlow<List<Subcamp>>(emptyList())
+    val subcamps: StateFlow<List<Subcamp>> = _subcamps.asStateFlow()
+
+    private val _aspects = MutableStateFlow<List<ScoringAspect>>(emptyList())
+    val aspects: StateFlow<List<ScoringAspect>> = _aspects.asStateFlow()
+
+    private val _programs = MutableStateFlow<List<Program>>(emptyList())
+    val programs: StateFlow<List<Program>> = _programs.asStateFlow()
+
+    private val _patrols = MutableStateFlow<List<Patrol>>(emptyList())
+    val patrols: StateFlow<List<Patrol>> = _patrols.asStateFlow()
+
+    private val _scores = MutableStateFlow<List<ScoreEntry>>(emptyList())
+    val scores: StateFlow<List<ScoreEntry>> = _scores.asStateFlow()
+
+    private val _categoryWeights = MutableStateFlow<List<CategoryWeight>>(emptyList())
+    val categoryWeights: StateFlow<List<CategoryWeight>> = _categoryWeights.asStateFlow()
+
+    // Audit Logboek & Notificaties voor score-wijzigingen na >= 15 minuten
+    private val _scoreAuditLogs = MutableStateFlow<List<ScoreAuditLog>>(emptyList())
+    val scoreAuditLogs: StateFlow<List<ScoreAuditLog>> = _scoreAuditLogs.asStateFlow()
+
+    private val _auditNotificationsEnabled = MutableStateFlow<Boolean>(true)
+    val auditNotificationsEnabled: StateFlow<Boolean> = _auditNotificationsEnabled.asStateFlow()
+
+    private val _auditLoggingEnabled = MutableStateFlow<Boolean>(true)
+    val auditLoggingEnabled: StateFlow<Boolean> = _auditLoggingEnabled.asStateFlow()
+
+    private val _latestAuditNotification = MutableStateFlow<ScoreAuditLog?>(null)
+    val latestAuditNotification: StateFlow<ScoreAuditLog?> = _latestAuditNotification.asStateFlow()
+
+    // Berekende totaalscores & Tijdstempel van laatste herberekening
+    private val _calculatedSummary = MutableStateFlow<CalculatedSummary>(CalculatedSummary())
+    val calculatedSummary: StateFlow<CalculatedSummary> = _calculatedSummary.asStateFlow()
+
+    private val _isCalculatingScores = MutableStateFlow<Boolean>(false)
+    val isCalculatingScores: StateFlow<Boolean> = _isCalculatingScores.asStateFlow()
+
+    private var activeEditionListeners = mutableListOf<ListenerRegistration>()
+
+    init {
+        try {
+            val settings = FirebaseFirestoreSettings.Builder()
+                .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
+                .build()
+            db.firestoreSettings = settings
+        } catch (_: Exception) {
+            // Instellingen reeds geconfigureerd
+        }
+
+        try {
+            startRealtimeSync()
+        } catch (_: Exception) {
+            // Fallback naar SampleData indien Firestore niet bereikbaar is
+        }
+    }
+
+    fun initSessionPersistence(context: Context) {
+        prefs = context.getSharedPreferences("gertie_session", Context.MODE_PRIVATE)
+        val savedUserId = prefs?.getString("logged_in_user_id", null)
+        val savedEditionId = prefs?.getString("active_edition_id", null)
+
+        if (!savedEditionId.isNullOrBlank()) {
+            userSelectedEditionId = savedEditionId
+            _activeEditionId.value = savedEditionId
+        }
+
+        _auditNotificationsEnabled.value = prefs?.getBoolean("audit_notifications_enabled", true) ?: true
+        _auditLoggingEnabled.value = prefs?.getBoolean("audit_logging_enabled", true) ?: true
+
+        if (!savedUserId.isNullOrBlank()) {
+            val user = _users.value.find { it.id == savedUserId }
+            if (user != null) {
+                _currentJuryMember.value = user
+            } else {
+                // Fallback: Als we de lijst met gebruikers nog niet hebben binnengehaald,
+                // maak een tijdelijk profiel aan zodat de sessie instant doorstart.
+                // Dit wordt overschreven zodra de realtime Firebase sync binnenkomt.
+                val temporaryUser = JuryMember(
+                    id = savedUserId,
+                    name = prefs?.getString("logged_in_user_name", "Beheerder") ?: "Beheerder",
+                    role = prefs?.getString("logged_in_user_role", "OrganisatieTeam") ?: "OrganisatieTeam",
+                    isAdmin = prefs?.getBoolean("logged_in_user_is_admin", true) ?: true,
+                    mustChangePin = false
+                )
+                _currentJuryMember.value = temporaryUser
+            }
+        }
+    }
+
+    // --- Firestore Realtime Sync Startup ---
+    private fun startRealtimeSync() {
+        // 1. Luister naar Gebruikers
+        db.collection("users").addSnapshotListener { snapshot, error ->
+            if (error != null) return@addSnapshotListener
+            try {
+                if (snapshot != null && !snapshot.isEmpty) {
+                    val list: List<JuryMember> = snapshot.toObjects(JuryMember::class.java)
+                    if (list.isNotEmpty()) {
+                        _users.value = list
+                        val savedUserId = prefs?.getString("logged_in_user_id", null)
+                        if (!savedUserId.isNullOrBlank() && _currentJuryMember.value == null) {
+                            val savedUser = list.find { it.id == savedUserId }
+                            if (savedUser != null) {
+                                _currentJuryMember.value = savedUser
+                            }
+                        }
+                    }
+                } else if (snapshot != null && snapshot.isEmpty) {
+                    SampleData.defaultJuryMembers.forEach { user ->
+                        db.collection("users").document(user.id).set(user)
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+
+        // 2. Luister naar Rollen & Rechten
+        db.collection("rolePermissions").addSnapshotListener { snapshot, error ->
+            if (error != null) return@addSnapshotListener
+            try {
+                if (snapshot != null && !snapshot.isEmpty) {
+                    val list = snapshot.toObjects(RolePermission::class.java)
+                    if (list.isNotEmpty()) _rolePermissions.value = list
+                } else if (snapshot != null && snapshot.isEmpty) {
+                    SampleData.defaultRolePermissions.forEach { perm ->
+                        db.collection("rolePermissions").document(perm.roleName).set(perm)
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+
+        // 3. Luister naar Kamp-Edities
+        db.collection("editions").addSnapshotListener { snapshot, error ->
+            if (error != null) return@addSnapshotListener
+            try {
+                if (snapshot != null && !snapshot.isEmpty) {
+                    val list = snapshot.toObjects(CampEdition::class.java)
+                    if (list.isNotEmpty()) {
+                        _campEditions.value = list
+
+                        val preferredId = userSelectedEditionId ?: prefs?.getString("active_edition_id", null) ?: _activeEditionId.value
+                        val targetId = if (list.any { it.id == preferredId }) preferredId else list.first().id
+
+                        if (_activeEditionId.value != targetId || activeEditionListeners.isEmpty()) {
+                            _activeEditionId.value = targetId
+                            val ed = list.find { it.id == targetId } ?: list.first()
+                            syncActiveEditionState(ed)
+                            listenToActiveEditionSubcollections(targetId)
+                        }
+                    }
+                } else if (snapshot != null && snapshot.isEmpty) {
+                    _campEditions.value = emptyList()
+                    _activeEditionId.value = ""
+                    _subcamps.value = emptyList()
+                    _aspects.value = emptyList()
+                    _programs.value = emptyList()
+                    _patrols.value = emptyList()
+                    _scores.value = emptyList()
+                    _categoryWeights.value = emptyList()
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun listenToActiveEditionSubcollections(editionId: String) {
+        activeEditionListeners.forEach { it.remove() }
+        activeEditionListeners.clear()
+
+        val edRef = db.collection("editions").document(editionId)
+
+        // Subkampen
+        activeEditionListeners.add(
+            edRef.collection("subcamps").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    val list = snapshot.toObjects(Subcamp::class.java)
+                    _subcamps.value = list
+                } catch (_: Exception) {}
+            }
+        )
+
+        // Aspecten/Onderdelen
+        activeEditionListeners.add(
+            edRef.collection("aspects").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    val list = snapshot.toObjects(ScoringAspect::class.java)
+                    _aspects.value = list
+                } catch (_: Exception) {}
+            }
+        )
+
+        // Programma
+        activeEditionListeners.add(
+            edRef.collection("programs").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    val list = snapshot.toObjects(Program::class.java)
+                    _programs.value = list
+                } catch (_: Exception) {}
+            }
+        )
+
+        // PaRoBa's
+        activeEditionListeners.add(
+            edRef.collection("patrols").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    val list = snapshot.toObjects(Patrol::class.java)
+                    _patrols.value = list
+                } catch (_: Exception) {}
+            }
+        )
+
+        // Scores
+        activeEditionListeners.add(
+            edRef.collection("scores").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    val list = snapshot.toObjects(ScoreEntry::class.java)
+                    _scores.value = list
+                } catch (_: Exception) {}
+            }
+        )
+
+        // CategoryWeights (Sleutel)
+        activeEditionListeners.add(
+            edRef.collection("categoryWeights").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    val list = snapshot.toObjects(CategoryWeight::class.java)
+                    if (list.isNotEmpty()) {
+                        _categoryWeights.value = list
+                    } else {
+                        _categoryWeights.value = SampleData.defaultCategoryWeights
+                    }
+                } catch (_: Exception) {}
+            }
+        )
+
+        // Score Audit Logs
+        activeEditionListeners.add(
+            edRef.collection("auditLogs").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    val list = snapshot.toObjects(ScoreAuditLog::class.java)
+                    _scoreAuditLogs.value = list.sortedByDescending { it.newSavedTimestamp }
+                } catch (_: Exception) {}
+            }
+        )
+
+        // Berekende Totaalscores & Tijdstempel
+        activeEditionListeners.add(
+            edRef.collection("calculatedState").document("summary").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    val summary = snapshot.toObject(CalculatedSummary::class.java)
+                    if (summary != null) {
+                        _calculatedSummary.value = summary
+                    }
+                } catch (_: Exception) {}
+            }
+        )
+    }
+
+    private fun saveEditionToFirestore(edition: CampEdition) {
+        try {
+            val edRef = db.collection("editions").document(edition.id)
+            val cleanEdition = edition.copy(
+                subcamps = emptyList(),
+                aspects = emptyList(),
+                programs = emptyList(),
+                patrols = emptyList(),
+                scores = emptyList(),
+                categoryWeights = emptyList()
+            )
+            edRef.set(cleanEdition)
+
+            edition.subcamps.forEach { edRef.collection("subcamps").document(it.id).set(it) }
+            edition.aspects.forEach { edRef.collection("aspects").document(it.id).set(it) }
+            edition.programs.forEach { edRef.collection("programs").document(it.id).set(it) }
+            edition.patrols.forEach { edRef.collection("patrols").document(it.id).set(it) }
+            edition.scores.forEach { edRef.collection("scores").document(it.id).set(it) }
+            edition.categoryWeights.forEach { edRef.collection("categoryWeights").document(it.categoryName).set(it) }
+        } catch (_: Exception) {}
+    }
+
+    // --- Kamp-Edities Beheer ---
+    fun selectCampEdition(editionId: String) {
+        val edition = _campEditions.value.find { it.id == editionId } ?: return
+        userSelectedEditionId = editionId
+        _activeEditionId.value = editionId
+        prefs?.edit()?.putString("active_edition_id", editionId)?.apply()
+        syncActiveEditionState(edition)
+        listenToActiveEditionSubcollections(editionId)
+    }
+
+    fun addCampEdition(
+        year: Int,
+        name: String,
+        startDate: String,
+        endDate: String,
+        copyFromCurrent: Boolean = true
+    ): Result<Unit> {
+        val trimmedName = name.trim().ifBlank { "RSW $year" }
+        val cleanNameForId = trimmedName
+            .replace(Regex("[^a-zA-Z0-9_]"), "_")
+            .replace(Regex("_+"), "_")
+            .trim('_')
+        val id = "${year}_${cleanNameForId}"
+
+        val exists = _campEditions.value.any {
+            it.id.equals(id, ignoreCase = true) ||
+            (it.year == year && it.name.trim().equals(trimmedName, ignoreCase = true))
+        }
+        if (exists) {
+            return Result.failure(IllegalArgumentException("Er bestaat al een kamp '$trimmedName' in het jaar $year."))
+        }
+
+        val current = _campEditions.value.find { it.id == _activeEditionId.value }
+        val newEdition = CampEdition(
+            id = id,
+            year = year,
+            name = trimmedName,
+            startDate = startDate.trim().ifBlank { "$year-04-09" },
+            endDate = endDate.trim().ifBlank { "$year-04-11" },
+            subcamps = if (copyFromCurrent && current != null) current.subcamps else emptyList(),
+            aspects = if (copyFromCurrent && current != null) current.aspects else emptyList(),
+            programs = if (copyFromCurrent && current != null) current.programs else emptyList(),
+            patrols = if (copyFromCurrent && current != null) current.patrols else emptyList(),
+            scores = emptyList(),
+            categoryWeights = if (copyFromCurrent && current != null) current.categoryWeights else emptyList()
+        )
+
+        _campEditions.update { it + newEdition }
+        saveEditionToFirestore(newEdition)
+        selectCampEdition(newEdition.id)
+        return Result.success(Unit)
+    }
+
+    fun updateCampEdition(updated: CampEdition) {
+        _campEditions.update { list ->
+            list.map { if (it.id == updated.id) updated else it }
+        }
+        try {
+            val cleanEdition = updated.copy(
+                subcamps = emptyList(),
+                aspects = emptyList(),
+                programs = emptyList(),
+                patrols = emptyList(),
+                scores = emptyList(),
+                categoryWeights = emptyList()
+            )
+            db.collection("editions").document(updated.id).set(cleanEdition)
+        } catch (_: Exception) {}
+        if (_activeEditionId.value == updated.id) {
+            syncActiveEditionState(updated)
+        }
+    }
+
+    fun deleteCampEdition(editionId: String): Boolean {
+        _campEditions.update { list -> list.filterNot { it.id == editionId } }
+
+        try {
+            val edRef = db.collection("editions").document(editionId)
+
+            // Verwijder alle sub-collecties van deze editie via WriteBatch voor stabiliteit
+            val subcollectionNames = listOf("subcamps", "aspects", "programs", "patrols", "scores", "categoryWeights")
+            subcollectionNames.forEach { subName ->
+                edRef.collection(subName).get().addOnSuccessListener { snapshot ->
+                    if (snapshot != null && !snapshot.isEmpty) {
+                        val batch = db.batch()
+                        snapshot.documents.forEach { doc ->
+                            batch.delete(doc.reference)
+                        }
+                        batch.commit()
+                    }
+                }
+            }
+
+            // Verwijder het hoofd-document van de editie
+            edRef.delete()
+        } catch (_: Exception) {}
+
+        if (_activeEditionId.value == editionId) {
+            val remaining = _campEditions.value.firstOrNull()
+            if (remaining != null) {
+                selectCampEdition(remaining.id)
+            } else {
+                _activeEditionId.value = ""
+                _subcamps.value = emptyList()
+                _aspects.value = emptyList()
+                _programs.value = emptyList()
+                _patrols.value = emptyList()
+                _scores.value = emptyList()
+                _categoryWeights.value = emptyList()
+            }
+        }
+        return true
+    }
+
+    private fun syncActiveEditionState(edition: CampEdition) {
+        if (edition.subcamps.isNotEmpty()) _subcamps.value = edition.subcamps
+        if (edition.aspects.isNotEmpty()) _aspects.value = edition.aspects
+        if (edition.programs.isNotEmpty()) _programs.value = edition.programs
+        if (edition.patrols.isNotEmpty()) _patrols.value = edition.patrols
+        if (edition.scores.isNotEmpty()) _scores.value = edition.scores
+        if (edition.categoryWeights.isNotEmpty()) _categoryWeights.value = edition.categoryWeights
+    }
+
+    private fun updateActiveEditionData(transform: (CampEdition) -> CampEdition) {
+        val currentId = _activeEditionId.value
+        _campEditions.update { list ->
+            list.map { edition ->
+                if (edition.id == currentId) {
+                    val updated = transform(edition)
+                    syncActiveEditionState(updated)
+                    updated
+                } else {
+                    edition
+                }
+            }
+        }
+    }
+
+    // --- Authenticatie & Gebruikersbeheer ---
+    fun login(name: String, pin: String): LoginResult {
+        val trimmedName = name.trim()
+        val user = _users.value.find { it.name.equals(trimmedName, ignoreCase = true) }
+            ?: return LoginResult.Error("Gebruiker '$trimmedName' niet gevonden.\nVraag een beheerder om je toe te voegen.")
+
+        if (user.pin != pin.trim()) {
+            return LoginResult.Error("Onjuiste pincode voor ${user.name}.")
+        }
+
+        if (user.mustChangePin) {
+            return LoginResult.MustChangePin(user)
+        }
+
+        _currentJuryMember.value = user
+        prefs?.edit()?.apply {
+            putString("logged_in_user_id", user.id)
+            putString("logged_in_user_name", user.name)
+            putString("logged_in_user_role", user.role)
+            putBoolean("logged_in_user_is_admin", user.isAdmin)
+            apply()
+        }
+        return LoginResult.Success(user)
+    }
+
+    fun completePinChangeAndLogin(user: JuryMember, newPin: String): Boolean {
+        if (newPin.isBlank() || newPin.trim() == "0000") {
+            return false
+        }
+        val updatedUser = user.copy(pin = newPin.trim(), mustChangePin = false)
+        _users.update { list ->
+            list.map { if (it.id == user.id) updatedUser else it }
+        }
+        try {
+            db.collection("users").document(updatedUser.id).set(updatedUser)
+        } catch (_: Exception) {}
+        _currentJuryMember.value = updatedUser
+        prefs?.edit()?.apply {
+            putString("logged_in_user_id", updatedUser.id)
+            putString("logged_in_user_name", updatedUser.name)
+            putString("logged_in_user_role", updatedUser.role)
+            putBoolean("logged_in_user_is_admin", updatedUser.isAdmin)
+            apply()
+        }
+        return true
+    }
+
+    fun logout() {
+        prefs?.edit()?.apply {
+            remove("logged_in_user_id")
+            remove("logged_in_user_name")
+            remove("logged_in_user_role")
+            remove("logged_in_user_is_admin")
+            apply()
+        }
+        _currentJuryMember.value = null
+    }
+
+    // --- Rechtenbeheer ---
+    fun updateRolePermission(updated: RolePermission) {
+        _rolePermissions.update { list ->
+            list.map { if (it.roleName.equals(updated.roleName, ignoreCase = true)) updated else it }
+        }
+        try {
+            db.collection("rolePermissions").document(updated.roleName).set(updated)
+        } catch (_: Exception) {}
+    }
+
+    fun resetRolePermissionsToDefault() {
+        _rolePermissions.value = SampleData.defaultRolePermissions
+        try {
+            SampleData.defaultRolePermissions.forEach { perm ->
+                db.collection("rolePermissions").document(perm.roleName).set(perm)
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun getPermissionForUser(user: JuryMember?): RolePermission {
+        if (user == null) {
+            return RolePermission(
+                roleName = "Gast",
+                canViewProgram = true,
+                canViewPatrols = false,
+                canViewScoutDetailsAndAllergies = false,
+                canViewMedicalNotes = false,
+                canViewJury = false,
+                canViewAdmin = false
+            )
+        }
+        if (user.isAdmin) {
+            return RolePermission(
+                roleName = user.role,
+                canViewProgram = true,
+                canViewPatrols = true,
+                canViewScoutDetailsAndAllergies = true,
+                canViewMedicalNotes = true,
+                canViewJury = true,
+                canViewAdmin = true,
+                description = "Beheerder — Volledige toegang"
+            )
+        }
+        val match = _rolePermissions.value.find { it.roleName.equals(user.role, ignoreCase = true) }
+        if (match != null) return match
+
+        val roleClean = user.role.trim()
+        return when {
+            roleClean.contains("Organisatie", ignoreCase = true) -> RolePermission(
+                roleName = roleClean, canViewProgram = true, canViewPatrols = true, canViewScoutDetailsAndAllergies = true, canViewMedicalNotes = true, canViewJury = true, canViewAdmin = true
+            )
+            roleClean.contains("Subkamp", ignoreCase = true) -> RolePermission(
+                roleName = roleClean, canViewProgram = true, canViewPatrols = true, canViewScoutDetailsAndAllergies = true, canViewMedicalNotes = true, canViewJury = false, canViewAdmin = false
+            )
+            roleClean.contains("Kook", ignoreCase = true) -> RolePermission(
+                roleName = roleClean, canViewProgram = true, canViewPatrols = true, canViewScoutDetailsAndAllergies = true, canViewMedicalNotes = false, canViewJury = false, canViewAdmin = false
+            )
+            roleClean.contains("Jury", ignoreCase = true) -> RolePermission(
+                roleName = roleClean, canViewProgram = true, canViewPatrols = true, canViewScoutDetailsAndAllergies = false, canViewMedicalNotes = false, canViewJury = true, canViewAdmin = false
+            )
+            else -> RolePermission(
+                roleName = roleClean, canViewProgram = true, canViewPatrols = false, canViewScoutDetailsAndAllergies = false, canViewMedicalNotes = false, canViewJury = false, canViewAdmin = false
+            )
+        }
+    }
+
+    // --- Gebruikers Beheer ---
+    fun addUser(
+        name: String,
+        role: String,
+        isAdmin: Boolean = false,
+        isJury: Boolean = role.contains("Jury", ignoreCase = true) || role.contains("Organisatie", ignoreCase = true) || isAdmin,
+        initialPin: String = "0000"
+    ): Result<Unit> {
+        val trimmedName = name.trim()
+        if (trimmedName.isBlank()) {
+            return Result.failure(IllegalArgumentException("Naam mag niet leeg zijn"))
+        }
+        val exists = _users.value.any { it.name.equals(trimmedName, ignoreCase = true) }
+        if (exists) {
+            return Result.failure(IllegalArgumentException("Er bestaat al een gebruiker met de naam '$trimmedName'"))
+        }
+
+        val userRole = role.trim().ifBlank { if (isAdmin) "OrganisatieTeam" else "JuryTeam" }
+        val colorHex = com.scoutingnvf.gertiept.model.getTeamColorHex(userRole)
+        val computedIsAdmin = if (userRole.contains("Organisatie", ignoreCase = true)) isAdmin else false
+        val computedIsJury = userRole.contains("Jury", ignoreCase = true) || userRole.contains("Organisatie", ignoreCase = true) || computedIsAdmin
+
+        val newUser = JuryMember(
+            name = trimmedName,
+            role = userRole,
+            pin = initialPin.trim().ifBlank { "0000" },
+            isAdmin = computedIsAdmin,
+            isJury = computedIsJury,
+            mustChangePin = true,
+            avatarColorHex = colorHex
+        )
+        _users.update { it + newUser }
+        try {
+            db.collection("users").document(newUser.id).set(newUser)
+        } catch (_: Exception) {}
+        return Result.success(Unit)
+    }
+
+    fun updateUser(updatedUser: JuryMember): Result<Unit> {
+        val existing = _users.value.find { it.id == updatedUser.id }
+        if (existing != null && existing.isAdmin && !updatedUser.isAdmin) {
+            val adminCount = _users.value.count { it.isAdmin }
+            if (adminCount <= 1) {
+                return Result.failure(IllegalArgumentException("Kan de beheerderstatus van de laatste beheerder niet intrekken! Er moet minimaal 1 beheerder blijven."))
+            }
+        }
+
+        val canBeAdmin = updatedUser.role.contains("Organisatie", ignoreCase = true)
+        val finalIsAdmin = updatedUser.isAdmin && canBeAdmin
+        val finalUser = updatedUser.copy(isAdmin = finalIsAdmin)
+
+        _users.update { list ->
+            list.map { if (it.id == finalUser.id) finalUser else it }
+        }
+        try {
+            db.collection("users").document(finalUser.id).set(finalUser)
+        } catch (_: Exception) {}
+        return Result.success(Unit)
+    }
+
+    fun resetUserPin(userId: String) {
+        val user = _users.value.find { it.id == userId } ?: return
+        val updated = user.copy(pin = "0000", mustChangePin = true)
+        _users.update { list ->
+            list.map { if (it.id == userId) updated else it }
+        }
+        try {
+            db.collection("users").document(userId).set(updated)
+        } catch (_: Exception) {}
+    }
+
+    fun deleteUser(userId: String): Boolean {
+        val current = _currentJuryMember.value
+        if (current?.id == userId) {
+            return false
+        }
+        val targetUser = _users.value.find { it.id == userId } ?: return false
+        if (targetUser.isAdmin && _users.value.count { it.isAdmin } <= 1) {
+            return false
+        }
+
+        _users.update { list -> list.filterNot { it.id == userId } }
+        try {
+            db.collection("users").document(userId).delete()
+        } catch (_: Exception) {}
+        return true
+    }
+
+    // --- Subkampenbeheer ---
+    fun addSubcamp(name: String, colorHex: Long): Result<Unit> {
+        val trimmedName = name.trim()
+        if (trimmedName.isBlank()) {
+            return Result.failure(IllegalArgumentException("Subkamp naam mag niet leeg zijn"))
+        }
+        val newSubcamp = Subcamp(
+            name = if (trimmedName.startsWith("Subkamp", ignoreCase = true)) trimmedName else "Subkamp $trimmedName",
+            colorHex = colorHex
+        )
+        updateActiveEditionData { e -> e.copy(subcamps = e.subcamps + newSubcamp) }
+        try {
+            db.collection("editions").document(_activeEditionId.value).collection("subcamps").document(newSubcamp.id).set(newSubcamp)
+        } catch (_: Exception) {}
+        return Result.success(Unit)
+    }
+
+    fun updateSubcamp(subcamp: Subcamp) {
+        val formattedName = if (subcamp.name.startsWith("Subkamp", ignoreCase = true))
+            subcamp.name.trim()
+        else
+            "Subkamp ${subcamp.name.trim()}"
+
+        val updated = subcamp.copy(name = formattedName)
+        updateActiveEditionData { e ->
+            e.copy(subcamps = e.subcamps.map { if (it.id == subcamp.id) updated else it })
+        }
+        try {
+            db.collection("editions").document(_activeEditionId.value).collection("subcamps").document(updated.id).set(updated)
+        } catch (_: Exception) {}
+    }
+
+    fun deleteSubcamp(subcampId: String) {
+        updateActiveEditionData { e ->
+            e.copy(subcamps = e.subcamps.filterNot { it.id == subcampId })
+        }
+        try {
+            db.collection("editions").document(_activeEditionId.value).collection("subcamps").document(subcampId).delete()
+        } catch (_: Exception) {}
+    }
+
+    fun resetSubcampsToDefault() {
+        updateActiveEditionData { e -> e.copy(subcamps = SampleData.defaultSubcamps) }
+        try {
+            val subRef = db.collection("editions").document(_activeEditionId.value).collection("subcamps")
+            SampleData.defaultSubcamps.forEach { subRef.document(it.id).set(it) }
+        } catch (_: Exception) {}
+    }
+
+    // --- Programma Beheer ---
+    fun importProgramFromCsv(csvText: String, replaceExisting: Boolean = false): Int {
+        val parsed = SampleData.parseProgramFromCsv(csvText)
+        if (parsed.isNotEmpty()) {
+            val current = _programs.value
+            updateActiveEditionData { e ->
+                e.copy(programs = if (replaceExisting) parsed else e.programs + parsed)
+            }
+            try {
+                val progRef = db.collection("editions").document(_activeEditionId.value).collection("programs")
+                if (replaceExisting) {
+                    current.forEach { old ->
+                        if (parsed.none { it.id == old.id }) {
+                            progRef.document(old.id).delete()
+                        }
+                    }
+                }
+                parsed.forEach { progRef.document(it.id).set(it) }
+            } catch (_: Exception) {}
+        }
+        return parsed.size
+    }
+
+    fun addProgram(program: Program) {
+        updateActiveEditionData { e -> e.copy(programs = e.programs + program) }
+        try {
+            db.collection("editions").document(_activeEditionId.value).collection("programs").document(program.id).set(program)
+        } catch (_: Exception) {}
+    }
+
+    fun updateProgram(program: Program) {
+        updateActiveEditionData { e ->
+            e.copy(programs = e.programs.map { if (it.id == program.id) program else it })
+        }
+        try {
+            db.collection("editions").document(_activeEditionId.value).collection("programs").document(program.id).set(program)
+        } catch (_: Exception) {}
+    }
+
+    fun deleteProgram(programId: String) {
+        updateActiveEditionData { e ->
+            e.copy(programs = e.programs.filterNot { it.id == programId })
+        }
+        try {
+            db.collection("editions").document(_activeEditionId.value).collection("programs").document(programId).delete()
+        } catch (_: Exception) {}
+    }
+
+    fun clearAllPrograms() {
+        val current = _programs.value
+        updateActiveEditionData { e -> e.copy(programs = emptyList()) }
+        try {
+            val progRef = db.collection("editions").document(_activeEditionId.value).collection("programs")
+            current.forEach { progRef.document(it.id).delete() }
+        } catch (_: Exception) {}
+    }
+
+    fun resetProgramToDefault() {
+        val current = _programs.value
+        updateActiveEditionData { e -> e.copy(programs = SampleData.defaultPrograms) }
+        try {
+            val progRef = db.collection("editions").document(_activeEditionId.value).collection("programs")
+            current.forEach { old ->
+                if (SampleData.defaultPrograms.none { it.id == old.id }) {
+                    progRef.document(old.id).delete()
+                }
+            }
+            SampleData.defaultPrograms.forEach { progRef.document(it.id).set(it) }
+        } catch (_: Exception) {}
+    }
+
+    // --- Onderdelenbeheer ---
+    fun addAspect(aspect: ScoringAspect) {
+        updateActiveEditionData { e -> e.copy(aspects = e.aspects + aspect) }
+        try {
+            db.collection("editions").document(_activeEditionId.value).collection("aspects").document(aspect.id).set(aspect)
+        } catch (_: Exception) {}
+    }
+
+    fun removeAspect(aspectId: String) {
+        updateActiveEditionData { e ->
+            e.copy(
+                aspects = e.aspects.filterNot { a -> a.id == aspectId },
+                scores = e.scores.filterNot { s -> s.aspectId == aspectId }
+            )
+        }
+        try {
+            db.collection("editions").document(_activeEditionId.value).collection("aspects").document(aspectId).delete()
+        } catch (_: Exception) {}
+    }
+
+    fun resetAspectsToDefault() {
+        val current = _aspects.value
+        updateActiveEditionData { e -> e.copy(aspects = SampleData.defaultAspects) }
+        try {
+            val aspRef = db.collection("editions").document(_activeEditionId.value).collection("aspects")
+            current.forEach { old ->
+                if (SampleData.defaultAspects.none { it.id == old.id }) {
+                    aspRef.document(old.id).delete()
+                }
+            }
+            SampleData.defaultAspects.forEach { aspRef.document(it.id).set(it) }
+        } catch (_: Exception) {}
+    }
+
+    fun importAspectsFromCsv(csvText: String, replaceExisting: Boolean = false): Int {
+        val result = SampleData.parseAspectsAndScoresFromCsv(csvText, _patrols.value)
+        val parsedAspects = result.aspects
+        val parsedScores = result.scores
+        val newPatrols = result.patrols
+
+        if (parsedAspects.isNotEmpty()) {
+            val currentAspects = _aspects.value
+            val edId = _activeEditionId.value
+
+            updateActiveEditionData { e ->
+                val updatedAspects = if (replaceExisting) parsedAspects else e.aspects + parsedAspects
+                val updatedPatrols = if (newPatrols.isNotEmpty()) {
+                    (e.patrols + newPatrols).distinctBy { it.id }
+                } else e.patrols
+                val updatedScores = if (replaceExisting) parsedScores else (e.scores + parsedScores).distinctBy { it.id }
+
+                e.copy(
+                    aspects = updatedAspects,
+                    patrols = updatedPatrols,
+                    scores = updatedScores
+                )
+            }
+
+            try {
+                val aspRef = db.collection("editions").document(edId).collection("aspects")
+                if (replaceExisting) {
+                    currentAspects.forEach { old ->
+                        if (parsedAspects.none { it.id == old.id }) {
+                            aspRef.document(old.id).delete()
+                        }
+                    }
+                }
+                parsedAspects.forEach { aspRef.document(it.id).set(it) }
+
+                if (newPatrols.isNotEmpty()) {
+                    val patRef = db.collection("editions").document(edId).collection("patrols")
+                    newPatrols.forEach { patRef.document(it.id).set(it) }
+                }
+
+                if (parsedScores.isNotEmpty()) {
+                    val scoreRef = db.collection("editions").document(edId).collection("scores")
+                    parsedScores.forEach { scoreRef.document(it.id).set(it) }
+                }
+            } catch (_: Exception) {}
+        }
+        return parsedAspects.size
+    }
+
+    // --- Patrouillebeheer ---
+    fun addPatrol(patrol: Patrol) {
+        updateActiveEditionData { e -> e.copy(patrols = e.patrols + patrol) }
+        try {
+            db.collection("editions").document(_activeEditionId.value).collection("patrols").document(patrol.id).set(patrol)
+        } catch (_: Exception) {}
+    }
+
+    fun updatePatrol(patrol: Patrol) {
+        updateActiveEditionData { e ->
+            e.copy(patrols = e.patrols.map { if (it.id == patrol.id) patrol else it })
+        }
+        try {
+            db.collection("editions").document(_activeEditionId.value).collection("patrols").document(patrol.id).set(patrol)
+        } catch (_: Exception) {}
+    }
+
+    fun removePatrol(patrolId: String) {
+        updateActiveEditionData { e ->
+            e.copy(
+                patrols = e.patrols.filterNot { p -> p.id == patrolId },
+                scores = e.scores.filterNot { s -> s.patrolId == patrolId }
+            )
+        }
+        try {
+            db.collection("editions").document(_activeEditionId.value).collection("patrols").document(patrolId).delete()
+        } catch (_: Exception) {}
+    }
+
+    fun resetPatrolsToDefault() {
+        val current = _patrols.value
+        updateActiveEditionData { e -> e.copy(patrols = SampleData.defaultPatrols) }
+        try {
+            val patRef = db.collection("editions").document(_activeEditionId.value).collection("patrols")
+            current.forEach { old ->
+                if (SampleData.defaultPatrols.none { it.id == old.id }) {
+                    patRef.document(old.id).delete()
+                }
+            }
+            SampleData.defaultPatrols.forEach { patRef.document(it.id).set(it) }
+        } catch (_: Exception) {}
+    }
+
+    fun importPatrolsFromCsv(csvText: String, replaceExisting: Boolean = false): Int {
+        val parsed = SampleData.parsePatrolsFromCsv(csvText)
+        if (parsed.isNotEmpty()) {
+            val current = _patrols.value
+            updateActiveEditionData { e ->
+                e.copy(patrols = if (replaceExisting) parsed else e.patrols + parsed)
+            }
+            try {
+                val patRef = db.collection("editions").document(_activeEditionId.value).collection("patrols")
+                if (replaceExisting) {
+                    current.forEach { old ->
+                        if (parsed.none { it.id == old.id }) {
+                            patRef.document(old.id).delete()
+                        }
+                    }
+                }
+                parsed.forEach { patRef.document(it.id).set(it) }
+            } catch (_: Exception) {}
+        }
+        return parsed.size
+    }
+
+    // --- Sleutel & Gewichten Beheer ---
+    fun updateAllCategoryWeights(weights: List<CategoryWeight>) {
+        updateActiveEditionData { e -> e.copy(categoryWeights = weights) }
+        try {
+            val cwRef = db.collection("editions").document(_activeEditionId.value).collection("categoryWeights")
+            weights.forEach { cwRef.document(it.categoryName).set(it) }
+        } catch (_: Exception) {}
+    }
+
+    fun resetCategoryWeightsToDefault() {
+        val current = _categoryWeights.value
+        updateActiveEditionData { e -> e.copy(categoryWeights = SampleData.defaultCategoryWeights) }
+        try {
+            val cwRef = db.collection("editions").document(_activeEditionId.value).collection("categoryWeights")
+            current.forEach { old ->
+                if (SampleData.defaultCategoryWeights.none { it.categoryName == old.categoryName }) {
+                    cwRef.document(old.categoryName).delete()
+                }
+            }
+            SampleData.defaultCategoryWeights.forEach { cwRef.document(it.categoryName).set(it) }
+        } catch (_: Exception) {}
+    }
+
+    // --- Beoordelingen (Live opslaan & synchroniseren via Firestore) ---
+    fun submitScore(patrolId: String, aspectId: String, points: Int, notes: String) {
+        val judgeName = _currentJuryMember.value?.name ?: "Anoniem"
+        val scoreId = "${patrolId}_${aspectId}_${judgeName.replace(" ", "_")}"
+        val now = System.currentTimeMillis()
+
+        val existing = _scores.value.find {
+            it.patrolId == patrolId && it.aspectId == aspectId && it.judgeName == judgeName
+        } ?: _scores.value.find { it.patrolId == patrolId && it.aspectId == aspectId }
+
+        val firstSavedTime = existing?.firstSavedTimestamp ?: now
+
+        val newEntry = ScoreEntry(
+            id = scoreId,
+            patrolId = patrolId,
+            aspectId = aspectId,
+            judgeName = judgeName,
+            points = points,
+            notes = notes,
+            timestamp = now,
+            firstSavedTimestamp = firstSavedTime
+        )
+
+        // Controleer of de score opnieuw is opgeslagen na >= 15 minuten met een afwijkende score
+        if (existing != null) {
+            val timeDiffMinutes = (now - existing.firstSavedTimestamp) / (1000 * 60)
+            if (timeDiffMinutes >= 15 && existing.points != points) {
+                val patrol = _patrols.value.find { it.id == patrolId }
+                val aspect = _aspects.value.find { it.id == aspectId }
+
+                val auditLog = ScoreAuditLog(
+                    patrolId = patrolId,
+                    patrolTitle = patrol?.displayTitle ?: patrolId,
+                    aspectId = aspectId,
+                    aspectName = aspect?.name ?: aspectId,
+                    judgeName = judgeName,
+                    oldPoints = existing.points,
+                    newPoints = points,
+                    firstSavedTimestamp = existing.firstSavedTimestamp,
+                    newSavedTimestamp = now
+                )
+
+                if (_auditLoggingEnabled.value) {
+                    _scoreAuditLogs.update { list -> (listOf(auditLog) + list).distinctBy { it.id } }
+                    try {
+                        db.collection("editions")
+                            .document(_activeEditionId.value)
+                            .collection("auditLogs")
+                            .document(auditLog.id)
+                            .set(auditLog)
+                    } catch (_: Exception) {}
+                }
+
+                if (_auditNotificationsEnabled.value) {
+                    _latestAuditNotification.value = auditLog
+                }
+            }
+        }
+
+        updateActiveEditionData { e ->
+            val currentScores = e.scores
+            val existingIndex = currentScores.indexOfFirst {
+                it.patrolId == patrolId && it.aspectId == aspectId && it.judgeName == judgeName
+            }
+            val updatedList = if (existingIndex >= 0) {
+                currentScores.toMutableList().apply { set(existingIndex, newEntry) }
+            } else {
+                currentScores + newEntry
+            }
+            e.copy(scores = updatedList)
+        }
+
+        // Live opslaan in Firestore
+        try {
+            db.collection("editions")
+                .document(_activeEditionId.value)
+                .collection("scores")
+                .document(scoreId)
+                .set(newEntry)
+        } catch (_: Exception) {}
+    }
+
+    fun toggleAuditNotifications(enabled: Boolean) {
+        _auditNotificationsEnabled.value = enabled
+        prefs?.edit()?.putBoolean("audit_notifications_enabled", enabled)?.apply()
+    }
+
+    fun toggleAuditLogging(enabled: Boolean) {
+        _auditLoggingEnabled.value = enabled
+        prefs?.edit()?.putBoolean("audit_logging_enabled", enabled)?.apply()
+    }
+
+    fun clearAuditLogs() {
+        val edId = _activeEditionId.value
+        val currentLogs = _scoreAuditLogs.value
+        _scoreAuditLogs.value = emptyList()
+        try {
+            val ref = db.collection("editions").document(edId).collection("auditLogs")
+            currentLogs.forEach { ref.document(it.id).delete() }
+        } catch (_: Exception) {}
+    }
+
+    fun clearLatestAuditNotification() {
+        _latestAuditNotification.value = null
+    }
+
+    fun recalculateAllTotalScores() {
+        viewModelScope.launch(Dispatchers.Default) {
+            _isCalculatingScores.value = true
+            val currentPatrols = _patrols.value
+            val currentScores = _scores.value
+            val currentAspects = _aspects.value
+            val weights = _categoryWeights.value
+            val categories = currentAspects.map { it.category }.distinct()
+
+            val newScoresMap = mutableMapOf<String, Int>()
+
+            currentPatrols.forEach { patrol ->
+                val patrolScores = currentScores.filter { it.patrolId == patrol.id }
+                var totalWeighted = 0.0
+
+                categories.forEach { category ->
+                    val catAspects = currentAspects.filter { it.category.equals(category, ignoreCase = true) }
+                    val catMaxRaw = catAspects.sumOf { it.maxPoints }
+
+                    if (catMaxRaw > 0) {
+                        val catEarnedRaw = catAspects.sumOf { aspect ->
+                            val entry = patrolScores.find { it.aspectId == aspect.id }
+                            entry?.points ?: 0
+                        }
+
+                        val weightObj = weights.find { it.categoryName.equals(category, ignoreCase = true) }
+                        val percentage = weightObj?.percentage ?: 10f
+
+                        val catMaxWeighted = (percentage / 100.0) * 1337.0
+                        val catEarnedWeighted = (catEarnedRaw.toDouble() / catMaxRaw.toDouble()) * catMaxWeighted
+
+                        totalWeighted += catEarnedWeighted
+                    }
+                }
+                newScoresMap[patrol.id] = totalWeighted.roundToInt()
+            }
+
+            val now = System.currentTimeMillis()
+            val summary = CalculatedSummary(
+                scoresMap = newScoresMap,
+                timestamp = now
+            )
+
+            _calculatedSummary.value = summary
+            _isCalculatingScores.value = false
+
+            try {
+                db.collection("editions")
+                    .document(_activeEditionId.value)
+                    .collection("calculatedState")
+                    .document("summary")
+                    .set(summary)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun getScoreFor(patrolId: String, aspectId: String): ScoreEntry? {
+        val judge = _currentJuryMember.value?.name
+        return _scores.value.find {
+            it.patrolId == patrolId && it.aspectId == aspectId && (judge == null || it.judgeName == judge)
+        } ?: _scores.value.find { it.patrolId == patrolId && it.aspectId == aspectId }
+    }
+
+    fun getWeightedTotalScoreFor(patrolId: String): Int {
+        val patrolScores = _scores.value.filter { it.patrolId == patrolId }
+        val currentAspects = _aspects.value
+        val weights = _categoryWeights.value
+        val categories = currentAspects.map { it.category }.distinct()
+
+        var totalWeighted = 0.0
+
+        categories.forEach { category ->
+            val catAspects = currentAspects.filter { it.category.equals(category, ignoreCase = true) }
+            val catMaxRaw = catAspects.sumOf { it.maxPoints }
+
+            if (catMaxRaw > 0) {
+                val catEarnedRaw = catAspects.sumOf { aspect ->
+                    val entry = patrolScores.find { it.aspectId == aspect.id }
+                    entry?.points ?: 0
+                }
+
+                val weightObj = weights.find { it.categoryName.equals(category, ignoreCase = true) }
+                val percentage = weightObj?.percentage ?: 0f
+
+                val catMaxWeighted = (percentage / 100.0) * 1337.0
+                val catEarnedWeighted = (catEarnedRaw.toDouble() / catMaxRaw.toDouble()) * catMaxWeighted
+
+                totalWeighted += catEarnedWeighted
+            }
+        }
+
+        return totalWeighted.roundToInt()
+    }
+
+    fun getTotalScoreFor(patrolId: String): Int {
+        return getWeightedTotalScoreFor(patrolId)
+    }
+
+    fun getScoresForPatrol(patrolId: String): List<ScoreEntry> {
+        return _scores.value.filter { it.patrolId == patrolId }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        activeEditionListeners.forEach { it.remove() }
+        activeEditionListeners.clear()
+    }
+}
