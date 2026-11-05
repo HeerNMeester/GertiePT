@@ -26,7 +26,7 @@
 3. Vul je **pincode** in.
 4. Tik op **Inloggen**.
 
-> **Eerste keer inloggen:** Nieuwe accounts worden door de Beheerder aangemaakt met de standaard pincode `0000`. Bij de eerste keer inloggen vraagt de app direct om een persoonlijke nieuwe pincode in te stellen.
+> **Eerste keer inloggen:** Nieuwe accounts worden door de Beheerder aangemaakt. Bij de eerste keer inloggen vraagt de app direct om een persoonlijke nieuwe pincode in te stellen.
 
 ---
 
@@ -73,15 +73,12 @@ Het scorescherm werkt met een snelle en lichte **2-stappen flow** om vertraging 
 * Voeg optioneel een opmerking toe via het **notitie-icoon (📝)**.
 * Tik op **"Opslaan"** bij de PaRoBa, of onderaan op **"Alles Opslaan"**.
 
-> **Score Wijziging Audit (15+ Minuten Regel):**
-> Indien een score langer dan 15 minuten na de allereerste invoer wordt gewijzigd, maakt de app automatisch een **ScoreAuditLog** aan. Het OrganisatieTeam (OT) ontvangt hiervan direct een melding ter controle van de eerlijkheid.
-
 ---
 
 ## 4. Klassement & Sleutel/Weging
 
 ### 🏆 Klassement (`LeaderboardScreen`)
-* Toont de huidige totaalstand op schaal van **1337 punten** (volgens de landelijke RSW-sleutel).
+* Toont de huidige totaalstand op schaal van **1337 punten** (volgens de ubernerd van de RSW).
 * Inclusief top-3 **Kamppodium** (Goud, Zilver, Brons).
 * **Transparante tijdstempel:** Bovenin het klassement staat altijd aangegeven wanneer de ranglijst voor het laatst is herberekend (*"Laatste berekening: Zaterdag 11 april om 14:35 uur"*).
 
@@ -155,7 +152,7 @@ Stel per rol (bijv. *Theaterteam*, *Kookstaf*, *Subkampleiding*) in welke scherm
 * Beheerdersrechten
 
 ### 📜 Score Logboek (Audit)
-* Overzicht van alle scorewijzigingen die meer dan 15 minuten na invoer zijn aangepast, inclusief oude score, nieuwe score, jurylid en tijdstempels.
+* Anomaliedetectie.
 
 ---
 
