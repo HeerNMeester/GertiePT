@@ -1,10 +1,12 @@
 package com.scoutingnvf.gertiept.model
 
+import androidx.annotation.Keep
 import java.util.UUID
 
 /**
  * Een subkamp op de RSW.
  */
+@Keep
 data class Subcamp(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "",
@@ -33,6 +35,7 @@ fun getTeamColorHex(teamName: String): Long {
 /**
  * Een jurylid of beheerder die het kamp/RSW beoordeelt.
  */
+@Keep
 data class JuryMember(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "",
@@ -67,6 +70,7 @@ fun getOnderdeelColorHex(onderdeelName: String): Long {
 /**
  * Een te beoordelen onderdeel (bijv. Tent, Koken, Hike).
  */
+@Keep
 data class ScoringAspect(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "", // Onderwerp (bijv. "Materiaalzorg")
@@ -80,6 +84,7 @@ data class ScoringAspect(
 /**
  * Contactpersoon (leiding van de groep).
  */
+@Keep
 data class ContactPerson(
     val name: String = "",
     val phone: String = "",
@@ -171,6 +176,7 @@ fun classifyScoutNotes(
 /**
  * Een deelnemende scout / lid van een PaRoBa.
  */
+@Keep
 data class ParobaMember(
     val id: String = UUID.randomUUID().toString(),
     val memberNumber: String = "",
@@ -211,6 +217,7 @@ data class ParobaMember(
 /**
  * Een PaRoBa (Patrouille / Ronde / Bak) die deelneemt aan de RSW.
  */
+@Keep
 data class Patrol(
     val id: String = UUID.randomUUID().toString(),
     val number: String = "", // PaRoBa nummer (bijv. "01")
@@ -270,6 +277,7 @@ fun sortJuryMoments(moments: List<String>): List<String> {
 /**
  * Een ingevulde score voor een PaRoBa op een specifiek onderdeel.
  */
+@Keep
 data class ScoreEntry(
     val id: String = UUID.randomUUID().toString(),
     val patrolId: String = "",
@@ -284,6 +292,7 @@ data class ScoreEntry(
 /**
  * Logboek-item voor score-wijzigingen die meer dan 15 minuten na eerste opslag plaatsvinden.
  */
+@Keep
 data class ScoreAuditLog(
     val id: String = UUID.randomUUID().toString(),
     val patrolId: String = "",
@@ -312,6 +321,7 @@ data class ScoreAuditLog(
 /**
  * Totaalscores samenvatting met tijdstempel van laatste herberekening.
  */
+@Keep
 data class CalculatedSummary(
     val id: String = "summary",
     val scoresMap: Map<String, Int> = emptyMap(),
@@ -328,6 +338,7 @@ data class CalculatedSummary(
 /**
  * Rechten per medewerkersrol.
  */
+@Keep
 data class RolePermission(
     val roleName: String = "",
     @field:JvmField val canViewProgram: Boolean = true,
@@ -342,6 +353,7 @@ data class RolePermission(
 /**
  * Gewichtspercentage per onderdeel voor de berekening van de maximale eindscore van 1337 punten.
  */
+@Keep
 data class CategoryWeight(
     val categoryName: String = "",
     val percentage: Float = 10f
@@ -350,6 +362,7 @@ data class CategoryWeight(
 /**
  * Een kamp-editie (bijv. RSW 2027) met eigen data & datums.
  */
+@Keep
 data class CampEdition(
     val id: String = UUID.randomUUID().toString(),
     val year: Int = 2027,

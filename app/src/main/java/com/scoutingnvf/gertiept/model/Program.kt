@@ -1,7 +1,9 @@
 package com.scoutingnvf.gertiept.model
 
+import androidx.annotation.Keep
 import java.util.UUID
 
+@Keep
 data class Program(
     val id: String = UUID.randomUUID().toString(),
     val date: String = "",
