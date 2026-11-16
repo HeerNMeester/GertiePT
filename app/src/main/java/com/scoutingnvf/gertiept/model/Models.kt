@@ -95,21 +95,80 @@ data class ContactPerson(
  * Normaliseert geboortedatums naar dd-mm-yyyy indeling, ongeacht of ze als yyyy-mm-dd of dd-mm-yyyy in de CSV staan.
  */
 fun normalizeBirthDate(rawDate: String): String {
-    val clean = rawDate.trim()
+    val clean = rawDate.trim().removeSurrounding("\"").removeSurrounding("'")
     if (clean.isBlank()) return ""
 
-    // Format YYYY-MM-DD of YYYY/MM/DD
+    // 1. Excel serienummer datum (bijv. 40709 = 15-06-2011)
+    val asInt = clean.toIntOrNull()
+    if (asInt != null && asInt in 30000..60000) {
+        try {
+            val cal = java.util.Calendar.getInstance().apply {
+                set(1899, java.util.Calendar.DECEMBER, 30, 0, 0, 0)
+                add(java.util.Calendar.DAY_OF_YEAR, asInt)
+            }
+            val sdf = java.text.SimpleDateFormat("dd-MM-yyyy", java.util.Locale.getDefault())
+            return sdf.format(cal.time)
+        } catch (_: Exception) {}
+    }
+
+    // 2. Format YYYY-MM-DD of YYYY/MM/DD
     val yyyyMmDd = Regex("^(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})$").find(clean)
     if (yyyyMmDd != null) {
         val (y, m, d) = yyyyMmDd.destructured
         return "${d.padStart(2, '0')}-${m.padStart(2, '0')}-$y"
     }
 
-    // Format DD-MM-YYYY of DD/MM/YYYY
+    // 3. Format DD-MM-YYYY of DD/MM/YYYY
     val ddMmYyyy = Regex("^(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{4})$").find(clean)
     if (ddMmYyyy != null) {
         val (d, m, y) = ddMmYyyy.destructured
         return "${d.padStart(2, '0')}-${m.padStart(2, '0')}-$y"
+    }
+
+    // 4. Format DD-MM-YY of DD/MM/YY
+    val ddMmYy = Regex("^(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{2})$").find(clean)
+    if (ddMmYy != null) {
+        val (d, m, y) = ddMmYy.destructured
+        val fullYear = if (y.toInt() in 0..30) "20$y" else "19$y"
+        return "${d.padStart(2, '0')}-${m.padStart(2, '0')}-$fullYear"
+    }
+
+    // 5. 8-cijferige datums zonder scheidingsteken (bijv. 20120523 of 23052012)
+    if (clean.length == 8 && clean.all { it.isDigit() }) {
+        val first4 = clean.substring(0, 4).toIntOrNull() ?: 0
+        val last4 = clean.substring(4, 8).toIntOrNull() ?: 0
+
+        if (first4 in 1990..2030) {
+            val y = clean.substring(0, 4)
+            val m = clean.substring(4, 6)
+            val d = clean.substring(6, 8)
+            return "$d-$m-$y"
+        } else if (last4 in 1990..2030) {
+            val d = clean.substring(0, 2)
+            val m = clean.substring(2, 4)
+            val y = clean.substring(4, 8)
+            return "$d-$m-$y"
+        }
+    }
+
+    // 6. 6-cijferige datums zonder scheidingsteken (bijv. 120523 = YYMMDD of 230512 = DDMMYY)
+    if (clean.length == 6 && clean.all { it.isDigit() }) {
+        val p1 = clean.substring(0, 2).toIntOrNull() ?: 0
+        val p2 = clean.substring(2, 4).toIntOrNull() ?: 0
+        val p3 = clean.substring(4, 6).toIntOrNull() ?: 0
+
+        if (p1 in 0..30 && p2 in 1..12 && p3 in 1..31 && p3 > 12) {
+            val fullYear = "20${clean.substring(0, 2)}"
+            val m = clean.substring(2, 4)
+            val d = clean.substring(4, 6)
+            return "$d-$m-$fullYear"
+        }
+        if (p3 in 0..30 && p2 in 1..12 && p1 in 1..31) {
+            val fullYear = "20${clean.substring(4, 6)}"
+            val d = clean.substring(0, 2)
+            val m = clean.substring(2, 4)
+            return "$d-$m-$fullYear"
+        }
     }
 
     return clean
@@ -374,8 +433,121 @@ data class CampEdition(
     val programs: List<Program> = emptyList(),
     val patrols: List<Patrol> = emptyList(),
     val scores: List<ScoreEntry> = emptyList(),
-    val categoryWeights: List<CategoryWeight> = emptyList()
+    val categoryWeights: List<CategoryWeight> = emptyList(),
+    val patrolsCount: Int = 0,
+    val aspectsCount: Int = 0,
+    val programsCount: Int = 0,
+    val scoresCount: Int = 0
 ) {
     val displayTitle: String
         get() = if (name.contains(year.toString())) name else "$name ($year)"
+
+    val effectivePatrolsCount: Int
+        get() = if (patrolsCount > 0) patrolsCount else patrols.size
+
+    val effectiveAspectsCount: Int
+        get() = if (aspectsCount > 0) aspectsCount else aspects.size
+
+    val effectiveProgramsCount: Int
+        get() = if (programsCount > 0) programsCount else programs.size
+
+    val effectiveScoresCount: Int
+        get() = if (scoresCount > 0) scoresCount else scores.size
+}
+
+/**
+ * Berekent de eerste dag van de LSW (Pinksterzaterdag) voor een gegeven RSW-jaartal.
+ * Pinksteren is 49 dagen na Eerste Paasdag. Pinksterzaterdag is 48 dagen na Eerste Paasdag.
+ */
+fun getLswFirstDay(year: Int): java.util.Calendar {
+    val a = year % 19
+    val b = year / 100
+    val c = year % 100
+    val d = b / 4
+    val e = b % 4
+    val f = (b + 8) / 25
+    val g = (b - f + 1) / 3
+    val h = (19 * a + b - d - g + 15) % 30
+    val i = c / 4
+    val k = c % 4
+    val l = (32 + 2 * e + 2 * i - h - k) % 7
+    val m = (a + 11 * h + 22 * l) / 451
+    val month = (h + l - 7 * m + 114) / 31
+    val day = ((h + l - 7 * m + 114) % 31) + 1
+
+    val easter = java.util.Calendar.getInstance().apply {
+        set(year, month - 1, day, 0, 0, 0)
+    }
+    easter.add(java.util.Calendar.DAY_OF_YEAR, 48)
+    return easter
+}
+
+/**
+ * Berekent de leeftijd in volle jaren van een scout op een doeldatum.
+ */
+fun getAgeOnDate(birthDateStr: String, targetDate: java.util.Calendar): Int? {
+    try {
+        val clean = normalizeBirthDate(birthDateStr)
+        if (clean.isBlank()) return null
+        val sdf = java.text.SimpleDateFormat("dd-MM-yyyy", java.util.Locale.getDefault())
+        val birthDate = sdf.parse(clean) ?: return null
+        val birthCal = java.util.Calendar.getInstance().apply { time = birthDate }
+
+        var age = targetDate.get(java.util.Calendar.YEAR) - birthCal.get(java.util.Calendar.YEAR)
+        if (targetDate.get(java.util.Calendar.DAY_OF_YEAR) < birthCal.get(java.util.Calendar.DAY_OF_YEAR)) {
+            age--
+        }
+        return age
+    } catch (_: Exception) {
+        return null
+    }
+}
+
+/**
+ * Controleert de LSW-deelname eisen voor een PaRoBa:
+ * 1. Ploeggrootte: Minimaal 5, maximaal 7 personen.
+ * 2. Leeftijd op 1e dag LSW (Pinksteren): Minimaal 11 jaar, maximaal 15 jaar.
+ * 3. Maximaal aantal 15-jarigen:
+ *    - Bij 5 personen: maximaal 2 leden van 15 jaar.
+ *    - Bij 6 of 7 personen: maximaal 3 leden van 15 jaar.
+ */
+fun checkLswCompliance(patrol: Patrol, rswYear: Int = 2027): List<String> {
+    val warnings = mutableListOf<String>()
+    val members = patrol.members
+    val count = if (members.isNotEmpty()) members.size else patrol.membersCount
+
+    if (count < 5) {
+        warnings.add("Ploeg telt te weinig leden ($count personen, minimaal 5 vereist voor LSW).")
+    } else if (count > 7) {
+        warnings.add("Ploeg telt te veel leden ($count personen, maximaal 7 toegestaan voor LSW).")
+    }
+
+    if (members.isNotEmpty()) {
+        val lswStart = getLswFirstDay(rswYear)
+        val sdfDate = java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.forLanguageTag("nl-NL"))
+        val lswDateStr = sdfDate.format(lswStart.time)
+
+        var fifteenYearOldsCount = 0
+
+        members.forEach { member ->
+            val age = getAgeOnDate(member.birthDate, lswStart)
+            if (age != null) {
+                if (age < 11) {
+                    warnings.add("${member.fullName} is te jong ($age jaar op LSW $lswDateStr, minimaal 11 jaar vereist).")
+                } else if (age > 15) {
+                    warnings.add("${member.fullName} is te oud ($age jaar op LSW $lswDateStr, maximaal 15 jaar toegestaan).")
+                } else if (age == 15) {
+                    fifteenYearOldsCount++
+                }
+            }
+        }
+
+        if (count == 5 && fifteenYearOldsCount > 2) {
+            warnings.add("Ploeg van 5 personen heeft $fifteenYearOldsCount leden van 15 jaar (maximaal 2 toegestaan voor LSW).")
+        } else if ((count == 6 || count == 7) && fifteenYearOldsCount > 3) {
+            warnings.add("Ploeg van $count personen heeft $fifteenYearOldsCount leden van 15 jaar (maximaal 3 toegestaan voor LSW).")
+        }
+    }
+
+    return warnings
 }

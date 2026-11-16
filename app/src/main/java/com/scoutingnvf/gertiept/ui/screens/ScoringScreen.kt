@@ -360,15 +360,17 @@ fun JuryMomentScoringDetailView(
                 ) {
                     val selectedTitle = selectedPatrol.displayTitle
                     val displayText = if (isSelectedPatrolComplete)
-                        "$selectedTitle (✓ Compleet)"
+                        "$selectedTitle (✓)"
                     else
-                        "$selectedTitle ($selectedOpenCount openstaand)"
+                        "$selectedTitle ($selectedOpenCount open)"
 
                     OutlinedTextField(
                         value = displayText,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Selecteer PaRoBa (${patrols.size} totaal)") },
+                        singleLine = true,
+                        maxLines = 1,
+                        label = { Text("PaRoBa (${patrols.size})", maxLines = 1) },
                         leadingIcon = {
                             if (isSelectedPatrolComplete) {
                                 Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF2E7D32))
@@ -402,10 +404,11 @@ fun JuryMomentScoringDetailView(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        text = "⏳ Nog te beoordelen (${uncompletedPatrols.size})",
+                                        text = "⏳ Openstaand (${uncompletedPatrols.size})",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1
                                     )
                                 },
                                 onClick = {},
@@ -431,14 +434,16 @@ fun JuryMomentScoringDetailView(
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Text(
                                                     text = patrol.displayTitle,
-                                                    fontWeight = if (patrol.id == selectedPatrolId) FontWeight.Bold else FontWeight.Normal
+                                                    fontWeight = if (patrol.id == selectedPatrolId) FontWeight.Bold else FontWeight.Normal,
+                                                    maxLines = 1
                                                 )
                                             }
                                             Text(
                                                 text = "$open open",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.error,
-                                                fontWeight = FontWeight.SemiBold
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1
                                             )
                                         }
                                     },
@@ -461,7 +466,8 @@ fun JuryMomentScoringDetailView(
                                         text = "✓ Compleet (${completedPatrols.size})",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF2E7D32)
+                                        color = Color(0xFF2E7D32),
+                                        maxLines = 1
                                     )
                                 },
                                 onClick = {},
@@ -487,14 +493,16 @@ fun JuryMomentScoringDetailView(
                                                 Text(
                                                     text = patrol.displayTitle,
                                                     fontWeight = if (patrol.id == selectedPatrolId) FontWeight.Bold else FontWeight.Normal,
-                                                    color = Color(0xFF1B5E20)
+                                                    color = Color(0xFF1B5E20),
+                                                    maxLines = 1
                                                 )
                                             }
                                             Text(
-                                                text = "✓ Compleet",
+                                                text = "✓",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color(0xFF2E7D32),
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
                                             )
                                         }
                                     },

@@ -92,7 +92,13 @@ fun LeaderboardScreen(
     val rankedPatrols = remember(patrols, scores, calculatedSummary) {
         patrols.map { patrol ->
             val patrolScores = scores.filter { it.patrolId == patrol.id }
-            val totalPoints = calculatedSummary.scoresMap[patrol.id] ?: getPatrolTotalScore(patrol.id)
+            val liveTotal = getPatrolTotalScore(patrol.id)
+            val cachedTotal = calculatedSummary.scoresMap[patrol.id]
+            val totalPoints = if (calculatedSummary.timestamp > 0L && cachedTotal != null && cachedTotal > 0) {
+                cachedTotal
+            } else {
+                liveTotal
+            }
             val scoredCount = patrolScores.distinctBy { it.aspectId }.size
             PatrolRankingItem(
                 patrol = patrol,

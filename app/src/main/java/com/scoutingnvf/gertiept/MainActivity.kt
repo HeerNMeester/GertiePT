@@ -211,7 +211,10 @@ fun GertieApp(
 
                 programs.forEach { program ->
                     val isUserTeamRequired = program.requiredTeams.isEmpty() || program.requiredTeams.any { team ->
-                        userRole.contains(team, ignoreCase = true) || team.contains(userRole, ignoreCase = true)
+                        userRole.contains(team, ignoreCase = true) ||
+                        team.contains(userRole, ignoreCase = true) ||
+                        (team.equals("OT", ignoreCase = true) && userRole.contains("Organisatie", ignoreCase = true)) ||
+                        (team.contains("Organisatie", ignoreCase = true) && userRole.contains("OT", ignoreCase = true))
                     }
 
                     if (isUserTeamRequired && program.startTime.isNotBlank()) {
@@ -456,6 +459,29 @@ fun GertieApp(
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                    // VERSIE & BUILD DATUM WEERGAVE BOVEN UITLOGKNOP
+                    val (appVersion, buildDate) = remember { getAppVersionAndBuildDate(context) }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "GERTIE-PT v$appVersion",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Build: $buildDate",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     // UITLOGGEN ONDERAAN IN HET MENU
                     NavigationDrawerItem(
@@ -738,6 +764,9 @@ fun GertieApp(
                             currentUserId = currentJury!!.id,
                             users = users,
                             subcamps = subcamps,
+                            patrols = patrols,
+                            aspects = aspects,
+                            scores = scores,
                             programs = programs,
                             rolePermissions = rolePermissions,
                             campEditions = campEditions,
@@ -782,4 +811,26 @@ fun GertieAppPreview() {
     GertieTheme {
         GertieApp()
     }
+}
+
+fun getAppVersionAndBuildDate(context: android.content.Context): Pair<String, String> {
+    val versionName = try {
+        com.scoutingnvf.gertiept.BuildConfig.VERSION_NAME
+    } catch (_: Exception) {
+        "1.0"
+    }
+
+    val buildTime = try {
+        com.scoutingnvf.gertiept.BuildConfig.BUILD_TIME
+    } catch (_: Exception) {
+        try {
+            val appInfo = context.packageManager.getApplicationInfo(context.packageName, 0)
+            val lastModified = java.io.File(appInfo.sourceDir).lastModified()
+            SimpleDateFormat("dd-MM-yyyy HH:mm", Locale.getDefault()).format(java.util.Date(lastModified))
+        } catch (_: Exception) {
+            "11-04-2026 12:00"
+        }
+    }
+
+    return versionName to buildTime
 }

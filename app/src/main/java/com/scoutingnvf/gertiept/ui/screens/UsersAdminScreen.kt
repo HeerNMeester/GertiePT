@@ -96,9 +96,12 @@ import androidx.compose.ui.unit.dp
 import com.scoutingnvf.gertiept.data.SampleData
 import com.scoutingnvf.gertiept.model.CampEdition
 import com.scoutingnvf.gertiept.model.JuryMember
+import com.scoutingnvf.gertiept.model.Patrol
 import com.scoutingnvf.gertiept.model.Program
 import com.scoutingnvf.gertiept.model.RolePermission
 import com.scoutingnvf.gertiept.model.ScoreAuditLog
+import com.scoutingnvf.gertiept.model.ScoreEntry
+import com.scoutingnvf.gertiept.model.ScoringAspect
 import com.scoutingnvf.gertiept.model.Subcamp
 import com.scoutingnvf.gertiept.model.getTeamColorHex
 import com.scoutingnvf.gertiept.ui.theme.GertieTheme
@@ -122,6 +125,9 @@ fun UsersAdminScreen(
     currentUserId: String,
     users: List<JuryMember>,
     subcamps: List<Subcamp> = SampleData.defaultSubcamps,
+    patrols: List<Patrol> = emptyList(),
+    aspects: List<ScoringAspect> = emptyList(),
+    scores: List<ScoreEntry> = emptyList(),
     programs: List<Program> = SampleData.defaultPrograms,
     rolePermissions: List<RolePermission> = SampleData.defaultRolePermissions,
     campEditions: List<CampEdition> = emptyList(),
@@ -283,6 +289,10 @@ fun UsersAdminScreen(
                     CampEditionsAdminTab(
                         campEditions = campEditions,
                         activeEditionId = activeEditionId,
+                        activePatrolsCount = patrols.size,
+                        activeAspectsCount = aspects.size,
+                        activeProgramsCount = programs.size,
+                        activeScoresCount = scores.size,
                         onSelectEdition = {
                             onSelectCampEdition(it)
                             Toast.makeText(context, "Actief kamp ingesteld!", Toast.LENGTH_SHORT).show()
@@ -558,6 +568,10 @@ fun UsersAdminScreen(
 fun CampEditionsAdminTab(
     campEditions: List<CampEdition>,
     activeEditionId: String,
+    activePatrolsCount: Int = 0,
+    activeAspectsCount: Int = 0,
+    activeProgramsCount: Int = 0,
+    activeScoresCount: Int = 0,
     onSelectEdition: (String) -> Unit,
     onEditEdition: (CampEdition) -> Unit,
     onDeleteEdition: (CampEdition) -> Unit,
@@ -610,6 +624,10 @@ fun CampEditionsAdminTab(
             ) {
                 items(campEditions, key = { it.id }) { edition ->
                     val isActive = edition.id == activeEditionId
+                    val livePatrolsCount = if (isActive) activePatrolsCount else edition.effectivePatrolsCount
+                    val liveAspectsCount = if (isActive) activeAspectsCount else edition.effectiveAspectsCount
+                    val liveProgramsCount = if (isActive) activeProgramsCount else edition.effectiveProgramsCount
+                    val liveScoresCount = if (isActive) activeScoresCount else edition.effectiveScoresCount
 
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -659,7 +677,7 @@ fun CampEditionsAdminTab(
                             )
 
                             Text(
-                                text = "${edition.patrols.size} PaRoBa's • ${edition.aspects.size} onderdelen • ${edition.programs.size} programma-items • ${edition.scores.size} ingevulde scores",
+                                text = "$livePatrolsCount PaRoBa's • $liveAspectsCount onderdelen • $liveProgramsCount programma-items • $liveScoresCount ingevulde scores",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

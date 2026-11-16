@@ -223,6 +223,26 @@ class CampViewModel : ViewModel() {
                 }
             } catch (_: Exception) {}
         }
+
+        // 4. Luister naar Wereldwijd Actief Kamp (systemConfig/activeEdition)
+        db.collection("systemConfig").document("activeEdition").addSnapshotListener { snapshot, error ->
+            if (error != null || snapshot == null) return@addSnapshotListener
+            try {
+                val globalActiveId = snapshot.getString("activeEditionId")
+                if (!globalActiveId.isNullOrBlank() && globalActiveId != _activeEditionId.value) {
+                    val list = _campEditions.value
+                    if (list.any { it.id == globalActiveId }) {
+                        _activeEditionId.value = globalActiveId
+                        prefs?.edit()?.putString("active_edition_id", globalActiveId)?.apply()
+                        val ed = list.find { it.id == globalActiveId }
+                        if (ed != null) {
+                            syncActiveEditionState(ed)
+                        }
+                        listenToActiveEditionSubcollections(globalActiveId)
+                    }
+                }
+            } catch (_: Exception) {}
+        }
     }
 
     private fun listenToActiveEditionSubcollections(editionId: String) {
@@ -249,6 +269,7 @@ class CampViewModel : ViewModel() {
                 try {
                     val list = snapshot.toObjects(ScoringAspect::class.java)
                     _aspects.value = list
+                    edRef.update("aspectsCount", list.size)
                 } catch (_: Exception) {}
             }
         )
@@ -260,6 +281,7 @@ class CampViewModel : ViewModel() {
                 try {
                     val list = snapshot.toObjects(Program::class.java)
                     _programs.value = list
+                    edRef.update("programsCount", list.size)
                 } catch (_: Exception) {}
             }
         )
@@ -271,6 +293,7 @@ class CampViewModel : ViewModel() {
                 try {
                     val list = snapshot.toObjects(Patrol::class.java)
                     _patrols.value = list
+                    edRef.update("patrolsCount", list.size)
                 } catch (_: Exception) {}
             }
         )
@@ -282,6 +305,7 @@ class CampViewModel : ViewModel() {
                 try {
                     val list = snapshot.toObjects(ScoreEntry::class.java)
                     _scores.value = list
+                    edRef.update("scoresCount", list.size)
                 } catch (_: Exception) {}
             }
         )
@@ -354,6 +378,12 @@ class CampViewModel : ViewModel() {
         userSelectedEditionId = editionId
         _activeEditionId.value = editionId
         prefs?.edit()?.putString("active_edition_id", editionId)?.apply()
+
+        // Sla actief kamp op in Firestore systemConfig voor wereldwijde sync tussen alle telefoons
+        try {
+            db.collection("systemConfig").document("activeEdition").set(mapOf("activeEditionId" to editionId))
+        } catch (_: Exception) {}
+
         syncActiveEditionState(edition)
         listenToActiveEditionSubcollections(editionId)
     }
@@ -973,6 +1003,7 @@ class CampViewModel : ViewModel() {
             val cwRef = db.collection("editions").document(_activeEditionId.value).collection("categoryWeights")
             weights.forEach { cwRef.document(it.categoryName).set(it) }
         } catch (_: Exception) {}
+        recalculateAllTotalScores()
     }
 
     fun resetCategoryWeightsToDefault() {
@@ -987,6 +1018,7 @@ class CampViewModel : ViewModel() {
             }
             SampleData.defaultCategoryWeights.forEach { cwRef.document(it.categoryName).set(it) }
         } catch (_: Exception) {}
+        recalculateAllTotalScores()
     }
 
     // --- Beoordelingen (Live opslaan & synchroniseren via Firestore) ---
@@ -1069,6 +1101,8 @@ class CampViewModel : ViewModel() {
                 .document(scoreId)
                 .set(newEntry)
         } catch (_: Exception) {}
+
+        recalculateAllTotalScores()
     }
 
     fun toggleAuditNotifications(enabled: Boolean) {
@@ -1116,8 +1150,8 @@ class CampViewModel : ViewModel() {
 
                     if (catMaxRaw > 0) {
                         val catEarnedRaw = catAspects.sumOf { aspect ->
-                            val entry = patrolScores.find { it.aspectId == aspect.id }
-                            entry?.points ?: 0
+                            val aspectScores = patrolScores.filter { it.aspectId == aspect.id }
+                            aspectScores.maxByOrNull { it.timestamp }?.points ?: 0
                         }
 
                         val weightObj = weights.find { it.categoryName.equals(category, ignoreCase = true) }
@@ -1153,9 +1187,15 @@ class CampViewModel : ViewModel() {
 
     fun getScoreFor(patrolId: String, aspectId: String): ScoreEntry? {
         val judge = _currentJuryMember.value?.name
-        return _scores.value.find {
-            it.patrolId == patrolId && it.aspectId == aspectId && (judge == null || it.judgeName == judge)
-        } ?: _scores.value.find { it.patrolId == patrolId && it.aspectId == aspectId }
+        val matchingScores = _scores.value.filter { it.patrolId == patrolId && it.aspectId == aspectId }
+        if (matchingScores.isEmpty()) return null
+
+        return if (!judge.isNullOrBlank()) {
+            matchingScores.find { it.judgeName.equals(judge, ignoreCase = true) }
+                ?: matchingScores.maxByOrNull { it.timestamp }
+        } else {
+            matchingScores.maxByOrNull { it.timestamp }
+        }
     }
 
     fun getWeightedTotalScoreFor(patrolId: String): Int {
@@ -1172,12 +1212,12 @@ class CampViewModel : ViewModel() {
 
             if (catMaxRaw > 0) {
                 val catEarnedRaw = catAspects.sumOf { aspect ->
-                    val entry = patrolScores.find { it.aspectId == aspect.id }
-                    entry?.points ?: 0
+                    val aspectScores = patrolScores.filter { it.aspectId == aspect.id }
+                    aspectScores.maxByOrNull { it.timestamp }?.points ?: 0
                 }
 
                 val weightObj = weights.find { it.categoryName.equals(category, ignoreCase = true) }
-                val percentage = weightObj?.percentage ?: 0f
+                val percentage = weightObj?.percentage ?: 10f
 
                 val catMaxWeighted = (percentage / 100.0) * 1337.0
                 val catEarnedWeighted = (catEarnedRaw.toDouble() / catMaxRaw.toDouble()) * catMaxWeighted

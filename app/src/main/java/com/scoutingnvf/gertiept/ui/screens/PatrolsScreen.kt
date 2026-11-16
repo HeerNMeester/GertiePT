@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -523,6 +524,27 @@ fun ParobaItemCard(
                             modifier = Modifier.height(24.dp)
                         )
                     }
+
+                    val lswWarnings = remember(patrol) { com.scoutingnvf.gertiept.model.checkLswCompliance(patrol) }
+                    if (lswWarnings.isNotEmpty()) {
+                        SuggestionChip(
+                            onClick = onClick,
+                            icon = {
+                                Icon(
+                                    Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            },
+                            label = { Text("⚠️ LSW (${lswWarnings.size})", fontWeight = FontWeight.Bold) },
+                            colors = SuggestionChipDefaults.suggestionChipColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                                labelColor = MaterialTheme.colorScheme.onErrorContainer
+                            ),
+                            modifier = Modifier.height(24.dp)
+                        )
+                    }
                 }
 
                 if (plMember != null) {
@@ -627,6 +649,26 @@ fun ParobaDetailsDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // LSW Deelname Eisen Waarschuwingen (indien aanwezig)
+                val lswWarnings = remember(patrol) { com.scoutingnvf.gertiept.model.checkLswCompliance(patrol) }
+                if (lswWarnings.isNotEmpty()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("⚠️ LSW DEELNAME-EISEN WAARSCHUWING:", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                            }
+                            lswWarnings.forEach { warning ->
+                                Text("• $warning", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                            }
+                        }
+                    }
+                }
                 // Algemene Info & Subkamp
                 Card(
                     modifier = Modifier.fillMaxWidth(),

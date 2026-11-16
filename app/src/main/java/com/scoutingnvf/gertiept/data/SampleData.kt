@@ -457,8 +457,17 @@ Datum;Jurymoment;Onderdeel;Onderwerp;Max aantal Punten;Uitleg
             val omschIdx = headerTokens.indexOfFirst { it.equals("Omschrijving", ignoreCase = true) }
             val locIdx = headerTokens.indexOfFirst { it.equals("Locatie", ignoreCase = true) }
 
+            val knownTeams = listOf("OrganisatieTeam", "OT", "Spelteam", "Theaterteam", "Hiketeam", "JuryTeam", "Subkampleiding", "Kookstaf", "Handjes")
             val teamHeaders = headerTokens.mapIndexedNotNull { idx, name ->
-                if (idx > locIdx && locIdx != -1) idx to name else null
+                val cleanName = name.trim()
+                val isKnownTeam = knownTeams.any { it.equals(cleanName, ignoreCase = true) }
+                if ((idx > locIdx && locIdx != -1) || isKnownTeam) {
+                    val normalizedName = when {
+                        cleanName.equals("OT", ignoreCase = true) -> "OrganisatieTeam"
+                        else -> cleanName
+                    }
+                    idx to normalizedName
+                } else null
             }
 
             val results = mutableListOf<Program>()
