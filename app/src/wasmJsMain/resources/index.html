@@ -10,51 +10,454 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="GERTIE-PT">
     <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;800&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
+
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+
     <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         html, body {
-            width: 100%;
-            height: 100%;
-            margin: 0;
-            padding: 0;
-            overflow: hidden;
-            background-color: #F8F9FA;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            touch-action: manipulation;
+            width: 100%; height: 100%; margin: 0; padding: 0;
+            background-color: #F8F9FA; color: #1C1B1F;
+            font-family: 'Roboto', -apple-system, BlinkMacSystemFont, sans-serif;
+            user-select: none;
         }
-        #loading {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            height: 100vh;
-            color: #1565C0;
+        #app { display: flex; flex-direction: column; height: 100vh; width: 100vw; overflow: hidden; }
+        .top-bar {
+            height: 56px; background: #1565C0; color: white;
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 16px; box-shadow: 0 2px 4px rgba(0,0,0,0.15); z-index: 10;
         }
-        .spinner {
-            border: 4px solid rgba(21, 101, 192, 0.2);
-            border-top: 4px solid #1565C0;
-            border-radius: 50%;
-            width: 40px;
-            height: 40px;
-            animation: spin 1s linear infinite;
+        .top-bar .title { font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+        .top-bar .btn-icon { background: none; border: none; color: white; cursor: pointer; padding: 8px; border-radius: 50%; }
+        .main-content { flex: 1; overflow-y: auto; padding: 16px; max-width: 600px; margin: 0 auto; width: 100%; }
+
+        .card {
+            background: white; border-radius: 16px; padding: 16px; margin-bottom: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06); border: 1px solid #E0E0E0;
         }
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
+        .btn-primary {
+            background: #1565C0; color: white; border: none; border-radius: 12px;
+            padding: 12px 20px; font-size: 15px; font-weight: bold; cursor: pointer;
+            width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
         }
+        .btn-success { background: #2E7D32; }
+        .btn-outlined {
+            background: transparent; border: 1.5px solid #1565C0; color: #1565C0;
+            border-radius: 10px; padding: 8px 12px; font-weight: bold; cursor: pointer;
+        }
+
+        .bottom-nav {
+            height: 60px; background: white; border-top: 1px solid #E0E0E0;
+            display: flex; justify-content: space-around; align-items: center; z-index: 10;
+        }
+        .nav-item {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: #757575; font-size: 11px; text-decoration: none; cursor: pointer; width: 25%;
+        }
+        .nav-item.active { color: #1565C0; font-weight: bold; }
+        .nav-item .material-icons { font-size: 22px; margin-bottom: 2px; }
+
+        .login-box { text-align: center; margin-top: 40px; }
+        .select-input, .text-input {
+            width: 100%; padding: 14px; border-radius: 12px; border: 1.5px solid #CCCCCC;
+            font-size: 16px; margin-bottom: 16px; background: white; outline: none;
+        }
+
+        .rainbow-card {
+            display: flex; align-items: center; padding: 14px; border-radius: 14px;
+            background: white; border: 1px solid #E0E0E0; margin-bottom: 10px; cursor: pointer;
+        }
+        .rainbow-strip { width: 6px; height: 44px; border-radius: 3px; margin-right: 12px; }
+        .badge {
+            font-size: 11px; font-weight: bold; padding: 3px 8px; border-radius: 6px;
+            background: #E8F5E9; color: #1B5E20; display: inline-block;
+        }
+
+        .podium { display: flex; justify-content: space-evenly; align-items: flex-end; margin-bottom: 20px; }
+        .podium-step { text-align: center; border-radius: 12px 12px 0 0; padding: 10px; width: 28%; color: white; font-weight: bold; }
+        .podium-1 { background: #FFD700; height: 120px; color: #333; }
+        .podium-2 { background: #C0C0C0; height: 95px; color: #333; }
+        .podium-3 { background: #CD7F32; height: 80px; }
+
+        #loader { text-align: center; padding: 40px; color: #1565C0; }
+        .spinner { border: 4px solid #E0E0E0; border-top: 4px solid #1565C0; border-radius: 50%; width: 36px; height: 36px; animation: spin 1s linear infinite; margin: 0 auto 12px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     </style>
 </head>
 <body>
-    <div id="loading">
-        <div class="spinner"></div>
-        <p style="margin-top: 16px; font-weight: bold;">GERTIE-PT Inladen...</p>
+    <div id="app">
+        <!-- Top Bar -->
+        <div class="top-bar">
+            <div class="title">
+                <span class="material-icons">scouting</span>
+                <span>GERTIE-PT</span>
+            </div>
+            <button id="logoutBtn" class="btn-icon" style="display:none;" onclick="logout()">
+                <span class="material-icons">logout</span>
+            </button>
+        </div>
+
+        <!-- Main View Area -->
+        <div id="mainContent" class="main-content">
+            <div id="loader">
+                <div class="spinner"></div>
+                <b>GERTIE-PT Inladen...</b>
+            </div>
+        </div>
+
+        <!-- Bottom Navigation -->
+        <div id="bottomNav" class="bottom-nav" style="display:none;">
+            <div class="nav-item active" onclick="navigate('scoring')">
+                <span class="material-icons">how_to_vote</span>Scoren
+            </div>
+            <div class="nav-item" onclick="navigate('leaderboard')">
+                <span class="material-icons">emoji_events</span>Klassement
+            </div>
+            <div class="nav-item" onclick="navigate('program')">
+                <span class="material-icons">view_agenda</span>Draaiboek
+            </div>
+            <div class="nav-item" onclick="navigate('patrols')">
+                <span class="material-icons">groups</span>PaRoBa's
+            </div>
+        </div>
     </div>
-    <canvas id="ComposeTarget"></canvas>
-    <script src="composeApp.js"></script>
+
     <script>
-        window.addEventListener('load', function() {
-            var loader = document.getElementById('loading');
-            if (loader) loader.style.display = 'none';
+        // Firebase Config
+        const firebaseConfig = {
+            apiKey: "AIzaSyDSJwl0eHfUnt5SYhJx5Or7sjdiSVfHNnA",
+            authDomain: "gertie-rswnvf.firebaseapp.com",
+            projectId: "gertie-rswnvf",
+            storageBucket: "gertie-rswnvf.firebasestorage.app"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // Global State
+        let currentUser = null;
+        let activeEditionId = "";
+        let users = [];
+        let patrols = [];
+        let aspects = [];
+        let scores = [];
+        let programs = [];
+        let calculatedSummary = { scoresMap: {}, timestamp: 0 };
+        let currentTab = 'scoring';
+        let selectedMoment = null;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadSession();
+            startFirebaseListeners();
         });
+
+        function loadSession() {
+            const saved = localStorage.getItem('gertie_user');
+            if (saved) {
+                try { currentUser = JSON.parse(saved); } catch(e){}
+            }
+        }
+
+        function startFirebaseListeners() {
+            db.collection("users").onSnapshot(snap => {
+                users = [];
+                snap.forEach(doc => users.push(doc.data()));
+                render();
+            });
+
+            db.collection("systemConfig").doc("activeEdition").onSnapshot(doc => {
+                if (doc.exists) {
+                    activeEditionId = doc.data().activeEditionId;
+                    listenActiveEdition(activeEditionId);
+                } else {
+                    activeEditionId = "2027";
+                    listenActiveEdition(activeEditionId);
+                }
+            });
+        }
+
+        function listenActiveEdition(edId) {
+            if (!edId) return;
+            const edRef = db.collection("editions").doc(edId);
+
+            edRef.collection("patrols").onSnapshot(snap => {
+                patrols = [];
+                snap.forEach(doc => patrols.push(doc.data()));
+                render();
+            });
+
+            edRef.collection("aspects").onSnapshot(snap => {
+                aspects = [];
+                snap.forEach(doc => aspects.push(doc.data()));
+                render();
+            });
+
+            edRef.collection("scores").onSnapshot(snap => {
+                scores = [];
+                snap.forEach(doc => scores.push(doc.data()));
+                render();
+            });
+
+            edRef.collection("programs").onSnapshot(snap => {
+                programs = [];
+                snap.forEach(doc => programs.push(doc.data()));
+                render();
+            });
+
+            edRef.collection("calculatedState").doc("summary").onSnapshot(doc => {
+                if (doc.exists) {
+                    calculatedSummary = doc.data();
+                }
+                render();
+            });
+        }
+
+        function login(userId, pin) {
+            const user = users.find(u => u.id === userId);
+            if (!user) return alert("Gebruiker niet gevonden");
+            if (user.pin !== pin.trim()) return alert("Onjuiste pincode!");
+
+            currentUser = user;
+            localStorage.setItem('gertie_user', JSON.stringify(user));
+            render();
+        }
+
+        function logout() {
+            currentUser = null;
+            localStorage.removeItem('gertie_user');
+            render();
+        }
+
+        function navigate(tab) {
+            currentTab = tab;
+            if (tab !== 'scoring') selectedMoment = null;
+            document.querySelectorAll('.nav-item').forEach((el, i) => {
+                el.classList.toggle('active', ['scoring','leaderboard','program','patrols'][i] === tab);
+            });
+            render();
+        }
+
+        function getRainbowColor(index, total) {
+            if (total <= 1) return '#E53935';
+            const hue = (index / (total - 1)) * 285;
+            return `hsl(${hue}, 80%, 45%)`;
+        }
+
+        function saveScore(patrolId, aspectId, pts, notes) {
+            if (!currentUser) return;
+            const judgeName = currentUser.name || "Anoniem";
+            const scoreId = `${patrolId}_${aspectId}_${judgeName.replace(/ /g, '_')}`;
+            const entry = {
+                id: scoreId,
+                patrolId: patrolId,
+                aspectId: aspectId,
+                judgeName: judgeName,
+                points: parseInt(pts),
+                notes: notes || "",
+                timestamp: Date.now(),
+                firstSavedTimestamp: Date.now()
+            };
+
+            db.collection("editions").doc(activeEditionId)
+              .collection("scores").doc(scoreId).set(entry)
+              .then(() => alert("Score opgeslagen!"))
+              .catch(err => alert("Fout bij opslaan: " + err.message));
+        }
+
+        function render() {
+            const container = document.getElementById('mainContent');
+            const logoutBtn = document.getElementById('logoutBtn');
+            const bottomNav = document.getElementById('bottomNav');
+
+            if (!currentUser) {
+                logoutBtn.style.display = 'none';
+                bottomNav.style.display = 'none';
+                container.innerHTML = `
+                    <div class="login-box card">
+                        <h2>Inloggen GERTIE-PT</h2>
+                        <p style="color:#666; font-size:14px;">Selecteer je naam en vul je pincode in</p>
+                        <select id="userSelect" class="select-input">
+                            <option value="">-- Kies je naam --</option>
+                            ${users.map(u => `<option value="${u.id}">${u.name} (${u.role})</option>`).join('')}
+                        </select>
+                        <input id="pinInput" type="password" placeholder="Pincode" class="text-input" maxlength="8">
+                        <button class="btn-primary" onclick="login(document.getElementById('userSelect').value, document.getElementById('pinInput').value)">
+                            <span class="material-icons">login</span> Inloggen
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            logoutBtn.style.display = 'block';
+            bottomNav.style.display = 'flex';
+
+            if (currentTab === 'scoring') {
+                renderScoring(container);
+            } else if (currentTab === 'leaderboard') {
+                renderLeaderboard(container);
+            } else if (currentTab === 'program') {
+                renderProgram(container);
+            } else if (currentTab === 'patrols') {
+                renderPatrols(container);
+            }
+        }
+
+        function renderScoring(container) {
+            const moments = [...new Set(aspects.map(a => (a.juryMoment || "Algemeen").trim()))].sort();
+
+            if (selectedMoment) {
+                const momentAspects = aspects.filter(a => (a.juryMoment || "Algemeen").trim() === selectedMoment);
+                container.innerHTML = `
+                    <button class="btn-outlined" style="margin-bottom:12px;" onclick="selectedMoment=null; render();">
+                        ← Kies ander jurymoment
+                    </button>
+                    <h3 style="margin: 0 0 12px 0;">Jurymoment: ${selectedMoment}</h3>
+
+                    <select id="patrolSelect" class="select-input" onchange="renderScoringDetail('${selectedMoment}')">
+                        ${patrols.map(p => `<option value="${p.id}">#${p.number || ''} ${p.name}</option>`).join('')}
+                    </select>
+
+                    <div id="scoringAspectsList"></div>
+                `;
+                renderScoringDetail(selectedMoment);
+                return;
+            }
+
+            let html = `
+                <div style="margin-bottom:12px;">
+                    <b style="color:#1565C0;">Ingelogd als: ${currentUser.name}</b>
+                    <h2 style="margin:4px 0 0 0;">Selecteer Jurymoment</h2>
+                </div>
+            `;
+
+            moments.forEach((mom, idx) => {
+                const momAspects = aspects.filter(a => (a.juryMoment || "Algemeen").trim() === mom);
+                const color = getRainbowColor(idx, moments.length);
+                const openCount = momAspects.filter(a => !scores.some(s => s.aspectId === a.id)).length * patrols.length;
+
+                html += `
+                    <div class="rainbow-card" onclick="selectedMoment='${mom}'; render();">
+                        <div class="rainbow-strip" style="background:${color};"></div>
+                        <div style="flex:1;">
+                            <div style="font-weight:bold; font-size:16px;">${mom}</div>
+                            <div style="font-size:12px; color:#666;">${momAspects.length} onderdelen</div>
+                        </div>
+                        <span class="badge" style="${openCount === 0 ? 'background:#C8E6C9; color:#1B5E20;' : ''}">
+                            ${openCount === 0 ? '🟢 Compleet' : openCount + ' open'}
+                        </span>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function renderScoringDetail(mom) {
+            const patrolId = document.getElementById('patrolSelect')?.value || (patrols[0] && patrols[0].id);
+            if (!patrolId) return;
+            const listDiv = document.getElementById('scoringAspectsList');
+            const momAspects = aspects.filter(a => (a.juryMoment || "Algemeen").trim() === mom);
+
+            let html = '';
+            momAspects.forEach(aspect => {
+                const existing = scores.find(s => s.patrolId === patrolId && s.aspectId === aspect.id);
+                const pts = existing ? existing.points : Math.floor(aspect.maxPoints / 2);
+                const notes = existing ? existing.notes : '';
+
+                html += `
+                    <div class="card">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+                            <b>${aspect.name}</b>
+                            <span style="font-size:12px; color:#666;">Max ${aspect.maxPoints} pt</span>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
+                            <input type="range" id="pts_${aspect.id}" min="0" max="${aspect.maxPoints}" value="${pts}" style="flex:1;" oninput="document.getElementById('val_${aspect.id}').innerText=this.value">
+                            <b id="val_${aspect.id}" style="font-size:18px; color:#1565C0; min-width:30px;">${pts}</b>
+                        </div>
+                        <input id="notes_${aspect.id}" type="text" placeholder="Opmerking..." value="${notes}" class="text-input" style="padding:8px; margin-bottom:8px; font-size:14px;">
+                        <button class="btn-primary btn-success" style="padding:8px;" onclick="saveScore('${patrolId}', '${aspect.id}', document.getElementById('pts_${aspect.id}').value, document.getElementById('notes_${aspect.id}').value)">
+                            ✓ Score Opslaan
+                        </button>
+                    </div>
+                `;
+            });
+            listDiv.innerHTML = html;
+        }
+
+        function renderLeaderboard(container) {
+            const ranked = patrols.map(p => {
+                const total = calculatedSummary.scoresMap && calculatedSummary.scoresMap[p.id] ? calculatedSummary.scoresMap[p.id] : 0;
+                return { patrol: p, points: total };
+            }).sort((a,b) => b.points - a.points);
+
+            let html = `
+                <h2>🏆 Totaalklassement</h2>
+                <div style="font-size:12px; color:#666; margin-bottom:16px;">
+                    Laatste berekening: ${calculatedSummary.timestamp ? new Date(calculatedSummary.timestamp).toLocaleString('nl-NL') : 'Nog niet berekend'}
+                </div>
+            `;
+
+            if (ranked.length >= 3) {
+                html += `
+                    <div class="podium">
+                        <div class="podium-step podium-2">2e<br><b>${ranked[1].patrol.name}</b><br>${ranked[1].points} pt</div>
+                        <div class="podium-step podium-1">1e<br><b>${ranked[0].patrol.name}</b><br>${ranked[0].points} pt</div>
+                        <div class="podium-step podium-3">3e<br><b>${ranked[2].patrol.name}</b><br>${ranked[2].points} pt</div>
+                    </div>
+                `;
+            }
+
+            ranked.forEach((item, idx) => {
+                html += `
+                    <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+                        <div>
+                            <b>#${idx + 1} ${item.patrol.name}</b>
+                            <div style="font-size:12px; color:#666;">${item.patrol.scoutingGroup || ''}</div>
+                        </div>
+                        <b style="font-size:18px; color:#1565C0;">${item.points} ptn</b>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function renderProgram(container) {
+            let html = `<h2>📅 Draaiboek Programma</h2>`;
+            programs.sort((a,b) => (a.startTime||'').localeCompare(b.startTime||'')).forEach(prog => {
+                html += `
+                    <div class="card">
+                        <div style="display:flex; justify-content:space-between; color:#1565C0; font-weight:bold; font-size:13px;">
+                            <span>${prog.date || ''}</span>
+                            <span>${prog.startTime || ''} - ${prog.endTime || ''}</span>
+                        </div>
+                        <h3 style="margin:4px 0 4px 0;">${prog.title || 'Onderdeel'}</h3>
+                        <div style="font-size:13px; color:#555;">${prog.description || ''}</div>
+                        ${prog.location ? `<div style="font-size:12px; color:#888; margin-top:4px;">📍 ${prog.location}</div>` : ''}
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function renderPatrols(container) {
+            let html = `<h2>👥 PaRoBa Overzicht (${patrols.length})</h2>`;
+            patrols.forEach(p => {
+                html += `
+                    <div class="card">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <b>#${p.number || ''} ${p.name}</b>
+                            <span class="badge">${p.subcamp || 'Geen subkamp'}</span>
+                        </div>
+                        <div style="font-size:13px; color:#666; margin-top:4px;">${p.scoutingGroup || ''} (${p.city || ''})</div>
+                        <div style="font-size:12px; color:#888; margin-top:2px;">📦 Maaltijdbox: ${p.mealBox || 'N.v.t.'}</div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
     </script>
 </body>
 </html>
