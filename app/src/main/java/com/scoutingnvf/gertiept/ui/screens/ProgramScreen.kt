@@ -1,6 +1,7 @@
 package com.scoutingnvf.gertiept.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,31 +54,93 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
+fun parseProgramDateTimeToCalendar(dateStr: String, timeStr: String, now: Calendar): Calendar? {
+    if (timeStr.isBlank()) return null
+    val cleanTime = timeStr.trim()
+    val cleanDate = dateStr.trim()
+
+    val timeMatch = Regex("(\\d{1,2}):(\\d{2})").find(cleanTime) ?: return null
+    val hour = timeMatch.groupValues[1].toIntOrNull() ?: return null
+    val minute = timeMatch.groupValues[2].toIntOrNull() ?: return null
+
+    if (cleanDate.isBlank()) {
+        return null
+    }
+
+    // 1. YYYY-MM-DD of YYYY/MM/DD
+    val yyyyMmDd = Regex("^(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})").find(cleanDate)
+    if (yyyyMmDd != null) {
+        val (y, m, d) = yyyyMmDd.destructured
+        return Calendar.getInstance().apply {
+            set(y.toInt(), m.toInt() - 1, d.toInt(), hour, minute, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+    }
+
+    // 2. DD-MM-YYYY of DD/MM/YYYY
+    val ddMmYyyy = Regex("^(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{4})").find(cleanDate)
+    if (ddMmYyyy != null) {
+        val (d, m, y) = ddMmYyyy.destructured
+        return Calendar.getInstance().apply {
+            set(y.toInt(), m.toInt() - 1, d.toInt(), hour, minute, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+    }
+
+    // 3. Nederlandse tekst datums (bijv. "Vrijdag 10 april 2026", "10 april", "Zaterdag 11 april")
+    val monthNames = mapOf(
+        "januari" to 0, "jan" to 0,
+        "februari" to 1, "feb" to 1,
+        "maart" to 2, "mrt" to 2,
+        "april" to 3, "apr" to 3,
+        "mei" to 4,
+        "juni" to 5, "jun" to 5,
+        "juli" to 6, "jul" to 6,
+        "augustus" to 7, "aug" to 7,
+        "september" to 8, "sep" to 8, "sept" to 8,
+        "oktober" to 9, "okt" to 9,
+        "november" to 10, "nov" to 10,
+        "december" to 11, "dec" to 11
+    )
+
+    val cleanLower = cleanDate.lowercase()
+    val dayMatch = Regex("(\\d{1,2})\\s+([a-z]+)(\\s+(\\d{4}))?").find(cleanLower)
+    if (dayMatch != null) {
+        val dayNum = dayMatch.groupValues[1].toIntOrNull()
+        val monthStr = dayMatch.groupValues[2]
+        val yearStr = dayMatch.groupValues[4]
+        val monthNum = monthNames[monthStr]
+
+        if (dayNum != null && monthNum != null) {
+            val yearNum = yearStr.toIntOrNull() ?: now.get(Calendar.YEAR)
+            return Calendar.getInstance().apply {
+                set(yearNum, monthNum, dayNum, hour, minute, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+        }
+    }
+
+    return null
+}
+
 fun isProgramActiveNow(program: Program): Boolean {
     try {
         val now = Calendar.getInstance()
-        val sdfDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-        val todayStr = sdfDate.format(now.time)
+        val startTime = program.startTime.trim()
+        val endTime = program.endTime.trim()
+        if (startTime.isBlank() || program.date.isBlank()) return false
 
-        val programDate = program.date.trim()
-        if (programDate.isNotBlank() && programDate != todayStr) {
-            return false
+        val startCal = parseProgramDateTimeToCalendar(program.date, startTime, now) ?: return false
+        val endCal = if (endTime.isNotBlank()) {
+            parseProgramDateTimeToCalendar(program.date, endTime, now) ?: (startCal.clone() as Calendar).apply { add(Calendar.HOUR_OF_DAY, 1) }
+        } else {
+            (startCal.clone() as Calendar).apply { add(Calendar.HOUR_OF_DAY, 1) }
         }
 
-        val sdfTime = SimpleDateFormat("HH:mm", Locale.getDefault())
-        val nowTimeStr = sdfTime.format(now.time)
-        val currentTime = sdfTime.parse(nowTimeStr) ?: return false
-
-        val startTime = if (program.startTime.isNotBlank()) sdfTime.parse(program.startTime) else null
-        val endTime = if (program.endTime.isNotBlank()) sdfTime.parse(program.endTime) else null
-
-        if (startTime != null && endTime != null) {
-            return !currentTime.before(startTime) && !currentTime.after(endTime)
-        }
-    } catch (e: Exception) {
+        return !now.before(startCal) && !now.after(endCal)
+    } catch (_: Exception) {
         return false
     }
-    return false
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -87,13 +151,25 @@ fun ProgramScreen(
     onProgramSelected: (Program) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedDayFilter by remember { mutableStateOf("Alle") }
-    var selectedTeamFilter by remember { mutableStateOf("Alle") }
-
     val availableDates = remember(programs) {
         val dates = programs.map { it.formattedDate }.filter { it.isNotBlank() }.distinct()
-        listOf("Alle") + dates
+        if (dates.isNotEmpty()) dates + "Alle" else listOf("Alle")
     }
+
+    var selectedDayFilter by remember(availableDates) {
+        val now = Calendar.getInstance()
+        val sdfDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val todayIso = sdfDate.format(now.time)
+        val todayProgramDate = programs.find { it.date.trim() == todayIso }?.formattedDate
+
+        val defaultDay = if (todayProgramDate != null && availableDates.contains(todayProgramDate)) {
+            todayProgramDate
+        } else {
+            availableDates.firstOrNull() ?: "Alle"
+        }
+        mutableStateOf(defaultDay)
+    }
+    var selectedTeamFilter by remember { mutableStateOf("Alle") }
 
     val availableTeams = remember(userRole) {
         if (!userRole.isNullOrBlank()) {
@@ -305,8 +381,30 @@ fun ProgramScreen(
 
                                 Spacer(modifier = Modifier.height(10.dp))
 
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
                                     val timeStr = program.displayTime
+                                    val dateStr = program.formattedDate.ifBlank { program.date }
+
+                                    if (dateStr.isNotBlank()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(if (isActive) Color(0xFFC8E6C9) else MaterialTheme.colorScheme.primaryContainer)
+                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                        ) {
+                                            Text(
+                                                text = dateStr,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isActive) Color(0xFF1B5E20) else MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                    }
+
                                     if (timeStr.isNotBlank()) {
                                         Icon(
                                             imageVector = Icons.Default.Schedule,
@@ -316,18 +414,15 @@ fun ProgramScreen(
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = if (program.formattedDate.isNotBlank() && selectedDayFilter == "Alle")
-                                                "${program.formattedDate} • $timeStr"
-                                            else
-                                                timeStr,
+                                            text = timeStr,
                                             style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
                                             color = if (isActive) Color(0xFF1B5E20) else MaterialTheme.colorScheme.primary
                                         )
                                     }
 
                                     if (program.location.isNotBlank()) {
-                                        Spacer(modifier = Modifier.width(16.dp))
+                                        Spacer(modifier = Modifier.width(12.dp))
                                         Icon(
                                             imageVector = Icons.Default.Place,
                                             contentDescription = null,

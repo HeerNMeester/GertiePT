@@ -716,14 +716,40 @@
             container.innerHTML = html;
         }
 
+        function formatProgramDate(rawDate) {
+            if (!rawDate || !rawDate.trim()) return "";
+            const clean = rawDate.trim();
+            if (clean === "2026-04-10" || clean === "10-04-2026") return "Vrijdag 10 april";
+            if (clean === "2026-04-11" || clean === "11-04-2026") return "Zaterdag 11 april";
+            if (clean === "2026-04-12" || clean === "12-04-2026") return "Zondag 12 april";
+            if (clean === "2027-04-09" || clean === "09-04-2027") return "Vrijdag 9 april";
+            if (clean === "2027-04-10" || clean === "10-04-2027") return "Zaterdag 10 april";
+            if (clean === "2027-04-11" || clean === "11-04-2027") return "Zondag 11 april";
+
+            try {
+                const parts = clean.split(/[-/.]/);
+                if (parts.length === 3) {
+                    let y, m, d;
+                    if (parts[0].length === 4) { y = parseInt(parts[0]); m = parseInt(parts[1]) - 1; d = parseInt(parts[2]); }
+                    else { d = parseInt(parts[0]); m = parseInt(parts[1]) - 1; y = parseInt(parts[2]); }
+                    const dateObj = new Date(y, m, d);
+                    const dayName = dateObj.toLocaleDateString('nl-NL', { weekday: 'long' });
+                    const monthName = dateObj.toLocaleDateString('nl-NL', { month: 'long' });
+                    return dayName.charAt(0).toUpperCase() + dayName.slice(1) + ' ' + d + ' ' + monthName;
+                }
+            } catch(e){}
+            return clean;
+        }
+
         function renderProgram(container) {
             let html = `<h2>📅 Draaiboek Programma</h2><div class="card-grid">`;
             programs.sort((a,b) => (a.startTime||'').localeCompare(b.startTime||'')).forEach(prog => {
+                const formattedD = formatProgramDate(prog.date);
                 html += `
                     <div class="card">
-                        <div style="display:flex; justify-content:space-between; color:#1565C0; font-weight:bold; font-size:13px;">
-                            <span>${prog.date || ''}</span>
-                            <span>${prog.startTime || ''} - ${prog.endTime || ''}</span>
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                            ${formattedD ? `<span class="badge" style="background:#E3F2FD; color:#1565C0; font-weight:bold; font-size:12px;">📅 ${formattedD}</span>` : '<span></span>'}
+                            <span style="color:#1565C0; font-weight:bold; font-size:13px;">🕒 ${prog.startTime || ''} ${prog.endTime ? '- ' + prog.endTime : ''}</span>
                         </div>
                         <h3 style="margin:6px 0;">${prog.title || 'Onderdeel'}</h3>
                         <div style="font-size:13px; color:#555;">${prog.description || ''}</div>

@@ -2,8 +2,10 @@ package com.scoutingnvf.gertiept
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -195,19 +197,25 @@ fun GertieApp(
     val calculatedSummary by viewModel.calculatedSummary.collectAsState()
     val isCalculatingScores by viewModel.isCalculatingScores.collectAsState()
 
-    // Programma 15-minuten herinneringen per team
+    // Vraag notificatierechten op Android 13+ (API 33+)
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+        val permissionLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission()
+        ) {}
+        LaunchedEffect(Unit) {
+            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // Programma 15-minuten herinneringen per team (datum + tijd gecontroleerd)
     val notifiedProgramIds = remember { mutableStateListOf<String>() }
     var latestProgramReminder by remember { mutableStateOf<Pair<Program, Long>?>(null) }
-
-    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
 
     LaunchedEffect(programs, currentJury, activeEdition) {
         val userRole = currentJury?.role ?: return@LaunchedEffect
         while (true) {
             try {
                 val now = Calendar.getInstance()
-                val todayStr = dateFormat.format(now.time)
 
                 programs.forEach { program ->
                     val isUserTeamRequired = program.requiredTeams.isEmpty() || program.requiredTeams.any { team ->
@@ -218,31 +226,16 @@ fun GertieApp(
                     }
 
                     if (isUserTeamRequired && program.startTime.isNotBlank()) {
-                        val progDateStr = program.date.trim().ifBlank { todayStr }
-                        if (progDateStr == todayStr) {
-                            val parsedTime = timeFormat.parse(program.startTime)
-                            if (parsedTime != null) {
-                                val progCal = Calendar.getInstance().apply {
-                                    time = now.time
-                                    val temp = Calendar.getInstance().apply { time = parsedTime }
-                                    set(Calendar.HOUR_OF_DAY, temp.get(Calendar.HOUR_OF_DAY))
-                                    set(Calendar.MINUTE, temp.get(Calendar.MINUTE))
-                                    set(Calendar.SECOND, 0)
-                                }
+                        val diffMinutes = calculateProgramDiffMinutes(program.date, program.startTime, now)
 
-                                val diffMs = progCal.timeInMillis - now.timeInMillis
-                                val diffMinutes = diffMs / (1000 * 60)
+                        if (diffMinutes != null && diffMinutes in 0..15 && !notifiedProgramIds.contains(program.id)) {
+                            notifiedProgramIds.add(program.id)
 
-                                if (diffMinutes in 0..15 && !notifiedProgramIds.contains(program.id)) {
-                                    notifiedProgramIds.add(program.id)
+                            val notifTitle = "⏰ Draaiboek Herinnering ($diffMinutes min)"
+                            val notifMsg = "${program.title} begint om ${program.startTime}${if (program.location.isNotBlank()) " bij ${program.location}" else ""}!"
 
-                                    val notifTitle = "⏰ Draaiboek Herinnering ($diffMinutes min)"
-                                    val notifMsg = "${program.title} begint om ${program.startTime}${if (program.location.isNotBlank()) " bij ${program.location}" else ""}!"
-
-                                    showSystemNotification(context, notifTitle, notifMsg, program.id.hashCode())
-                                    latestProgramReminder = program to diffMinutes
-                                }
-                            }
+                            showSystemNotification(context, notifTitle, notifMsg, program.id.hashCode())
+                            latestProgramReminder = program to diffMinutes
                         }
                     }
                 }
@@ -811,6 +804,115 @@ fun GertieAppPreview() {
     GertieTheme {
         GertieApp()
     }
+}
+
+fun calculateProgramDiffMinutes(dateStr: String, timeStr: String, now: Calendar): Long? {
+    if (timeStr.isBlank()) return null
+    val cleanTime = timeStr.trim()
+    val cleanDate = dateStr.trim()
+
+    val timeMatch = Regex("(\\d{1,2}):(\\d{2})").find(cleanTime) ?: return null
+    val hour = timeMatch.groupValues[1].toIntOrNull() ?: return null
+    val minute = timeMatch.groupValues[2].toIntOrNull() ?: return null
+
+    if (cleanDate.isBlank()) {
+        val progCal = (now.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val diffMs = progCal.timeInMillis - now.timeInMillis
+        return diffMs / (1000 * 60)
+    }
+
+    // 1. YYYY-MM-DD of YYYY/MM/DD
+    val yyyyMmDd = Regex("^(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})").find(cleanDate)
+    if (yyyyMmDd != null) {
+        val (y, m, d) = yyyyMmDd.destructured
+        val progCal = Calendar.getInstance().apply {
+            set(y.toInt(), m.toInt() - 1, d.toInt(), hour, minute, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val diffMs = progCal.timeInMillis - now.timeInMillis
+        return diffMs / (1000 * 60)
+    }
+
+    // 2. DD-MM-YYYY of DD/MM/YYYY
+    val ddMmYyyy = Regex("^(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{4})").find(cleanDate)
+    if (ddMmYyyy != null) {
+        val (d, m, y) = ddMmYyyy.destructured
+        val progCal = Calendar.getInstance().apply {
+            set(y.toInt(), m.toInt() - 1, d.toInt(), hour, minute, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val diffMs = progCal.timeInMillis - now.timeInMillis
+        return diffMs / (1000 * 60)
+    }
+
+    // 3. Nederlandse tekst datums (bijv. "Vrijdag 10 april 2026", "10 april", "Zaterdag 11 april")
+    val monthNames = mapOf(
+        "januari" to 0, "jan" to 0,
+        "februari" to 1, "feb" to 1,
+        "maart" to 2, "mrt" to 2,
+        "april" to 3, "apr" to 3,
+        "mei" to 4,
+        "juni" to 5, "jun" to 5,
+        "juli" to 6, "jul" to 6,
+        "augustus" to 7, "aug" to 7,
+        "september" to 8, "sep" to 8, "sept" to 8,
+        "oktober" to 9, "okt" to 9,
+        "november" to 10, "nov" to 10,
+        "december" to 11, "dec" to 11
+    )
+
+    val cleanLower = cleanDate.lowercase()
+    val dayMatch = Regex("(\\d{1,2})\\s+([a-z]+)(\\s+(\\d{4}))?").find(cleanLower)
+    if (dayMatch != null) {
+        val dayNum = dayMatch.groupValues[1].toIntOrNull()
+        val monthStr = dayMatch.groupValues[2]
+        val yearStr = dayMatch.groupValues[4]
+        val monthNum = monthNames[monthStr]
+
+        if (dayNum != null && monthNum != null) {
+            val yearNum = yearStr.toIntOrNull() ?: now.get(Calendar.YEAR)
+            val progCal = Calendar.getInstance().apply {
+                set(yearNum, monthNum, dayNum, hour, minute, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val diffMs = progCal.timeInMillis - now.timeInMillis
+            return diffMs / (1000 * 60)
+        }
+    }
+
+    // 4. Dagkaart (bijv. "Zondag", "Vrijdag", "Zaterdag")
+    val dayOfWeekMap = mapOf(
+        "zondag" to Calendar.SUNDAY, "zo" to Calendar.SUNDAY,
+        "maandag" to Calendar.MONDAY, "ma" to Calendar.MONDAY,
+        "dinsdag" to Calendar.TUESDAY, "di" to Calendar.TUESDAY,
+        "woensdag" to Calendar.WEDNESDAY, "wo" to Calendar.WEDNESDAY,
+        "donderdag" to Calendar.THURSDAY, "do" to Calendar.THURSDAY,
+        "vrijdag" to Calendar.FRIDAY, "vr" to Calendar.FRIDAY,
+        "zaterdag" to Calendar.SATURDAY, "za" to Calendar.SATURDAY
+    )
+
+    for ((dayName, dayEnum) in dayOfWeekMap) {
+        if (cleanLower.contains(dayName)) {
+            val progCal = now.clone() as Calendar
+            progCal.set(Calendar.HOUR_OF_DAY, hour)
+            progCal.set(Calendar.MINUTE, minute)
+            progCal.set(Calendar.SECOND, 0)
+            progCal.set(Calendar.MILLISECOND, 0)
+
+            while (progCal.get(Calendar.DAY_OF_WEEK) != dayEnum) {
+                progCal.add(Calendar.DAY_OF_YEAR, 1)
+            }
+            val diffMs = progCal.timeInMillis - now.timeInMillis
+            return diffMs / (1000 * 60)
+        }
+    }
+
+    return null
 }
 
 fun getAppVersionAndBuildDate(context: android.content.Context): Pair<String, String> {
