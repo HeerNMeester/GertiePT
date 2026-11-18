@@ -349,13 +349,29 @@
                 }
             }
 
-            db.collection("editions").doc(activeEditionId)
-              .collection("scores").doc(scoreId).set(entry)
-              .then(() => {
-                  alert("Score opgeslagen voor PaRoBa!");
-                  recalculateTotalScoresSilent(); // Achtergrond recalculatie net als in de Android app
-              })
-              .catch(err => alert("Fout bij opslaan: " + err.message));
+            return db.collection("editions").doc(activeEditionId).collection("scores").doc(scoreId).set(entry);
+        }
+
+        function saveAllScoresInMoment() {
+            if (!currentUser || !selectedMoment) return;
+            const patrolId = document.getElementById('patrolSelect')?.value || (patrols[0] && patrols[0].id);
+            if (!patrolId) return;
+
+            const momAspects = aspects.filter(a => (a.juryMoment || "Algemeen").trim() === selectedMoment);
+
+            const promises = momAspects.map(aspect => {
+                const ptsInput = document.getElementById('pts_' + aspect.id);
+                const notesInput = document.getElementById('notes_' + aspect.id);
+                if (ptsInput) {
+                    return saveScore(patrolId, aspect.id, ptsInput.value, notesInput ? notesInput.value : "");
+                }
+                return Promise.resolve();
+            });
+
+            Promise.all(promises).then(() => {
+                alert("Alle scores opgeslagen voor deze PaRoBa!");
+                recalculateTotalScoresSilent();
+            }).catch(err => alert("Fout bij opslaan: " + err.message));
         }
 
         function recalculateTotalScoresSilent() {
@@ -608,6 +624,10 @@
                         ${patrols.map(p => `<option value="${p.id}">#${p.number || ''} ${p.name}</option>`).join('')}
                     </select>
                     <div id="scoringAspectsList"></div>
+
+                    <button class="btn-primary btn-success" style="margin-top:16px;" onclick="saveAllScoresInMoment()">
+                        <span class="material-icons">check_circle</span> Alles Opslaan
+                    </button>
                 `;
                 // Wait a tick for DOM to update before rendering detail
                 setTimeout(() => renderScoringDetail(selectedMoment), 0);
