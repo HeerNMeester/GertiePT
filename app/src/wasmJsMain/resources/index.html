@@ -921,13 +921,29 @@
 
         function renderProgram(wrapper) {
             let html = `<h2>📅 Draaiboek Programma</h2><div class="card-grid">`;
-            programs.sort((a,b) => (a.startTime||'').localeCompare(b.startTime||'')).forEach(prog => {
+
+            const datesArr = [...new Set(programs.map(p => formatProgramDate(p.date)))].sort();
+            const dateColors = {};
+            datesArr.forEach((d, idx) => dateColors[d] = getRainbowColor(idx, datesArr.length));
+
+            programs.sort((a,b) => {
+                const cmpDate = (a.date||'').localeCompare(b.date||'');
+                if (cmpDate !== 0) return cmpDate;
+                return (a.startTime||'').localeCompare(b.startTime||'');
+            }).forEach(prog => {
                 const formattedD = formatProgramDate(prog.date);
+                const color = formattedD ? dateColors[formattedD] : '#1565C0';
+
                 html += `
                     <div class="card">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                            ${formattedD ? `<span class="badge" style="background:#E3F2FD; color:#1565C0; font-size:12px;">📅 ${formattedD}</span>` : '<span></span>'}
-                            <span style="color:#1565C0; font-weight:bold; font-size:13px;">🕒 ${prog.startTime || ''} ${prog.endTime ? '- ' + prog.endTime : ''}</span>
+                            ${formattedD ? `
+                                <div style="display:flex; align-items:center;">
+                                    <div style="width:6px; height:24px; border-radius:3px; background:${color}; margin-right:8px;"></div>
+                                    <span style="font-size:12px; font-weight:bold; color:${color};">📅 ${formattedD}</span>
+                                </div>
+                            ` : '<span></span>'}
+                            <span style="color:#555; font-weight:bold; font-size:13px;">🕒 ${prog.startTime || ''} ${prog.endTime ? '- ' + prog.endTime : ''}</span>
                         </div>
                         <h3 style="margin:6px 0;">${prog.title || 'Onderdeel'}</h3>
                         <div style="font-size:13px; color:#555;">${prog.description || ''}</div>
