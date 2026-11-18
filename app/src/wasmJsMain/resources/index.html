@@ -602,28 +602,57 @@
             let totalHalal = 0;
             let totalOtherAllergies = 0;
 
+            const mealBoxMap = {};
+
             patrols.forEach(p => {
                 const members = p.members || [];
-                totalScouts += (members.length || p.membersCount || 6);
+                const scoutCount = (members.length || p.membersCount || 6);
+                totalScouts += scoutCount;
+
+                const boxName = (p.mealBox && p.mealBox.trim()) ? p.mealBox.trim() : "Onbekende Box";
+                if (!mealBoxMap[boxName]) {
+                    mealBoxMap[boxName] = {
+                        boxName: boxName,
+                        patrols: [],
+                        totalScouts: 0,
+                        vegetarian: 0,
+                        gluten: 0,
+                        lactose: 0,
+                        halal: 0,
+                        other: 0,
+                        dietsList: []
+                    };
+                }
+
+                mealBoxMap[boxName].patrols.push(p);
+                mealBoxMap[boxName].totalScouts += scoutCount;
 
                 members.forEach(m => {
                     const notes = ((m.dietNotes || "") + " " + (m.medicalNotes || "") + " " + (m.specialNotes || "")).toLowerCase();
                     if (notes.length > 0) {
-                        if (notes.includes("vega") || notes.includes("vegetarisch")) totalVegetarian++;
-                        if (notes.includes("gluten")) totalGluten++;
-                        if (notes.includes("lactose") || notes.includes("melk") || notes.includes("koemelk")) totalLactose++;
-                        if (notes.includes("halal") || notes.includes("varkensvlees")) totalHalal++;
-                        if (notes.includes("allergie") || notes.includes("noten") || notes.includes("pinda") || notes.includes("epipen")) totalOtherAllergies++;
+                        if (notes.includes("vega") || notes.includes("vegetarisch")) { totalVegetarian++; mealBoxMap[boxName].vegetarian++; }
+                        if (notes.includes("gluten")) { totalGluten++; mealBoxMap[boxName].gluten++; }
+                        if (notes.includes("lactose") || notes.includes("melk") || notes.includes("koemelk")) { totalLactose++; mealBoxMap[boxName].lactose++; }
+                        if (notes.includes("halal") || notes.includes("varkensvlees")) { totalHalal++; mealBoxMap[boxName].halal++; }
+                        if (notes.includes("allergie") || notes.includes("noten") || notes.includes("pinda") || notes.includes("epipen")) { totalOtherAllergies++; mealBoxMap[boxName].other++; }
+
+                        mealBoxMap[boxName].dietsList.push({
+                            name: m.firstName + ' ' + m.lastName,
+                            patrol: p.name,
+                            notes: m.dietNotes || m.medicalNotes || m.specialNotes
+                        });
                     }
                 });
             });
 
+            const sortedBoxes = Object.values(mealBoxMap).sort((a,b) => a.boxName.localeCompare(b.boxName, undefined, {numeric: true}));
+
             let html = `
                 <h2>🍳 Kookstaf & Maaltijdvoorziening</h2>
 
-                <!-- Totaallijst Samenvatting -->
+                <!-- 1. Totaallijst Dieetwensen -->
                 <div class="card" style="background:#FFF3E0; border:1px solid #FFE0B2; margin-bottom:16px;">
-                    <h3 style="margin:0 0 10px 0; color:#E65100;">📊 Totaaloverzicht Dieetwensen (${patrols.length} Maaltijdboxen)</h3>
+                    <h3 style="margin:0 0 10px 0; color:#E65100;">📊 Totaaloverzicht Dieetwensen (${sortedBoxes.length} Maaltijdboxen)</h3>
                     <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap:10px;">
                         <div style="background:white; padding:10px; border-radius:10px; text-align:center;">
                             <div style="font-size:20px; font-weight:bold; color:#1565C0;">${totalScouts}</div>
@@ -652,31 +681,30 @@
                     </div>
                 </div>
 
-                <h3>📦 Maaltijdboxen per PaRoBa</h3>
-                <div class="card-grid">
+                <!-- 2. Totaallijst Maaltijdboxen Met Aantallen -->
+                <h3 style="margin-bottom:12px;">📦 Maaltijdboxen met Aantallen (${sortedBoxes.length})</h3>
+                <div class="card-grid" style="margin-bottom:24px;">
             `;
 
-            patrols.forEach(p => {
-                const membersWithDiet = (p.members || []).filter(m => (m.dietNotes && m.dietNotes.trim().length > 0) || (m.medicalNotes && m.medicalNotes.trim().length > 0));
-
+            sortedBoxes.forEach(box => {
                 html += `
-                    <div class="card">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                            <b style="font-size:16px;">#${p.number || ''} ${p.name}</b>
-                            <span class="badge badge-orange">📦 Box ${p.mealBox || 'N.v.t.'}</span>
+                    <div class="card" style="border-left: 6px solid #E65100;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                            <b style="font-size:17px; color:#E65100;">📦 Maaltijdbox ${box.boxName}</b>
+                            <span class="badge badge-orange" style="font-size:13px; padding:6px 12px;">👥 ${box.totalScouts} Scouts</span>
                         </div>
-                        <div style="font-size:12px; color:#666; margin-bottom:8px;">${p.subcamp || ''} • ${p.membersCount || (p.members && p.members.length) || 6} scouts</div>
-
-                        ${membersWithDiet.length > 0 ? `
-                            <div style="background:#FFF3E0; border-radius:10px; padding:10px; border:1px solid #FFE0B2;">
-                                <b style="color:#E65100; font-size:13px;">🥗 Dieet & Allergieën (${membersWithDiet.length}):</b>
-                                ${membersWithDiet.map(m => `
-                                    <div style="font-size:12px; color:#BF360C; margin-top:4px;">
-                                        <b>${m.firstName} ${m.lastName}:</b> ${m.dietNotes || m.medicalNotes}
-                                    </div>
-                                `).join('')}
+                        <div style="font-size:13px; color:#555; margin-bottom:8px;">
+                            <b>PaRoBa('s):</b> ${box.patrols.map(p => `#${p.number||''} ${p.name}`).join(', ')}
+                        </div>
+                        ${(box.vegetarian || box.gluten || box.lactose || box.halal || box.other) ? `
+                            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                                ${box.vegetarian ? `<span class="badge" style="background:#C8E6C9; color:#1B5E20;">🥗 ${box.vegetarian}x Vega</span>` : ''}
+                                ${box.gluten ? `<span class="badge" style="background:#FFE0B2; color:#E65100;">🌾 ${box.gluten}x Glutenvrij</span>` : ''}
+                                ${box.lactose ? `<span class="badge" style="background:#BBDEFB; color:#0D47A1;">🥛 ${box.lactose}x Lactosevrij</span>` : ''}
+                                ${box.halal ? `<span class="badge" style="background:#E1BEE7; color:#4A148C;">🌙 ${box.halal}x Halal</span>` : ''}
+                                ${box.other ? `<span class="badge" style="background:#FFCDD2; color:#B71C1C;">⚠️ ${box.other}x Allergie/Med</span>` : ''}
                             </div>
-                        ` : `<div style="font-size:12px; color:#2E7D32;">✓ Geen bijzondere dieetwensen gemeld.</div>`}
+                        ` : `<div style="font-size:12px; color:#2E7D32;">✓ Geen specifieke dieetwensen in deze box.</div>`}
                     </div>
                 `;
             });
