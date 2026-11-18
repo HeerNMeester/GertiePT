@@ -69,10 +69,10 @@
         }
         .nav-item {
             display: flex; flex-direction: column; align-items: center; justify-content: center;
-            color: #757575; font-size: 11px; text-decoration: none; cursor: pointer; padding: 6px 0; width: 20%;
+            color: #757575; font-size: 10px; text-decoration: none; cursor: pointer; padding: 4px 0; width: 16%;
         }
         .nav-item.active { color: #1565C0; font-weight: bold; }
-        .nav-item .material-icons { font-size: 24px; margin-bottom: 2px; }
+        .nav-item .material-icons { font-size: 22px; margin-bottom: 2px; }
 
         .login-box { text-align: center; margin-top: 40px; max-width: 420px; margin-left: auto; margin-right: auto; }
         .select-input, .text-input {
@@ -145,14 +145,17 @@
             <div class="nav-item" onclick="navigate('leaderboard')">
                 <span class="material-icons">emoji_events</span>Klassement
             </div>
+            <div class="nav-item" onclick="navigate('key')">
+                <span class="material-icons">vpn_key</span>Sleutel
+            </div>
+            <div class="nav-item" onclick="navigate('kitchen')">
+                <span class="material-icons">soup_kitchen</span>Kookstaf
+            </div>
             <div class="nav-item" onclick="navigate('program')">
                 <span class="material-icons">view_agenda</span>Draaiboek
             </div>
             <div class="nav-item" onclick="navigate('patrols')">
                 <span class="material-icons">groups</span>PaRoBa's
-            </div>
-            <div class="nav-item" onclick="navigate('kitchen')">
-                <span class="material-icons">soup_kitchen</span>Kookstaf
             </div>
         </div>
     </div>
@@ -178,6 +181,7 @@
         let scores = [];
         let programs = [];
         let subcamps = [];
+        let categoryWeights = [];
         let calculatedSummary = { scoresMap: {}, timestamp: 0 };
         let currentTab = 'scoring';
         let selectedMoment = null;
@@ -240,6 +244,12 @@
                 render();
             });
 
+            edRef.collection("categoryWeights").onSnapshot(snap => {
+                categoryWeights = [];
+                snap.forEach(doc => categoryWeights.push(doc.data()));
+                render();
+            });
+
             edRef.collection("subcamps").onSnapshot(snap => {
                 subcamps = [];
                 snap.forEach(doc => subcamps.push(doc.data()));
@@ -274,7 +284,7 @@
             currentTab = tab;
             if (tab !== 'scoring') selectedMoment = null;
             document.querySelectorAll('.nav-item').forEach((el, i) => {
-                el.classList.toggle('active', ['scoring','leaderboard','program','patrols','kitchen'][i] === tab);
+                el.classList.toggle('active', ['scoring','leaderboard','key','kitchen','program','patrols'][i] === tab);
             });
             render();
         }
@@ -314,6 +324,65 @@
               .catch(err => alert("Fout bij opslaan: " + err.message));
         }
 
+        function recalculateTotalScores() {
+            if (!activeEditionId) return alert("Geen actief kamp gekozen.");
+
+            const scoresMap = {};
+            const weights = categoryWeights.length > 0 ? categoryWeights : [
+                { categoryName: "Kampement", percentage: 15 },
+                { categoryName: "Hike", percentage: 20 },
+                { categoryName: "Maaltijd", percentage: 15 },
+                { categoryName: "Op/Afbouw", percentage: 10 },
+                { categoryName: "Thema", percentage: 10 },
+                { categoryName: "Spel", percentage: 10 },
+                { categoryName: "Logboek", percentage: 10 },
+                { categoryName: "Uniform", percentage: 5 },
+                { categoryName: "Tijd & Discipline", percentage: 5 }
+            ];
+
+            const categories = [...new Set(aspects.map(a => a.category))];
+
+            patrols.forEach(patrol => {
+                let totalWeighted = 0;
+                const patrolScores = scores.filter(s => s.patrolId === patrol.id);
+
+                categories.forEach(cat => {
+                    const catAspects = aspects.filter(a => (a.category || "").toLowerCase() === cat.toLowerCase());
+                    const catMaxRaw = catAspects.reduce((sum, a) => sum + (a.maxPoints || 0), 0);
+
+                    if (catMaxRaw > 0) {
+                        let catEarnedRaw = 0;
+                        catAspects.forEach(aspect => {
+                            const aspectScores = patrolScores.filter(s => s.aspectId === aspect.id);
+                            if (aspectScores.length > 0) {
+                                aspectScores.sort((a,b) => (b.timestamp||0) - (a.timestamp||0));
+                                catEarnedRaw += (aspectScores[0].points || 0);
+                            }
+                        });
+
+                        const weightObj = weights.find(w => (w.categoryName || "").toLowerCase() === cat.toLowerCase());
+                        const percentage = weightObj ? weightObj.percentage : 10;
+                        const catMaxWeighted = (percentage / 100.0) * 1337.0;
+                        const catEarnedWeighted = (catEarnedRaw / catMaxRaw) * catMaxWeighted;
+                        totalWeighted += catEarnedWeighted;
+                    }
+                });
+
+                scoresMap[patrol.id] = Math.round(totalWeighted);
+            });
+
+            const summary = {
+                id: "summary",
+                scoresMap: scoresMap,
+                timestamp: Date.now()
+            };
+
+            db.collection("editions").doc(activeEditionId)
+              .collection("calculatedState").doc("summary").set(summary)
+              .then(() => alert("Totaalscores succesvol herberekend voor alle PaRoBa's!"))
+              .catch(err => alert("Fout bij herberekenen: " + err.message));
+        }
+
         function render() {
             const container = document.getElementById('mainContent');
             const logoutBtn = document.getElementById('logoutBtn');
@@ -349,12 +418,14 @@
                 renderScoring(container);
             } else if (currentTab === 'leaderboard') {
                 renderLeaderboard(container);
+            } else if (currentTab === 'key') {
+                renderKey(container);
+            } else if (currentTab === 'kitchen') {
+                renderKitchen(container);
             } else if (currentTab === 'program') {
                 renderProgram(container);
             } else if (currentTab === 'patrols') {
                 renderPatrols(container);
-            } else if (currentTab === 'kitchen') {
-                renderKitchen(container);
             }
         }
 
@@ -480,6 +551,140 @@
             container.innerHTML = html;
         }
 
+        function renderKey(container) {
+            let html = `
+                <h2>🔑 Sleutel & Weging Template</h2>
+                <p style="color:#666; font-size:14px; margin-bottom:16px;">Wegingspercentages per categorie over maximaal 1337 punten</p>
+
+                <div class="card" style="background:#E3F2FD; border:1px solid #BBDEFB; margin-bottom:16px;">
+                    <div style="font-size:13px; color:#1565C0; margin-bottom:10px;">
+                        <b>Laatste herberekening:</b> ${calculatedSummary.timestamp ? new Date(calculatedSummary.timestamp).toLocaleString('nl-NL') : 'Nog niet berekend'}
+                    </div>
+                    <button class="btn-primary" onclick="recalculateTotalScores()">
+                        <span class="material-icons">refresh</span> Totaalscores Herberekenen
+                    </button>
+                </div>
+
+                <h3>Categorie Wegingen</h3>
+                <div class="card-grid">
+            `;
+
+            const weights = categoryWeights.length > 0 ? categoryWeights : [
+                { categoryName: "Kampement", percentage: 15 },
+                { categoryName: "Hike", percentage: 20 },
+                { categoryName: "Maaltijd", percentage: 15 },
+                { categoryName: "Op/Afbouw", percentage: 10 },
+                { categoryName: "Thema", percentage: 10 },
+                { categoryName: "Spel", percentage: 10 },
+                { categoryName: "Logboek", percentage: 10 },
+                { categoryName: "Uniform", percentage: 5 },
+                { categoryName: "Tijd & Discipline", percentage: 5 }
+            ];
+
+            weights.forEach(w => {
+                html += `
+                    <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+                        <b>${w.categoryName}</b>
+                        <b style="font-size:18px; color:#1565C0;">${w.percentage}%</b>
+                    </div>
+                `;
+            });
+
+            html += `</div>`;
+            container.innerHTML = html;
+        }
+
+        function renderKitchen(container) {
+            let totalScouts = 0;
+            let totalVegetarian = 0;
+            let totalGluten = 0;
+            let totalLactose = 0;
+            let totalHalal = 0;
+            let totalOtherAllergies = 0;
+
+            patrols.forEach(p => {
+                const members = p.members || [];
+                totalScouts += (members.length || p.membersCount || 6);
+
+                members.forEach(m => {
+                    const notes = ((m.dietNotes || "") + " " + (m.medicalNotes || "") + " " + (m.specialNotes || "")).toLowerCase();
+                    if (notes.length > 0) {
+                        if (notes.includes("vega") || notes.includes("vegetarisch")) totalVegetarian++;
+                        if (notes.includes("gluten")) totalGluten++;
+                        if (notes.includes("lactose") || notes.includes("melk") || notes.includes("koemelk")) totalLactose++;
+                        if (notes.includes("halal") || notes.includes("varkensvlees")) totalHalal++;
+                        if (notes.includes("allergie") || notes.includes("noten") || notes.includes("pinda") || notes.includes("epipen")) totalOtherAllergies++;
+                    }
+                });
+            });
+
+            let html = `
+                <h2>🍳 Kookstaf & Maaltijdvoorziening</h2>
+
+                <!-- Totaallijst Samenvatting -->
+                <div class="card" style="background:#FFF3E0; border:1px solid #FFE0B2; margin-bottom:16px;">
+                    <h3 style="margin:0 0 10px 0; color:#E65100;">📊 Totaaloverzicht Dieetwensen (${patrols.length} Maaltijdboxen)</h3>
+                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap:10px;">
+                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;">
+                            <div style="font-size:20px; font-weight:bold; color:#1565C0;">${totalScouts}</div>
+                            <div style="font-size:11px; color:#666;">Totaal Scouts</div>
+                        </div>
+                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;">
+                            <div style="font-size:20px; font-weight:bold; color:#2E7D32;">${totalVegetarian}</div>
+                            <div style="font-size:11px; color:#666;">Vegetarisch</div>
+                        </div>
+                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;">
+                            <div style="font-size:20px; font-weight:bold; color:#E65100;">${totalGluten}</div>
+                            <div style="font-size:11px; color:#666;">Glutenvrij</div>
+                        </div>
+                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;">
+                            <div style="font-size:20px; font-weight:bold; color:#1565C0;">${totalLactose}</div>
+                            <div style="font-size:11px; color:#666;">Lactosevrij</div>
+                        </div>
+                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;">
+                            <div style="font-size:20px; font-weight:bold; color:#7B1FA2;">${totalHalal}</div>
+                            <div style="font-size:11px; color:#666;">Halal / Geen Varken</div>
+                        </div>
+                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;">
+                            <div style="font-size:20px; font-weight:bold; color:#C62828;">${totalOtherAllergies}</div>
+                            <div style="font-size:11px; color:#666;">Allergie / Medisch</div>
+                        </div>
+                    </div>
+                </div>
+
+                <h3>📦 Maaltijdboxen per PaRoBa</h3>
+                <div class="card-grid">
+            `;
+
+            patrols.forEach(p => {
+                const membersWithDiet = (p.members || []).filter(m => (m.dietNotes && m.dietNotes.trim().length > 0) || (m.medicalNotes && m.medicalNotes.trim().length > 0));
+
+                html += `
+                    <div class="card">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                            <b style="font-size:16px;">#${p.number || ''} ${p.name}</b>
+                            <span class="badge badge-orange">📦 Box ${p.mealBox || 'N.v.t.'}</span>
+                        </div>
+                        <div style="font-size:12px; color:#666; margin-bottom:8px;">${p.subcamp || ''} • ${p.membersCount || (p.members && p.members.length) || 6} scouts</div>
+
+                        ${membersWithDiet.length > 0 ? `
+                            <div style="background:#FFF3E0; border-radius:10px; padding:10px; border:1px solid #FFE0B2;">
+                                <b style="color:#E65100; font-size:13px;">🥗 Dieet & Allergieën (${membersWithDiet.length}):</b>
+                                ${membersWithDiet.map(m => `
+                                    <div style="font-size:12px; color:#BF360C; margin-top:4px;">
+                                        <b>${m.firstName} ${m.lastName}:</b> ${m.dietNotes || m.medicalNotes}
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : `<div style="font-size:12px; color:#2E7D32;">✓ Geen bijzondere dieetwensen gemeld.</div>`}
+                    </div>
+                `;
+            });
+
+            html += `</div>`;
+            container.innerHTML = html;
+        }
+
         function renderProgram(container) {
             let html = `<h2>📅 Draaiboek Programma</h2><div class="card-grid">`;
             programs.sort((a,b) => (a.startTime||'').localeCompare(b.startTime||'')).forEach(prog => {
@@ -517,42 +722,6 @@
                     </div>
                 `;
             });
-            html += `</div>`;
-            container.innerHTML = html;
-        }
-
-        function renderKitchen(container) {
-            let html = `
-                <h2>🍳 Kookstaf & Maaltijdvoorziening</h2>
-                <p style="color:#666; font-size:14px; margin-bottom:16px;">Overzicht van maaltijdboxen en dieetwensen per PaRoBa</p>
-                <div class="card-grid">
-            `;
-
-            patrols.forEach(p => {
-                const membersWithDiet = (p.members || []).filter(m => (m.dietNotes && m.dietNotes.trim().length > 0) || (m.medicalNotes && m.medicalNotes.trim().length > 0));
-
-                html += `
-                    <div class="card">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                            <b style="font-size:16px;">#${p.number || ''} ${p.name}</b>
-                            <span class="badge badge-orange">📦 Box ${p.mealBox || 'N.v.t.'}</span>
-                        </div>
-                        <div style="font-size:12px; color:#666; margin-bottom:8px;">${p.subcamp || ''} • ${p.membersCount || (p.members && p.members.length) || 6} scouts</div>
-
-                        ${membersWithDiet.length > 0 ? `
-                            <div style="background:#FFF3E0; border-radius:10px; padding:10px; border:1px solid #FFE0B2;">
-                                <b style="color:#E65100; font-size:13px;">🥗 Dieet & Allergieën (${membersWithDiet.length}):</b>
-                                ${membersWithDiet.map(m => `
-                                    <div style="font-size:12px; color:#BF360C; margin-top:4px;">
-                                        <b>${m.firstName} ${m.lastName}:</b> ${m.dietNotes || m.medicalNotes}
-                                    </div>
-                                `).join('')}
-                            </div>
-                        ` : `<div style="font-size:12px; color:#2E7D32;">✓ Geen bijzondere dieetwensen gemeld.</div>`}
-                    </div>
-                `;
-            });
-
             html += `</div>`;
             container.innerHTML = html;
         }
