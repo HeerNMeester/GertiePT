@@ -735,10 +735,7 @@
                             <input type="range" id="pts_${aspect.id}" min="0" max="${aspect.maxPoints}" value="${pts}" style="flex:1;" oninput="document.getElementById('val_${aspect.id}').innerText=this.value">
                             <b id="val_${aspect.id}" style="font-size:20px; color:#1565C0; min-width:32px;">${pts}</b>
                         </div>
-                        <input id="notes_${aspect.id}" type="text" placeholder="Opmerking / Feedback..." value="${notes}" class="text-input" style="padding:10px; margin-bottom:10px; font-size:14px;">
-                        <button class="btn-primary btn-success" style="padding:10px;" onclick="saveScore('${patrolId}', '${aspect.id}', document.getElementById('pts_${aspect.id}').value, document.getElementById('notes_${aspect.id}').value)">
-                            <span class="material-icons">check_circle</span> Score Opslaan
-                        </button>
+                        <input id="notes_${aspect.id}" type="text" placeholder="Opmerking / Feedback..." value="${notes}" class="text-input" style="padding:10px; margin-bottom:4px; font-size:14px;">
                     </div>
                 `;
             });
