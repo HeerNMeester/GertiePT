@@ -178,6 +178,7 @@
 
         let currentTab = 'program';
         let selectedMoment = null;
+        let selectedPatrolIdWeb = null;
         let isKeyEditing = false;
         let draftWeights = {};
 
@@ -614,14 +615,62 @@
 
             if (selectedMoment) {
                 const momentAspects = aspects.filter(a => (a.juryMoment || "Algemeen").trim() === selectedMoment);
+
+                const sortedPatrols = [...patrols].sort((a, b) => {
+                    const numA = (a.number || "").replace(/\D/g, "");
+                    const numB = (b.number || "").replace(/\D/g, "");
+                    const valA = numA ? parseInt(numA, 10) : Infinity;
+                    const valB = numB ? parseInt(numB, 10) : Infinity;
+                    if (valA !== valB) return valA - valB;
+                    const strNumA = (a.number || "").trim().toLowerCase();
+                    const strNumB = (b.number || "").trim().toLowerCase();
+                    if (strNumA !== strNumB) return strNumA.localeCompare(strNumB);
+                    return (a.name || "").trim().toLowerCase().localeCompare((b.name || "").trim().toLowerCase());
+                });
+
+                const uncompleted = [];
+                const completed = [];
+
+                sortedPatrols.forEach(p => {
+                    const openCount = momentAspects.filter(a => !scores.some(s => s.patrolId === p.id && s.aspectId === a.id)).length;
+                    if (openCount > 0 || momentAspects.length === 0) {
+                        uncompleted.push({ p, openCount });
+                    } else {
+                        completed.push({ p, openCount });
+                    }
+                });
+
+                if (!selectedPatrolIdWeb || !patrols.some(p => p.id === selectedPatrolIdWeb)) {
+                    if (uncompleted.length > 0) selectedPatrolIdWeb = uncompleted[0].p.id;
+                    else if (completed.length > 0) selectedPatrolIdWeb = completed[0].p.id;
+                }
+
+                let optionsHtml = '';
+                if (uncompleted.length > 0) {
+                    optionsHtml += `<optgroup label="⏳ Openstaand (${uncompleted.length})">`;
+                    uncompleted.forEach(item => {
+                        const sel = item.p.id === selectedPatrolIdWeb ? 'selected' : '';
+                        optionsHtml += `<option value="${item.p.id}" ${sel}>#${item.p.number || ''} ${item.p.name} (${item.openCount} open)</option>`;
+                    });
+                    optionsHtml += `</optgroup>`;
+                }
+                if (completed.length > 0) {
+                    optionsHtml += `<optgroup label="✓ Compleet (${completed.length})">`;
+                    completed.forEach(item => {
+                        const sel = item.p.id === selectedPatrolIdWeb ? 'selected' : '';
+                        optionsHtml += `<option value="${item.p.id}" ${sel}>#${item.p.number || ''} ${item.p.name} (✓)</option>`;
+                    });
+                    optionsHtml += `</optgroup>`;
+                }
+
                 wrapper.innerHTML += `
                     <button class="btn-outlined" style="margin-bottom:14px;" onclick="selectedMoment=null; render();">
                         <span class="material-icons">arrow_back</span> Kies ander jurymoment
                     </button>
                     <h3 style="margin: 0 0 12px 0;">Jurymoment: ${selectedMoment}</h3>
 
-                    <select id="patrolSelect" class="select-input" onchange="renderScoringDetail('${selectedMoment}')">
-                        ${patrols.map(p => `<option value="${p.id}">#${p.number || ''} ${p.name}</option>`).join('')}
+                    <select id="patrolSelect" class="select-input" onchange="selectedPatrolIdWeb=this.value; renderScoringDetail('${selectedMoment}')">
+                        ${optionsHtml}
                     </select>
                     <div id="scoringAspectsList"></div>
 
