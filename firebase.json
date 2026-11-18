@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "public": "app/build/dist/wasmJs/productionExecutable",
+    "public": "app/src/wasmJsMain/resources",
     "ignore": [
       "firebase.json",
       "**/.*",

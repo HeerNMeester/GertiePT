@@ -23,22 +23,35 @@
             width: 100%; height: 100%; margin: 0; padding: 0;
             background-color: #F8F9FA; color: #1C1B1F;
             font-family: 'Roboto', -apple-system, BlinkMacSystemFont, sans-serif;
-            user-select: none;
         }
         #app { display: flex; flex-direction: column; height: 100vh; width: 100vw; overflow: hidden; }
         .top-bar {
-            height: 56px; background: #1565C0; color: white;
+            height: 60px; background: #1565C0; color: white;
             display: flex; align-items: center; justify-content: space-between;
-            padding: 0 16px; box-shadow: 0 2px 4px rgba(0,0,0,0.15); z-index: 10;
+            padding: 0 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.15); z-index: 10;
         }
-        .top-bar .title { font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
-        .top-bar .btn-icon { background: none; border: none; color: white; cursor: pointer; padding: 8px; border-radius: 50%; }
-        .main-content { flex: 1; overflow-y: auto; padding: 16px; max-width: 600px; margin: 0 auto; width: 100%; }
+        .top-bar .title { font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+        .top-bar .btn-icon { background: none; border: none; color: white; cursor: pointer; padding: 8px; border-radius: 50%; display: flex; align-items: center; gap: 6px; }
+
+        .main-content { flex: 1; overflow-y: auto; padding: 16px; max-width: 600px; margin: 0 auto; width: 100%; transition: max-width 0.3s; }
+
+        .card-grid { display: flex; flex-direction: column; gap: 12px; }
+
+        @media (min-width: 768px) {
+            .main-content { max-width: 1100px; padding: 24px; }
+            .card-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+            .card-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+            .top-bar { padding: 0 32px; }
+        }
 
         .card {
-            background: white; border-radius: 16px; padding: 16px; margin-bottom: 12px;
+            background: white; border-radius: 16px; padding: 16px;
             box-shadow: 0 2px 8px rgba(0,0,0,0.06); border: 1px solid #E0E0E0;
+            transition: transform 0.15s, box-shadow 0.15s;
         }
+        .card-clickable { cursor: pointer; }
+        .card-clickable:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+
         .btn-primary {
             background: #1565C0; color: white; border: none; border-radius: 12px;
             padding: 12px 20px; font-size: 15px; font-weight: bold; cursor: pointer;
@@ -47,44 +60,58 @@
         .btn-success { background: #2E7D32; }
         .btn-outlined {
             background: transparent; border: 1.5px solid #1565C0; color: #1565C0;
-            border-radius: 10px; padding: 8px 12px; font-weight: bold; cursor: pointer;
+            border-radius: 10px; padding: 8px 12px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
         }
 
         .bottom-nav {
-            height: 60px; background: white; border-top: 1px solid #E0E0E0;
+            height: 64px; background: white; border-top: 1px solid #E0E0E0;
             display: flex; justify-content: space-around; align-items: center; z-index: 10;
         }
         .nav-item {
             display: flex; flex-direction: column; align-items: center; justify-content: center;
-            color: #757575; font-size: 11px; text-decoration: none; cursor: pointer; width: 25%;
+            color: #757575; font-size: 11px; text-decoration: none; cursor: pointer; padding: 6px 0; width: 20%;
         }
         .nav-item.active { color: #1565C0; font-weight: bold; }
-        .nav-item .material-icons { font-size: 22px; margin-bottom: 2px; }
+        .nav-item .material-icons { font-size: 24px; margin-bottom: 2px; }
 
-        .login-box { text-align: center; margin-top: 40px; }
+        .login-box { text-align: center; margin-top: 40px; max-width: 420px; margin-left: auto; margin-right: auto; }
         .select-input, .text-input {
             width: 100%; padding: 14px; border-radius: 12px; border: 1.5px solid #CCCCCC;
             font-size: 16px; margin-bottom: 16px; background: white; outline: none;
         }
 
         .rainbow-card {
-            display: flex; align-items: center; padding: 14px; border-radius: 14px;
-            background: white; border: 1px solid #E0E0E0; margin-bottom: 10px; cursor: pointer;
+            display: flex; align-items: center; padding: 16px; border-radius: 16px;
+            background: white; border: 1px solid #E0E0E0; cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.05); transition: transform 0.15s;
         }
-        .rainbow-strip { width: 6px; height: 44px; border-radius: 3px; margin-right: 12px; }
+        .rainbow-card:hover { transform: translateY(-2px); }
+        .rainbow-strip { width: 6px; height: 48px; border-radius: 3px; margin-right: 14px; }
         .badge {
-            font-size: 11px; font-weight: bold; padding: 3px 8px; border-radius: 6px;
+            font-size: 11px; font-weight: bold; padding: 4px 10px; border-radius: 8px;
             background: #E8F5E9; color: #1B5E20; display: inline-block;
         }
+        .badge-warning { background: #FFEBEE; color: #C62828; }
+        .badge-orange { background: #FFF3E0; color: #E65100; }
 
-        .podium { display: flex; justify-content: space-evenly; align-items: flex-end; margin-bottom: 20px; }
-        .podium-step { text-align: center; border-radius: 12px 12px 0 0; padding: 10px; width: 28%; color: white; font-weight: bold; }
-        .podium-1 { background: #FFD700; height: 120px; color: #333; }
-        .podium-2 { background: #C0C0C0; height: 95px; color: #333; }
+        .podium { display: flex; justify-content: space-evenly; align-items: flex-end; margin-bottom: 24px; }
+        .podium-step { text-align: center; border-radius: 14px 14px 0 0; padding: 12px; width: 30%; color: white; font-weight: bold; }
+        .podium-1 { background: #FFD700; height: 130px; color: #333; }
+        .podium-2 { background: #C0C0C0; height: 100px; color: #333; }
         .podium-3 { background: #CD7F32; height: 80px; }
 
-        #loader { text-align: center; padding: 40px; color: #1565C0; }
-        .spinner { border: 4px solid #E0E0E0; border-top: 4px solid #1565C0; border-radius: 50%; width: 36px; height: 36px; animation: spin 1s linear infinite; margin: 0 auto 12px; }
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(0,0,0,0.5); display: flex; justify-content: center; align-items: center;
+            z-index: 100; padding: 16px;
+        }
+        .modal-body {
+            background: white; border-radius: 20px; width: 100%; max-width: 550px;
+            max-height: 85vh; overflow-y: auto; padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+
+        #loader { text-align: center; padding: 60px; color: #1565C0; }
+        .spinner { border: 4px solid #E0E0E0; border-top: 4px solid #1565C0; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 0 auto 16px; }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     </style>
 </head>
@@ -93,10 +120,11 @@
         <!-- Top Bar -->
         <div class="top-bar">
             <div class="title">
-                <span class="material-icons">scouting</span>
+                <span class="material-icons" style="font-size:26px;">scouting</span>
                 <span>GERTIE-PT</span>
             </div>
             <button id="logoutBtn" class="btn-icon" style="display:none;" onclick="logout()">
+                <span id="userNameSpan" style="font-size:13px; font-weight:bold;"></span>
                 <span class="material-icons">logout</span>
             </button>
         </div>
@@ -123,11 +151,16 @@
             <div class="nav-item" onclick="navigate('patrols')">
                 <span class="material-icons">groups</span>PaRoBa's
             </div>
+            <div class="nav-item" onclick="navigate('kitchen')">
+                <span class="material-icons">soup_kitchen</span>Kookstaf
+            </div>
         </div>
     </div>
 
+    <!-- Modal Container -->
+    <div id="modalContainer" style="display:none;"></div>
+
     <script>
-        // Firebase Config
         const firebaseConfig = {
             apiKey: "AIzaSyDSJwl0eHfUnt5SYhJx5Or7sjdiSVfHNnA",
             authDomain: "gertie-rswnvf.firebaseapp.com",
@@ -137,7 +170,6 @@
         firebase.initializeApp(firebaseConfig);
         const db = firebase.firestore();
 
-        // Global State
         let currentUser = null;
         let activeEditionId = "";
         let users = [];
@@ -145,6 +177,7 @@
         let aspects = [];
         let scores = [];
         let programs = [];
+        let subcamps = [];
         let calculatedSummary = { scoresMap: {}, timestamp: 0 };
         let currentTab = 'scoring';
         let selectedMoment = null;
@@ -207,6 +240,12 @@
                 render();
             });
 
+            edRef.collection("subcamps").onSnapshot(snap => {
+                subcamps = [];
+                snap.forEach(doc => subcamps.push(doc.data()));
+                render();
+            });
+
             edRef.collection("calculatedState").doc("summary").onSnapshot(doc => {
                 if (doc.exists) {
                     calculatedSummary = doc.data();
@@ -235,7 +274,7 @@
             currentTab = tab;
             if (tab !== 'scoring') selectedMoment = null;
             document.querySelectorAll('.nav-item').forEach((el, i) => {
-                el.classList.toggle('active', ['scoring','leaderboard','program','patrols'][i] === tab);
+                el.classList.toggle('active', ['scoring','leaderboard','program','patrols','kitchen'][i] === tab);
             });
             render();
         }
@@ -244,6 +283,14 @@
             if (total <= 1) return '#E53935';
             const hue = (index / (total - 1)) * 285;
             return `hsl(${hue}, 80%, 45%)`;
+        }
+
+        function checkLswWarnings(patrol) {
+            const warnings = [];
+            const count = (patrol.members && patrol.members.length) || patrol.membersCount || 0;
+            if (count < 5) warnings.push(`Ploeg telt te weinig leden (${count}, min. 5 voor LSW)`);
+            if (count > 7) warnings.push(`Ploeg telt te veel leden (${count}, max. 7 voor LSW)`);
+            return warnings;
         }
 
         function saveScore(patrolId, aspectId, pts, notes) {
@@ -263,13 +310,14 @@
 
             db.collection("editions").doc(activeEditionId)
               .collection("scores").doc(scoreId).set(entry)
-              .then(() => alert("Score opgeslagen!"))
+              .then(() => alert("Score opgeslagen voor PaRoBa!"))
               .catch(err => alert("Fout bij opslaan: " + err.message));
         }
 
         function render() {
             const container = document.getElementById('mainContent');
             const logoutBtn = document.getElementById('logoutBtn');
+            const userNameSpan = document.getElementById('userNameSpan');
             const bottomNav = document.getElementById('bottomNav');
 
             if (!currentUser) {
@@ -277,8 +325,9 @@
                 bottomNav.style.display = 'none';
                 container.innerHTML = `
                     <div class="login-box card">
-                        <h2>Inloggen GERTIE-PT</h2>
-                        <p style="color:#666; font-size:14px;">Selecteer je naam en vul je pincode in</p>
+                        <span class="material-icons" style="font-size:48px; color:#1565C0;">scouting</span>
+                        <h2 style="margin:8px 0;">Inloggen GERTIE-PT</h2>
+                        <p style="color:#666; font-size:14px; margin-bottom:20px;">Selecteer je naam en vul je pincode in</p>
                         <select id="userSelect" class="select-input">
                             <option value="">-- Kies je naam --</option>
                             ${users.map(u => `<option value="${u.id}">${u.name} (${u.role})</option>`).join('')}
@@ -292,7 +341,8 @@
                 return;
             }
 
-            logoutBtn.style.display = 'block';
+            logoutBtn.style.display = 'flex';
+            userNameSpan.innerText = currentUser.name;
             bottomNav.style.display = 'flex';
 
             if (currentTab === 'scoring') {
@@ -303,6 +353,8 @@
                 renderProgram(container);
             } else if (currentTab === 'patrols') {
                 renderPatrols(container);
+            } else if (currentTab === 'kitchen') {
+                renderKitchen(container);
             }
         }
 
@@ -312,8 +364,8 @@
             if (selectedMoment) {
                 const momentAspects = aspects.filter(a => (a.juryMoment || "Algemeen").trim() === selectedMoment);
                 container.innerHTML = `
-                    <button class="btn-outlined" style="margin-bottom:12px;" onclick="selectedMoment=null; render();">
-                        ← Kies ander jurymoment
+                    <button class="btn-outlined" style="margin-bottom:14px;" onclick="selectedMoment=null; render();">
+                        <span class="material-icons">arrow_back</span> Kies ander jurymoment
                     </button>
                     <h3 style="margin: 0 0 12px 0;">Jurymoment: ${selectedMoment}</h3>
 
@@ -328,10 +380,11 @@
             }
 
             let html = `
-                <div style="margin-bottom:12px;">
-                    <b style="color:#1565C0;">Ingelogd als: ${currentUser.name}</b>
+                <div style="margin-bottom:16px;">
+                    <b style="color:#1565C0;">Ingelogd als: ${currentUser.name} (${currentUser.role})</b>
                     <h2 style="margin:4px 0 0 0;">Selecteer Jurymoment</h2>
                 </div>
+                <div class="card-grid">
             `;
 
             moments.forEach((mom, idx) => {
@@ -352,6 +405,7 @@
                     </div>
                 `;
             });
+            html += `</div>`;
             container.innerHTML = html;
         }
 
@@ -373,13 +427,13 @@
                             <b>${aspect.name}</b>
                             <span style="font-size:12px; color:#666;">Max ${aspect.maxPoints} pt</span>
                         </div>
-                        <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
+                        <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
                             <input type="range" id="pts_${aspect.id}" min="0" max="${aspect.maxPoints}" value="${pts}" style="flex:1;" oninput="document.getElementById('val_${aspect.id}').innerText=this.value">
-                            <b id="val_${aspect.id}" style="font-size:18px; color:#1565C0; min-width:30px;">${pts}</b>
+                            <b id="val_${aspect.id}" style="font-size:20px; color:#1565C0; min-width:32px;">${pts}</b>
                         </div>
-                        <input id="notes_${aspect.id}" type="text" placeholder="Opmerking..." value="${notes}" class="text-input" style="padding:8px; margin-bottom:8px; font-size:14px;">
-                        <button class="btn-primary btn-success" style="padding:8px;" onclick="saveScore('${patrolId}', '${aspect.id}', document.getElementById('pts_${aspect.id}').value, document.getElementById('notes_${aspect.id}').value)">
-                            ✓ Score Opslaan
+                        <input id="notes_${aspect.id}" type="text" placeholder="Opmerking / Feedback..." value="${notes}" class="text-input" style="padding:10px; margin-bottom:10px; font-size:14px;">
+                        <button class="btn-primary btn-success" style="padding:10px;" onclick="saveScore('${patrolId}', '${aspect.id}', document.getElementById('pts_${aspect.id}').value, document.getElementById('notes_${aspect.id}').value)">
+                            <span class="material-icons">check_circle</span> Score Opslaan
                         </button>
                     </div>
                 `;
@@ -395,8 +449,8 @@
 
             let html = `
                 <h2>🏆 Totaalklassement</h2>
-                <div style="font-size:12px; color:#666; margin-bottom:16px;">
-                    Laatste berekening: ${calculatedSummary.timestamp ? new Date(calculatedSummary.timestamp).toLocaleString('nl-NL') : 'Nog niet berekend'}
+                <div style="font-size:13px; color:#666; margin-bottom:20px;">
+                    Laatste herberekening: ${calculatedSummary.timestamp ? new Date(calculatedSummary.timestamp).toLocaleString('nl-NL') : 'Nog niet berekend'}
                 </div>
             `;
 
@@ -410,22 +464,24 @@
                 `;
             }
 
+            html += `<div class="card-grid">`;
             ranked.forEach((item, idx) => {
                 html += `
-                    <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+                    <div class="card card-clickable" onclick="openPatrolModal('${item.patrol.id}')" style="display:flex; justify-content:space-between; align-items:center;">
                         <div>
-                            <b>#${idx + 1} ${item.patrol.name}</b>
-                            <div style="font-size:12px; color:#666;">${item.patrol.scoutingGroup || ''}</div>
+                            <b style="font-size:16px;">#${idx + 1} ${item.patrol.name}</b>
+                            <div style="font-size:13px; color:#666;">${item.patrol.scoutingGroup || ''}</div>
                         </div>
-                        <b style="font-size:18px; color:#1565C0;">${item.points} ptn</b>
+                        <b style="font-size:20px; color:#1565C0;">${item.points} ptn</b>
                     </div>
                 `;
             });
+            html += `</div>`;
             container.innerHTML = html;
         }
 
         function renderProgram(container) {
-            let html = `<h2>📅 Draaiboek Programma</h2>`;
+            let html = `<h2>📅 Draaiboek Programma</h2><div class="card-grid">`;
             programs.sort((a,b) => (a.startTime||'').localeCompare(b.startTime||'')).forEach(prog => {
                 html += `
                     <div class="card">
@@ -433,30 +489,127 @@
                             <span>${prog.date || ''}</span>
                             <span>${prog.startTime || ''} - ${prog.endTime || ''}</span>
                         </div>
-                        <h3 style="margin:4px 0 4px 0;">${prog.title || 'Onderdeel'}</h3>
+                        <h3 style="margin:6px 0;">${prog.title || 'Onderdeel'}</h3>
                         <div style="font-size:13px; color:#555;">${prog.description || ''}</div>
-                        ${prog.location ? `<div style="font-size:12px; color:#888; margin-top:4px;">📍 ${prog.location}</div>` : ''}
+                        ${prog.location ? `<div style="font-size:12px; color:#888; margin-top:6px;">📍 ${prog.location}</div>` : ''}
                     </div>
                 `;
             });
+            html += `</div>`;
             container.innerHTML = html;
         }
 
         function renderPatrols(container) {
-            let html = `<h2>👥 PaRoBa Overzicht (${patrols.length})</h2>`;
+            let html = `<h2>👥 PaRoBa Overzicht (${patrols.length})</h2><div class="card-grid">`;
             patrols.forEach(p => {
+                const warnings = checkLswWarnings(p);
                 html += `
-                    <div class="card">
+                    <div class="card card-clickable" onclick="openPatrolModal('${p.id}')">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <b>#${p.number || ''} ${p.name}</b>
+                            <b style="font-size:16px;">#${p.number || ''} ${p.name}</b>
                             <span class="badge">${p.subcamp || 'Geen subkamp'}</span>
                         </div>
                         <div style="font-size:13px; color:#666; margin-top:4px;">${p.scoutingGroup || ''} (${p.city || ''})</div>
-                        <div style="font-size:12px; color:#888; margin-top:2px;">📦 Maaltijdbox: ${p.mealBox || 'N.v.t.'}</div>
+                        <div style="display:flex; gap:8px; margin-top:8px;">
+                            <span class="badge badge-orange">📦 Box: ${p.mealBox || 'N.v.t.'}</span>
+                            ${warnings.length > 0 ? `<span class="badge badge-warning">⚠️ LSW (${warnings.length})</span>` : ''}
+                        </div>
                     </div>
                 `;
             });
+            html += `</div>`;
             container.innerHTML = html;
+        }
+
+        function renderKitchen(container) {
+            let html = `
+                <h2>🍳 Kookstaf & Maaltijdvoorziening</h2>
+                <p style="color:#666; font-size:14px; margin-bottom:16px;">Overzicht van maaltijdboxen en dieetwensen per PaRoBa</p>
+                <div class="card-grid">
+            `;
+
+            patrols.forEach(p => {
+                const membersWithDiet = (p.members || []).filter(m => (m.dietNotes && m.dietNotes.trim().length > 0) || (m.medicalNotes && m.medicalNotes.trim().length > 0));
+
+                html += `
+                    <div class="card">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                            <b style="font-size:16px;">#${p.number || ''} ${p.name}</b>
+                            <span class="badge badge-orange">📦 Box ${p.mealBox || 'N.v.t.'}</span>
+                        </div>
+                        <div style="font-size:12px; color:#666; margin-bottom:8px;">${p.subcamp || ''} • ${p.membersCount || (p.members && p.members.length) || 6} scouts</div>
+
+                        ${membersWithDiet.length > 0 ? `
+                            <div style="background:#FFF3E0; border-radius:10px; padding:10px; border:1px solid #FFE0B2;">
+                                <b style="color:#E65100; font-size:13px;">🥗 Dieet & Allergieën (${membersWithDiet.length}):</b>
+                                ${membersWithDiet.map(m => `
+                                    <div style="font-size:12px; color:#BF360C; margin-top:4px;">
+                                        <b>${m.firstName} ${m.lastName}:</b> ${m.dietNotes || m.medicalNotes}
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : `<div style="font-size:12px; color:#2E7D32;">✓ Geen bijzondere dieetwensen gemeld.</div>`}
+                    </div>
+                `;
+            });
+
+            html += `</div>`;
+            container.innerHTML = html;
+        }
+
+        function openPatrolModal(patrolId) {
+            const p = patrols.find(item => item.id === patrolId);
+            if (!p) return;
+
+            const modal = document.getElementById('modalContainer');
+            const warnings = checkLswWarnings(p);
+            const contact = p.contactPerson || {};
+
+            modal.innerHTML = `
+                <div class="modal-overlay" onclick="closePatrolModal(event)">
+                    <div class="modal-body" onclick="event.stopPropagation()">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                            <h2 style="margin:0;">#${p.number || ''} ${p.name}</h2>
+                            <button class="btn-icon" style="color:#333;" onclick="closePatrolModal()"><span class="material-icons">close</span></button>
+                        </div>
+
+                        ${warnings.length > 0 ? `
+                            <div style="background:#FFEBEE; border-radius:12px; padding:12px; border:1px solid #FFCDD2; margin-bottom:16px;">
+                                <b style="color:#C62828;">⚠️ LSW Deelname-Eisen Waarschuwing:</b>
+                                ${warnings.map(w => `<div style="font-size:12px; color:#B71C1C; margin-top:4px;">• ${w}</div>`).join('')}
+                            </div>
+                        ` : ''}
+
+                        <div class="card" style="background:#F5F5F5; margin-bottom:16px;">
+                            <b>📍 Groep:</b> ${p.scoutingGroup || 'Onbekend'} (${p.city || ''})<br>
+                            <b>⛺ Subkamp:</b> ${p.subcamp || 'Onbekend'}<br>
+                            <b>📦 Maaltijdbox:</b> ${p.mealBox || 'Geen'}<br>
+                            ${contact.name ? `<b>👤 Contactpersoon:</b> ${contact.name} (${contact.phone || 'Geen nr'})<br>` : ''}
+                        </div>
+
+                        <h3>👥 Deelnemende Scouts (${(p.members && p.members.length) || 0})</h3>
+                        ${(p.members && p.members.length > 0) ? `
+                            <div style="display:flex; flex-direction:column; gap:8px;">
+                                ${p.members.map(m => `
+                                    <div style="background:white; padding:10px; border-radius:10px; border:1px solid #E0E0E0; font-size:13px;">
+                                        <b>${m.firstName} ${m.lastName}</b> (${m.role || 'Lid'})
+                                        ${m.birthDate ? `<span style="color:#666; font-size:12px;"> - Geb: ${m.birthDate}</span>` : ''}
+                                        ${m.dietNotes ? `<div style="color:#E65100; font-size:12px; margin-top:2px;">🥗 Dieet: ${m.dietNotes}</div>` : ''}
+                                        ${m.medicalNotes ? `<div style="color:#C62828; font-size:12px; margin-top:2px;">💊 Medisch: ${m.medicalNotes}</div>` : ''}
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : '<p style="color:#888;">Nog geen individuele leden ingelezen voor deze PaRoBa.</p>'}
+
+                        <button class="btn-primary" style="margin-top:20px;" onclick="closePatrolModal()">Sluiten</button>
+                    </div>
+                </div>
+            `;
+            modal.style.display = 'block';
+        }
+
+        function closePatrolModal(e) {
+            document.getElementById('modalContainer').style.display = 'none';
         }
     </script>
 </body>
