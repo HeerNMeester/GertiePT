@@ -442,10 +442,11 @@ Datum;Jurymoment;Onderdeel;Onderwerp;Max aantal Punten;Uitleg
     )
 
     fun parseProgramFromCsv(csvContent: String): List<Program> {
-        val lines = csvContent.lines().filter { it.isNotBlank() }
+        val cleanCsv = csvContent.replace("\uFEFF", "") // Verwijder verborgen Excel BOM karakters
+        val lines = cleanCsv.lines().filter { it.isNotBlank() }
         if (lines.isEmpty()) return emptyList()
 
-        val headerTokens = splitCsvLine(lines.first()).map { it.trim() }
+        val headerTokens = splitCsvLine(lines.first()).map { it.trim().removeSurrounding("\"") }
         val hasTemplateHeader = headerTokens.any { it.equals("Datum", ignoreCase = true) || it.equals("Starttijd", ignoreCase = true) }
 
         if (hasTemplateHeader) {

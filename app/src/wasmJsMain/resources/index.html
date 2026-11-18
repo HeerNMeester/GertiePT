@@ -33,14 +33,13 @@
         .top-bar .title { font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
         .top-bar .btn-icon { background: none; border: none; color: white; cursor: pointer; padding: 8px; border-radius: 50%; display: flex; align-items: center; gap: 6px; }
 
-        .main-content { flex: 1; overflow-y: auto; padding: 16px; max-width: 600px; margin: 0 auto; width: 100%; transition: max-width 0.3s; }
+        .main-content { flex: 1; overflow-y: auto; padding: 16px; max-width: 600px; margin: 0 auto; width: 100%; transition: max-width 0.3s; position: relative; }
 
         .card-grid { display: flex; flex-direction: column; gap: 12px; }
 
         @media (min-width: 768px) {
             .main-content { max-width: 1100px; padding: 24px; }
             .card-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
-            .card-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
             .top-bar { padding: 0 32px; }
         }
 
@@ -58,18 +57,19 @@
             width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
         }
         .btn-success { background: #2E7D32; }
+        .btn-danger { background: #C62828; }
         .btn-outlined {
             background: transparent; border: 1.5px solid #1565C0; color: #1565C0;
             border-radius: 10px; padding: 8px 12px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
         }
 
         .bottom-nav {
-            height: 64px; background: white; border-top: 1px solid #E0E0E0;
-            display: flex; justify-content: space-around; align-items: center; z-index: 10;
+            background: white; border-top: 1px solid #E0E0E0;
+            display: flex; flex-wrap: wrap; justify-content: space-around; align-items: center; z-index: 10;
         }
         .nav-item {
             display: flex; flex-direction: column; align-items: center; justify-content: center;
-            color: #757575; font-size: 10px; text-decoration: none; cursor: pointer; padding: 4px 0; width: 16%;
+            color: #757575; font-size: 10px; text-decoration: none; cursor: pointer; padding: 8px 4px; min-width: 60px; flex: 1;
         }
         .nav-item.active { color: #1565C0; font-weight: bold; }
         .nav-item .material-icons { font-size: 22px; margin-bottom: 2px; }
@@ -113,6 +113,13 @@
         #loader { text-align: center; padding: 60px; color: #1565C0; }
         .spinner { border: 4px solid #E0E0E0; border-top: 4px solid #1565C0; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 0 auto 16px; }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        .banner {
+            background-color: #C8E6C9; color: #1B5E20; padding: 12px 16px;
+            border-radius: 12px; font-weight: bold; font-size: 13px;
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 16px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
     </style>
 </head>
 <body>
@@ -138,26 +145,7 @@
         </div>
 
         <!-- Bottom Navigation -->
-        <div id="bottomNav" class="bottom-nav" style="display:none;">
-            <div class="nav-item active" onclick="navigate('scoring')">
-                <span class="material-icons">how_to_vote</span>Scoren
-            </div>
-            <div class="nav-item" onclick="navigate('leaderboard')">
-                <span class="material-icons">emoji_events</span>Klassement
-            </div>
-            <div class="nav-item" onclick="navigate('key')">
-                <span class="material-icons">vpn_key</span>Sleutel
-            </div>
-            <div class="nav-item" onclick="navigate('kitchen')">
-                <span class="material-icons">soup_kitchen</span>Kookstaf
-            </div>
-            <div class="nav-item" onclick="navigate('program')">
-                <span class="material-icons">view_agenda</span>Draaiboek
-            </div>
-            <div class="nav-item" onclick="navigate('patrols')">
-                <span class="material-icons">groups</span>PaRoBa's
-            </div>
-        </div>
+        <div id="bottomNav" class="bottom-nav" style="display:none;"></div>
     </div>
 
     <!-- Modal Container -->
@@ -176,19 +164,33 @@
         let currentUser = null;
         let activeEditionId = "";
         let users = [];
+        let rolePermissions = [];
+        let allEditions = [];
+
         let patrols = [];
         let aspects = [];
         let scores = [];
         let programs = [];
         let subcamps = [];
         let categoryWeights = [];
+        let auditLogs = [];
         let calculatedSummary = { scoresMap: {}, timestamp: 0 };
-        let currentTab = 'scoring';
+
+        let currentTab = 'program';
         let selectedMoment = null;
+        let isKeyEditing = false;
+        let draftWeights = {};
+
+        let notifiedProgramIds = [];
+        let latestReminder = null;
+        let notifInterval = null;
 
         window.addEventListener('DOMContentLoaded', () => {
             loadSession();
             startFirebaseListeners();
+            if ("Notification" in window && Notification.permission !== "granted" && Notification.permission !== "denied") {
+                Notification.requestPermission();
+            }
         });
 
         function loadSession() {
@@ -203,6 +205,18 @@
                 users = [];
                 snap.forEach(doc => users.push(doc.data()));
                 render();
+            });
+
+            db.collection("rolePermissions").onSnapshot(snap => {
+                rolePermissions = [];
+                snap.forEach(doc => rolePermissions.push(doc.data()));
+                render();
+            });
+
+            db.collection("editions").onSnapshot(snap => {
+                allEditions = [];
+                snap.forEach(doc => allEditions.push(doc.data()));
+                if(currentTab === 'admin') render();
             });
 
             db.collection("systemConfig").doc("activeEdition").onSnapshot(doc => {
@@ -220,48 +234,30 @@
             if (!edId) return;
             const edRef = db.collection("editions").doc(edId);
 
-            edRef.collection("patrols").onSnapshot(snap => {
-                patrols = [];
-                snap.forEach(doc => patrols.push(doc.data()));
-                render();
+            edRef.collection("patrols").onSnapshot(snap => { patrols = []; snap.forEach(doc => patrols.push(doc.data())); render(); });
+            edRef.collection("aspects").onSnapshot(snap => { aspects = []; snap.forEach(doc => aspects.push(doc.data())); render(); });
+            edRef.collection("scores").onSnapshot(snap => { scores = []; snap.forEach(doc => scores.push(doc.data())); render(); });
+            edRef.collection("programs").onSnapshot(snap => { programs = []; snap.forEach(doc => programs.push(doc.data())); render(); });
+            edRef.collection("categoryWeights").onSnapshot(snap => { categoryWeights = []; snap.forEach(doc => categoryWeights.push(doc.data())); render(); });
+            edRef.collection("subcamps").onSnapshot(snap => { subcamps = []; snap.forEach(doc => subcamps.push(doc.data())); render(); });
+            edRef.collection("auditLogs").onSnapshot(snap => {
+                auditLogs = [];
+                snap.forEach(doc => auditLogs.push(doc.data()));
+                auditLogs.sort((a,b) => b.newSavedTimestamp - a.newSavedTimestamp);
+                if(currentTab === 'admin') render();
             });
-
-            edRef.collection("aspects").onSnapshot(snap => {
-                aspects = [];
-                snap.forEach(doc => aspects.push(doc.data()));
-                render();
-            });
-
-            edRef.collection("scores").onSnapshot(snap => {
-                scores = [];
-                snap.forEach(doc => scores.push(doc.data()));
-                render();
-            });
-
-            edRef.collection("programs").onSnapshot(snap => {
-                programs = [];
-                snap.forEach(doc => programs.push(doc.data()));
-                render();
-            });
-
-            edRef.collection("categoryWeights").onSnapshot(snap => {
-                categoryWeights = [];
-                snap.forEach(doc => categoryWeights.push(doc.data()));
-                render();
-            });
-
-            edRef.collection("subcamps").onSnapshot(snap => {
-                subcamps = [];
-                snap.forEach(doc => subcamps.push(doc.data()));
-                render();
-            });
-
             edRef.collection("calculatedState").doc("summary").onSnapshot(doc => {
-                if (doc.exists) {
-                    calculatedSummary = doc.data();
-                }
+                if (doc.exists) calculatedSummary = doc.data();
                 render();
             });
+        }
+
+        function getUserPermission() {
+            if (!currentUser) return null;
+            if (currentUser.isAdmin) return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: true, canViewJury: true, canViewAdmin: true };
+            const p = rolePermissions.find(r => r.roleName === currentUser.role);
+            if (p) return p;
+            return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: false, canViewAdmin: false };
         }
 
         function login(userId, pin) {
@@ -271,21 +267,28 @@
 
             currentUser = user;
             localStorage.setItem('gertie_user', JSON.stringify(user));
+
+            const perms = getUserPermission();
+            currentTab = perms.canViewJury ? 'scoring' : 'program';
+
+            startNotificationChecker();
+            if ("Notification" in window && Notification.permission !== "granted") {
+                Notification.requestPermission();
+            }
             render();
         }
 
         function logout() {
             currentUser = null;
             localStorage.removeItem('gertie_user');
+            if(notifInterval) clearInterval(notifInterval);
             render();
         }
 
         function navigate(tab) {
             currentTab = tab;
             if (tab !== 'scoring') selectedMoment = null;
-            document.querySelectorAll('.nav-item').forEach((el, i) => {
-                el.classList.toggle('active', ['scoring','leaderboard','key','kitchen','program','patrols'][i] === tab);
-            });
+            if (tab !== 'key') isKeyEditing = false;
             render();
         }
 
@@ -307,6 +310,11 @@
             if (!currentUser) return;
             const judgeName = currentUser.name || "Anoniem";
             const scoreId = `${patrolId}_${aspectId}_${judgeName.replace(/ /g, '_')}`;
+
+            const existing = scores.find(s => s.id === scoreId) || scores.find(s => s.patrolId === patrolId && s.aspectId === aspectId);
+            const now = Date.now();
+            const firstSavedTime = existing && existing.firstSavedTimestamp ? existing.firstSavedTimestamp : now;
+
             const entry = {
                 id: scoreId,
                 patrolId: patrolId,
@@ -314,19 +322,48 @@
                 judgeName: judgeName,
                 points: parseInt(pts),
                 notes: notes || "",
-                timestamp: Date.now(),
-                firstSavedTimestamp: Date.now()
+                timestamp: now,
+                firstSavedTimestamp: firstSavedTime
             };
+
+            // Anomaliedetectie: Audit log aanmaken als > 15 min en score afwijkt
+            if (existing) {
+                const diffMinutes = (now - existing.firstSavedTimestamp) / (1000 * 60);
+                if (diffMinutes >= 15 && existing.points !== parseInt(pts)) {
+                    const patrol = patrols.find(p => p.id === patrolId);
+                    const aspect = aspects.find(a => a.id === aspectId);
+
+                    const auditLog = {
+                        id: crypto.randomUUID ? crypto.randomUUID() : Math.random().toString().substring(2),
+                        patrolId: patrolId,
+                        patrolTitle: patrol ? patrol.name : patrolId,
+                        aspectId: aspectId,
+                        aspectName: aspect ? aspect.name : aspectId,
+                        judgeName: judgeName,
+                        oldPoints: existing.points,
+                        newPoints: parseInt(pts),
+                        firstSavedTimestamp: existing.firstSavedTimestamp,
+                        newSavedTimestamp: now
+                    };
+                    db.collection("editions").doc(activeEditionId).collection("auditLogs").doc(auditLog.id).set(auditLog).catch(e => console.error(e));
+                }
+            }
 
             db.collection("editions").doc(activeEditionId)
               .collection("scores").doc(scoreId).set(entry)
-              .then(() => alert("Score opgeslagen voor PaRoBa!"))
+              .then(() => {
+                  alert("Score opgeslagen voor PaRoBa!");
+                  recalculateTotalScoresSilent(); // Achtergrond recalculatie net als in de Android app
+              })
               .catch(err => alert("Fout bij opslaan: " + err.message));
         }
 
-        function recalculateTotalScores() {
-            if (!activeEditionId) return alert("Geen actief kamp gekozen.");
+        function recalculateTotalScoresSilent() {
+            recalculateTotalScores(true);
+        }
 
+        function recalculateTotalScores(silent = false) {
+            if (!activeEditionId) return;
             const scoresMap = {};
             const weights = categoryWeights.length > 0 ? categoryWeights : [
                 { categoryName: "Kampement", percentage: 15 },
@@ -379,19 +416,119 @@
 
             db.collection("editions").doc(activeEditionId)
               .collection("calculatedState").doc("summary").set(summary)
-              .then(() => alert("Totaalscores succesvol herberekend voor alle PaRoBa's!"))
-              .catch(err => alert("Fout bij herberekenen: " + err.message));
+              .then(() => { if(!silent) alert("Totaalscores succesvol herberekend!"); })
+              .catch(err => { if(!silent) alert("Fout bij herberekenen: " + err.message); });
+        }
+
+        function calculateProgramDiffMinutes(dateStr, timeStr, now) {
+            if (!timeStr) return null;
+            const timeMatch = timeStr.trim().match(/(\d{1,2}):(\d{2})/);
+            if (!timeMatch) return null;
+            const hour = parseInt(timeMatch[1]);
+            const min = parseInt(timeMatch[2]);
+
+            let targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, min, 0, 0);
+
+            if (dateStr && dateStr.trim() !== "") {
+                const cleanDate = dateStr.trim();
+                const yyyymmdd = cleanDate.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+                if (yyyymmdd) {
+                    targetDate = new Date(parseInt(yyyymmdd[1]), parseInt(yyyymmdd[2])-1, parseInt(yyyymmdd[3]), hour, min, 0, 0);
+                } else {
+                    const ddmmyyyy = cleanDate.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+                    if (ddmmyyyy) {
+                        targetDate = new Date(parseInt(ddmmyyyy[3]), parseInt(ddmmyyyy[2])-1, parseInt(ddmmyyyy[1]), hour, min, 0, 0);
+                    }
+                }
+            }
+
+            const diffMs = targetDate.getTime() - now.getTime();
+            return diffMs / (1000 * 60);
+        }
+
+        function startNotificationChecker() {
+            if(notifInterval) clearInterval(notifInterval);
+            checkNotifications(); // check immediately
+            notifInterval = setInterval(checkNotifications, 30000); // 30 sec
+        }
+
+        function checkNotifications() {
+            if (!currentUser || !programs.length) return;
+            const userRole = currentUser.role || "";
+            const now = new Date();
+
+            programs.forEach(prog => {
+                let isRequired = false;
+                if (!prog.requiredTeams || prog.requiredTeams.length === 0) {
+                    isRequired = true;
+                } else {
+                    isRequired = prog.requiredTeams.some(t => {
+                        const team = t.toLowerCase();
+                        const r = userRole.toLowerCase();
+                        if (r.includes(team) || team.includes(r)) return true;
+                        if (team === "ot" && r.includes("organisatie")) return true;
+                        if (team.includes("organisatie") && r.includes("ot")) return true;
+                        return false;
+                    });
+                }
+
+                if (isRequired && prog.startTime) {
+                    const diffMin = calculateProgramDiffMinutes(prog.date, prog.startTime, now);
+                    if (diffMin !== null && diffMin >= 0 && diffMin <= 15 && !notifiedProgramIds.includes(prog.id)) {
+                        notifiedProgramIds.push(prog.id);
+                        latestReminder = { title: prog.title, start: prog.startTime, loc: prog.location, min: Math.round(diffMin) };
+
+                        if ("Notification" in window && Notification.permission === "granted") {
+                            new Notification("⏰ Draaiboek Herinnering", {
+                                body: `${prog.title} begint om ${prog.startTime}${prog.location ? ' bij ' + prog.location : ''}!`,
+                                icon: '/favicon.ico'
+                            });
+                        }
+                        render();
+                    }
+                }
+            });
+        }
+
+        function renderBottomNav() {
+            const nav = document.getElementById('bottomNav');
+            const perms = getUserPermission();
+            if (!perms || !currentUser) {
+                nav.style.display = 'none';
+                return;
+            }
+
+            nav.style.display = 'flex';
+            let html = '';
+
+            if (perms.canViewJury) {
+                html += `<div class="nav-item ${currentTab==='scoring'?'active':''}" onclick="navigate('scoring')"><span class="material-icons">how_to_vote</span>Scoren</div>`;
+                html += `<div class="nav-item ${currentTab==='leaderboard'?'active':''}" onclick="navigate('leaderboard')"><span class="material-icons">emoji_events</span>Klassement</div>`;
+                html += `<div class="nav-item ${currentTab==='key'?'active':''}" onclick="navigate('key')"><span class="material-icons">vpn_key</span>Sleutel</div>`;
+            }
+            if (perms.canViewProgram) {
+                html += `<div class="nav-item ${currentTab==='program'?'active':''}" onclick="navigate('program')"><span class="material-icons">view_agenda</span>Draaiboek</div>`;
+            }
+            if (perms.canViewPatrols) {
+                html += `<div class="nav-item ${currentTab==='patrols'?'active':''}" onclick="navigate('patrols')"><span class="material-icons">groups</span>PaRoBa's</div>`;
+            }
+            if (perms.canViewScoutDetailsAndAllergies || currentUser.role.toLowerCase().includes("kook")) {
+                html += `<div class="nav-item ${currentTab==='kitchen'?'active':''}" onclick="navigate('kitchen')"><span class="material-icons">soup_kitchen</span>Kookstaf</div>`;
+            }
+            if (perms.canViewAdmin) {
+                html += `<div class="nav-item ${currentTab==='admin'?'active':''}" onclick="navigate('admin')"><span class="material-icons">admin_panel_settings</span>Beheer</div>`;
+            }
+            nav.innerHTML = html;
         }
 
         function render() {
             const container = document.getElementById('mainContent');
             const logoutBtn = document.getElementById('logoutBtn');
             const userNameSpan = document.getElementById('userNameSpan');
-            const bottomNav = document.getElementById('bottomNav');
 
             if (!currentUser) {
                 logoutBtn.style.display = 'none';
-                bottomNav.style.display = 'none';
+                renderBottomNav();
                 container.innerHTML = `
                     <div class="login-box card">
                         <span class="material-icons" style="font-size:48px; color:#1565C0;">scouting</span>
@@ -412,29 +549,56 @@
 
             logoutBtn.style.display = 'flex';
             userNameSpan.innerText = currentUser.name;
-            bottomNav.style.display = 'flex';
+            renderBottomNav();
+
+            // Notification Banner Injection
+            let bannerHtml = '';
+            if (latestReminder) {
+                bannerHtml = `
+                    <div class="banner">
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <span class="material-icons">schedule</span>
+                            <span><b>DRAAIBOEK HERINNERING (over ${latestReminder.min} min)</b><br>
+                            ${latestReminder.title} (Start: ${latestReminder.start}${latestReminder.loc ? ' @ ' + latestReminder.loc : ''})</span>
+                        </div>
+                        <button class="btn-icon" style="color:#1B5E20;" onclick="latestReminder=null; render();"><span class="material-icons">close</span></button>
+                    </div>
+                `;
+            }
+
+            const wrapper = document.createElement('div');
+            wrapper.innerHTML = bannerHtml;
 
             if (currentTab === 'scoring') {
-                renderScoring(container);
+                renderScoring(wrapper);
             } else if (currentTab === 'leaderboard') {
-                renderLeaderboard(container);
+                renderLeaderboard(wrapper);
             } else if (currentTab === 'key') {
-                renderKey(container);
+                renderKey(wrapper);
             } else if (currentTab === 'kitchen') {
-                renderKitchen(container);
+                renderKitchen(wrapper);
             } else if (currentTab === 'program') {
-                renderProgram(container);
+                renderProgram(wrapper);
             } else if (currentTab === 'patrols') {
-                renderPatrols(container);
+                renderPatrols(wrapper);
+            } else if (currentTab === 'admin') {
+                renderAdmin(wrapper);
             }
+
+            container.innerHTML = '';
+            container.appendChild(wrapper);
         }
 
-        function renderScoring(container) {
+        // --- All render sub-functions attach to wrapper ---
+
+        function renderScoring(wrapper) {
             const moments = [...new Set(aspects.map(a => (a.juryMoment || "Algemeen").trim()))].sort();
+            const perms = getUserPermission();
+            if(!perms.canViewJury) { wrapper.innerHTML += `<div class="card">Geen toegang tot scoren.</div>`; return; }
 
             if (selectedMoment) {
                 const momentAspects = aspects.filter(a => (a.juryMoment || "Algemeen").trim() === selectedMoment);
-                container.innerHTML = `
+                wrapper.innerHTML += `
                     <button class="btn-outlined" style="margin-bottom:14px;" onclick="selectedMoment=null; render();">
                         <span class="material-icons">arrow_back</span> Kies ander jurymoment
                     </button>
@@ -443,10 +607,10 @@
                     <select id="patrolSelect" class="select-input" onchange="renderScoringDetail('${selectedMoment}')">
                         ${patrols.map(p => `<option value="${p.id}">#${p.number || ''} ${p.name}</option>`).join('')}
                     </select>
-
                     <div id="scoringAspectsList"></div>
                 `;
-                renderScoringDetail(selectedMoment);
+                // Wait a tick for DOM to update before rendering detail
+                setTimeout(() => renderScoringDetail(selectedMoment), 0);
                 return;
             }
 
@@ -477,7 +641,7 @@
                 `;
             });
             html += `</div>`;
-            container.innerHTML = html;
+            wrapper.innerHTML += html;
         }
 
         function renderScoringDetail(mom) {
@@ -512,9 +676,15 @@
             listDiv.innerHTML = html;
         }
 
-        function renderLeaderboard(container) {
+        function renderLeaderboard(wrapper) {
+            const perms = getUserPermission();
+            if(!perms.canViewJury) { wrapper.innerHTML += `<div class="card">Geen toegang tot klassement.</div>`; return; }
+
             const ranked = patrols.map(p => {
-                const total = calculatedSummary.scoresMap && calculatedSummary.scoresMap[p.id] ? calculatedSummary.scoresMap[p.id] : 0;
+                let total = 0;
+                if (calculatedSummary.timestamp > 0 && calculatedSummary.scoresMap && calculatedSummary.scoresMap[p.id]) {
+                    total = calculatedSummary.scoresMap[p.id];
+                }
                 return { patrol: p, points: total };
             }).sort((a,b) => b.points - a.points);
 
@@ -548,60 +718,96 @@
                 `;
             });
             html += `</div>`;
-            container.innerHTML = html;
+            wrapper.innerHTML += html;
         }
 
-        function renderKey(container) {
+        function toggleKeyEditing() {
+            isKeyEditing = !isKeyEditing;
+            if(isKeyEditing) {
+                const weights = categoryWeights.length > 0 ? categoryWeights : [];
+                draftWeights = {};
+                weights.forEach(w => draftWeights[w.categoryName] = w.percentage);
+            }
+            render();
+        }
+
+        function saveKeyWeights() {
+            const cwRef = db.collection("editions").doc(activeEditionId).collection("categoryWeights");
+            Object.keys(draftWeights).forEach(cat => {
+                cwRef.doc(cat).set({ categoryName: cat, percentage: parseFloat(draftWeights[cat]) });
+            });
+            isKeyEditing = false;
+            alert("Sleutel opgeslagen!");
+            recalculateTotalScores();
+        }
+
+        function renderKey(wrapper) {
+            const perms = getUserPermission();
+            if(!perms.canViewJury) { wrapper.innerHTML += `<div class="card">Geen toegang tot sleutel.</div>`; return; }
+
             let html = `
                 <h2>🔑 Sleutel & Weging Template</h2>
                 <p style="color:#666; font-size:14px; margin-bottom:16px;">Wegingspercentages per categorie over maximaal 1337 punten</p>
 
-                <div class="card" style="background:#E3F2FD; border:1px solid #BBDEFB; margin-bottom:16px;">
-                    <div style="font-size:13px; color:#1565C0; margin-bottom:10px;">
-                        <b>Laatste herberekening:</b> ${calculatedSummary.timestamp ? new Date(calculatedSummary.timestamp).toLocaleString('nl-NL') : 'Nog niet berekend'}
+                <div class="card" style="background:#E3F2FD; border:1px solid #BBDEFB; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                    <div style="font-size:13px; color:#1565C0;">
+                        <b>Laatste herberekening:</b><br>${calculatedSummary.timestamp ? new Date(calculatedSummary.timestamp).toLocaleString('nl-NL') : 'Nog niet berekend'}
                     </div>
-                    <button class="btn-primary" onclick="recalculateTotalScores()">
-                        <span class="material-icons">refresh</span> Totaalscores Herberekenen
-                    </button>
+                    <div style="display:flex; gap:8px;">
+                        <button class="btn-primary" style="padding:8px 12px; width:auto;" onclick="recalculateTotalScores()">
+                            <span class="material-icons" style="font-size:18px;">refresh</span>
+                        </button>
+                        <button class="btn-outlined" style="padding:8px 12px;" onclick="toggleKeyEditing()">
+                            <span class="material-icons" style="font-size:18px;">${isKeyEditing ? 'lock_open' : 'lock'}</span>
+                        </button>
+                    </div>
                 </div>
 
                 <h3>Categorie Wegingen</h3>
-                <div class="card-grid">
+                <div class="card-grid" style="margin-bottom:16px;">
             `;
 
             const weights = categoryWeights.length > 0 ? categoryWeights : [
                 { categoryName: "Kampement", percentage: 15 },
                 { categoryName: "Hike", percentage: 20 },
-                { categoryName: "Maaltijd", percentage: 15 },
-                { categoryName: "Op/Afbouw", percentage: 10 },
-                { categoryName: "Thema", percentage: 10 },
-                { categoryName: "Spel", percentage: 10 },
-                { categoryName: "Logboek", percentage: 10 },
-                { categoryName: "Uniform", percentage: 5 },
-                { categoryName: "Tijd & Discipline", percentage: 5 }
+                { categoryName: "Maaltijd", percentage: 15 }
             ];
 
-            weights.forEach(w => {
-                html += `
-                    <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
-                        <b>${w.categoryName}</b>
-                        <b style="font-size:18px; color:#1565C0;">${w.percentage}%</b>
-                    </div>
-                `;
-            });
-
-            html += `</div>`;
-            container.innerHTML = html;
+            if(isKeyEditing) {
+                weights.forEach(w => {
+                    if(draftWeights[w.categoryName] === undefined) draftWeights[w.categoryName] = w.percentage;
+                    const v = draftWeights[w.categoryName];
+                    html += `
+                        <div class="card">
+                            <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+                                <b>${w.categoryName}</b>
+                                <b style="color:#1565C0;" id="vw_${w.categoryName}">${v}%</b>
+                            </div>
+                            <input type="range" min="0" max="100" value="${v}" style="width:100%;"
+                                oninput="draftWeights['${w.categoryName}']=this.value; document.getElementById('vw_${w.categoryName}').innerText=this.value+'%';">
+                        </div>
+                    `;
+                });
+                html += `</div><button class="btn-primary btn-success" onclick="saveKeyWeights()">Opslaan & Herberekenen</button>`;
+            } else {
+                weights.forEach(w => {
+                    html += `
+                        <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+                            <b>${w.categoryName}</b>
+                            <b style="font-size:18px; color:#1565C0;">${w.percentage}%</b>
+                        </div>
+                    `;
+                });
+                html += `</div>`;
+            }
+            wrapper.innerHTML += html;
         }
 
-        function renderKitchen(container) {
-            let totalScouts = 0;
-            let totalVegetarian = 0;
-            let totalGluten = 0;
-            let totalLactose = 0;
-            let totalHalal = 0;
-            let totalOtherAllergies = 0;
+        function renderKitchen(wrapper) {
+            const perms = getUserPermission();
+            if(!perms.canViewScoutDetailsAndAllergies && !currentUser.role.toLowerCase().includes("kook")) { wrapper.innerHTML += `<div class="card">Geen toegang tot kookstaf overzicht.</div>`; return; }
 
+            let totalScouts = 0; let totalVegetarian = 0; let totalGluten = 0; let totalLactose = 0; let totalHalal = 0; let totalOtherAllergies = 0;
             const mealBoxMap = {};
 
             patrols.forEach(p => {
@@ -610,37 +816,19 @@
                 totalScouts += scoutCount;
 
                 const boxName = (p.mealBox && p.mealBox.trim()) ? p.mealBox.trim() : "Onbekende Box";
-                if (!mealBoxMap[boxName]) {
-                    mealBoxMap[boxName] = {
-                        boxName: boxName,
-                        patrols: [],
-                        totalScouts: 0,
-                        vegetarian: 0,
-                        gluten: 0,
-                        lactose: 0,
-                        halal: 0,
-                        other: 0,
-                        dietsList: []
-                    };
-                }
+                if (!mealBoxMap[boxName]) mealBoxMap[boxName] = { boxName: boxName, patrols: [], totalScouts: 0, vegetarian: 0, gluten: 0, lactose: 0, halal: 0, other: 0 };
 
                 mealBoxMap[boxName].patrols.push(p);
                 mealBoxMap[boxName].totalScouts += scoutCount;
 
                 members.forEach(m => {
-                    const notes = ((m.dietNotes || "") + " " + (m.medicalNotes || "") + " " + (m.specialNotes || "")).toLowerCase();
+                    const notes = ((m.dietNotes || "") + " " + (perms.canViewMedicalNotes ? (m.medicalNotes || "") : "")).toLowerCase();
                     if (notes.length > 0) {
                         if (notes.includes("vega") || notes.includes("vegetarisch")) { totalVegetarian++; mealBoxMap[boxName].vegetarian++; }
                         if (notes.includes("gluten")) { totalGluten++; mealBoxMap[boxName].gluten++; }
-                        if (notes.includes("lactose") || notes.includes("melk") || notes.includes("koemelk")) { totalLactose++; mealBoxMap[boxName].lactose++; }
-                        if (notes.includes("halal") || notes.includes("varkensvlees")) { totalHalal++; mealBoxMap[boxName].halal++; }
-                        if (notes.includes("allergie") || notes.includes("noten") || notes.includes("pinda") || notes.includes("epipen")) { totalOtherAllergies++; mealBoxMap[boxName].other++; }
-
-                        mealBoxMap[boxName].dietsList.push({
-                            name: m.firstName + ' ' + m.lastName,
-                            patrol: p.name,
-                            notes: m.dietNotes || m.medicalNotes || m.specialNotes
-                        });
+                        if (notes.includes("lactose") || notes.includes("melk")) { totalLactose++; mealBoxMap[boxName].lactose++; }
+                        if (notes.includes("halal") || notes.includes("varken")) { totalHalal++; mealBoxMap[boxName].halal++; }
+                        if (notes.includes("allergie") || notes.includes("noten") || notes.includes("pinda")) { totalOtherAllergies++; mealBoxMap[boxName].other++; }
                     }
                 });
             });
@@ -649,40 +837,17 @@
 
             let html = `
                 <h2>🍳 Kookstaf & Maaltijdvoorziening</h2>
-
-                <!-- 1. Totaallijst Dieetwensen -->
                 <div class="card" style="background:#FFF3E0; border:1px solid #FFE0B2; margin-bottom:16px;">
-                    <h3 style="margin:0 0 10px 0; color:#E65100;">📊 Totaaloverzicht Dieetwensen (${sortedBoxes.length} Maaltijdboxen)</h3>
-                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap:10px;">
-                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;">
-                            <div style="font-size:20px; font-weight:bold; color:#1565C0;">${totalScouts}</div>
-                            <div style="font-size:11px; color:#666;">Totaal Scouts</div>
-                        </div>
-                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;">
-                            <div style="font-size:20px; font-weight:bold; color:#2E7D32;">${totalVegetarian}</div>
-                            <div style="font-size:11px; color:#666;">Vegetarisch</div>
-                        </div>
-                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;">
-                            <div style="font-size:20px; font-weight:bold; color:#E65100;">${totalGluten}</div>
-                            <div style="font-size:11px; color:#666;">Glutenvrij</div>
-                        </div>
-                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;">
-                            <div style="font-size:20px; font-weight:bold; color:#1565C0;">${totalLactose}</div>
-                            <div style="font-size:11px; color:#666;">Lactosevrij</div>
-                        </div>
-                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;">
-                            <div style="font-size:20px; font-weight:bold; color:#7B1FA2;">${totalHalal}</div>
-                            <div style="font-size:11px; color:#666;">Halal / Geen Varken</div>
-                        </div>
-                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;">
-                            <div style="font-size:20px; font-weight:bold; color:#C62828;">${totalOtherAllergies}</div>
-                            <div style="font-size:11px; color:#666;">Allergie / Medisch</div>
-                        </div>
+                    <h3 style="margin:0 0 10px 0; color:#E65100;">📊 Totaaloverzicht (${sortedBoxes.length} Boxen)</h3>
+                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap:10px;">
+                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;"><div style="font-size:20px; font-weight:bold; color:#1565C0;">${totalScouts}</div><div style="font-size:11px; color:#666;">Scouts</div></div>
+                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;"><div style="font-size:20px; font-weight:bold; color:#2E7D32;">${totalVegetarian}</div><div style="font-size:11px; color:#666;">Vega</div></div>
+                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;"><div style="font-size:20px; font-weight:bold; color:#E65100;">${totalGluten}</div><div style="font-size:11px; color:#666;">Glutenvrij</div></div>
+                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;"><div style="font-size:20px; font-weight:bold; color:#1565C0;">${totalLactose}</div><div style="font-size:11px; color:#666;">Lactose</div></div>
                     </div>
                 </div>
 
-                <!-- 2. Totaallijst Maaltijdboxen Met Aantallen -->
-                <h3 style="margin-bottom:12px;">📦 Maaltijdboxen met Aantallen (${sortedBoxes.length})</h3>
+                <h3 style="margin-bottom:12px;">📦 Maaltijdboxen</h3>
                 <div class="card-grid" style="margin-bottom:24px;">
             `;
 
@@ -690,30 +855,25 @@
                 html += `
                     <div class="card" style="border-left: 6px solid #E65100;">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                            <b style="font-size:17px; color:#E65100;">📦 Maaltijdbox ${box.boxName}</b>
-                            <div style="display:flex; gap:6px;">
-                                <span class="badge" style="background:#E1F5FE; color:#0288D1; font-size:12px; padding:5px 10px;">🚩 ${box.patrols.length} ${box.patrols.length === 1 ? 'PaRoBa' : 'PaRoBa\'s'}</span>
-                                <span class="badge badge-orange" style="font-size:12px; padding:5px 10px;">👥 ${box.totalScouts} Scouts</span>
-                            </div>
+                            <b style="font-size:17px; color:#E65100;">📦 Box ${box.boxName}</b>
+                            <span class="badge badge-orange">👥 ${box.totalScouts} Scouts</span>
                         </div>
                         <div style="font-size:13px; color:#555; margin-bottom:8px;">
                             <b>PaRoBa('s) (${box.patrols.length}):</b> ${box.patrols.map(p => `#${p.number||''} ${p.name}`).join(', ')}
                         </div>
                         ${(box.vegetarian || box.gluten || box.lactose || box.halal || box.other) ? `
                             <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-                                ${box.vegetarian ? `<span class="badge" style="background:#C8E6C9; color:#1B5E20;">🥗 ${box.vegetarian}x Vega</span>` : ''}
-                                ${box.gluten ? `<span class="badge" style="background:#FFE0B2; color:#E65100;">🌾 ${box.gluten}x Glutenvrij</span>` : ''}
-                                ${box.lactose ? `<span class="badge" style="background:#BBDEFB; color:#0D47A1;">🥛 ${box.lactose}x Lactosevrij</span>` : ''}
-                                ${box.halal ? `<span class="badge" style="background:#E1BEE7; color:#4A148C;">🌙 ${box.halal}x Halal</span>` : ''}
-                                ${box.other ? `<span class="badge" style="background:#FFCDD2; color:#B71C1C;">⚠️ ${box.other}x Allergie/Med</span>` : ''}
+                                ${box.vegetarian ? `<span class="badge" style="background:#C8E6C9; color:#1B5E20;">🥗 ${box.vegetarian} Vega</span>` : ''}
+                                ${box.gluten ? `<span class="badge" style="background:#FFE0B2; color:#E65100;">🌾 ${box.gluten} Glutenvr.</span>` : ''}
+                                ${box.lactose ? `<span class="badge" style="background:#BBDEFB; color:#0D47A1;">🥛 ${box.lactose} Lactosevr.</span>` : ''}
                             </div>
-                        ` : `<div style="font-size:12px; color:#2E7D32;">✓ Geen specifieke dieetwensen in deze box.</div>`}
+                        ` : `<div style="font-size:12px; color:#2E7D32;">✓ Geen specifieke dieetwensen.</div>`}
                     </div>
                 `;
             });
 
             html += `</div>`;
-            container.innerHTML = html;
+            wrapper.innerHTML += html;
         }
 
         function formatProgramDate(rawDate) {
@@ -723,8 +883,6 @@
             if (clean === "2026-04-11" || clean === "11-04-2026") return "Zaterdag 11 april";
             if (clean === "2026-04-12" || clean === "12-04-2026") return "Zondag 12 april";
             if (clean === "2027-04-09" || clean === "09-04-2027") return "Vrijdag 9 april";
-            if (clean === "2027-04-10" || clean === "10-04-2027") return "Zaterdag 10 april";
-            if (clean === "2027-04-11" || clean === "11-04-2027") return "Zondag 11 april";
 
             try {
                 const parts = clean.split(/[-/.]/);
@@ -741,14 +899,14 @@
             return clean;
         }
 
-        function renderProgram(container) {
+        function renderProgram(wrapper) {
             let html = `<h2>📅 Draaiboek Programma</h2><div class="card-grid">`;
             programs.sort((a,b) => (a.startTime||'').localeCompare(b.startTime||'')).forEach(prog => {
                 const formattedD = formatProgramDate(prog.date);
                 html += `
                     <div class="card">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                            ${formattedD ? `<span class="badge" style="background:#E3F2FD; color:#1565C0; font-weight:bold; font-size:12px;">📅 ${formattedD}</span>` : '<span></span>'}
+                            ${formattedD ? `<span class="badge" style="background:#E3F2FD; color:#1565C0; font-size:12px;">📅 ${formattedD}</span>` : '<span></span>'}
                             <span style="color:#1565C0; font-weight:bold; font-size:13px;">🕒 ${prog.startTime || ''} ${prog.endTime ? '- ' + prog.endTime : ''}</span>
                         </div>
                         <h3 style="margin:6px 0;">${prog.title || 'Onderdeel'}</h3>
@@ -758,10 +916,13 @@
                 `;
             });
             html += `</div>`;
-            container.innerHTML = html;
+            wrapper.innerHTML += html;
         }
 
-        function renderPatrols(container) {
+        function renderPatrols(wrapper) {
+            const perms = getUserPermission();
+            if(!perms.canViewPatrols) { wrapper.innerHTML += `<div class="card">Geen toegang tot PaRoBa's.</div>`; return; }
+
             let html = `<h2>👥 PaRoBa Overzicht (${patrols.length})</h2><div class="card-grid">`;
             patrols.forEach(p => {
                 const warnings = checkLswWarnings(p);
@@ -780,12 +941,68 @@
                 `;
             });
             html += `</div>`;
-            container.innerHTML = html;
+            wrapper.innerHTML += html;
+        }
+
+        function renderAdmin(wrapper) {
+            const perms = getUserPermission();
+            if(!perms.canViewAdmin) { wrapper.innerHTML += `<div class="card">Geen beheerdersrechten.</div>`; return; }
+
+            const activeEd = allEditions.find(e => e.id === activeEditionId);
+
+            let html = `
+                <h2>🛡️ Beheerderspaneel</h2>
+
+                <div class="card" style="margin-bottom:16px;">
+                    <h3 style="margin-top:0;">Actieve Kamp Editie</h3>
+                    <p style="font-size:13px; color:#666; margin-bottom:12px;">Wissel van actief kamp. Dit schakelt direct alle app-gebruikers wereldwijd over naar de gekozen editie.</p>
+
+                    <div style="display:flex; gap:10px; align-items:center;">
+                        <select id="adminEditionSelect" class="select-input" style="margin:0; flex:1;">
+                            ${allEditions.map(e => `<option value="${e.id}" ${e.id === activeEditionId ? 'selected' : ''}>${e.name} (${e.year})</option>`).join('')}
+                        </select>
+                        <button class="btn-primary" style="width:auto;" onclick="switchGlobalEdition(document.getElementById('adminEditionSelect').value)">
+                            Schakelen
+                        </button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3 style="margin-top:0;">📜 Score Logboek (Fraude Check)</h3>
+                    <p style="font-size:13px; color:#666; margin-bottom:12px;">Alle scorewijzigingen die > 15 minuten na eerste opslag plaatsvonden.</p>
+            `;
+
+            if(auditLogs.length === 0) {
+                html += `<div style="color:#2E7D32; font-weight:bold;">Geen anomalieën gedetecteerd.</div>`;
+            } else {
+                auditLogs.forEach(log => {
+                    html += `
+                        <div style="background:#FFEBEE; border:1px solid #FFCDD2; border-radius:10px; padding:12px; margin-bottom:8px;">
+                            <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+                                <b style="color:#C62828;">⚠️ Wijziging door ${log.judgeName}</b>
+                                <span style="font-size:11px; color:#B71C1C;">${new Date(log.newSavedTimestamp).toLocaleString('nl-NL')}</span>
+                            </div>
+                            <div style="font-size:13px;"><b>PaRoBa:</b> ${log.patrolTitle} | <b>Onderdeel:</b> ${log.aspectName}</div>
+                            <div style="font-size:13px; margin-top:4px;"><b>Score aangepast:</b> ${log.oldPoints} ➔ <b style="color:#C62828;">${log.newPoints} pt</b></div>
+                        </div>
+                    `;
+                });
+            }
+
+            html += `</div>`;
+            wrapper.innerHTML += html;
+        }
+
+        function switchGlobalEdition(newId) {
+            db.collection("systemConfig").doc("activeEdition").set({ activeEditionId: newId })
+                .then(() => alert("Kamp succesvol geschakeld voor alle gebruikers!"))
+                .catch(err => alert("Fout bij schakelen: " + err.message));
         }
 
         function openPatrolModal(patrolId) {
             const p = patrols.find(item => item.id === patrolId);
             if (!p) return;
+            const perms = getUserPermission();
 
             const modal = document.getElementById('modalContainer');
             const warnings = checkLswWarnings(p);
@@ -820,8 +1037,8 @@
                                     <div style="background:white; padding:10px; border-radius:10px; border:1px solid #E0E0E0; font-size:13px;">
                                         <b>${m.firstName} ${m.lastName}</b> (${m.role || 'Lid'})
                                         ${m.birthDate ? `<span style="color:#666; font-size:12px;"> - Geb: ${m.birthDate}</span>` : ''}
-                                        ${m.dietNotes ? `<div style="color:#E65100; font-size:12px; margin-top:2px;">🥗 Dieet: ${m.dietNotes}</div>` : ''}
-                                        ${m.medicalNotes ? `<div style="color:#C62828; font-size:12px; margin-top:2px;">💊 Medisch: ${m.medicalNotes}</div>` : ''}
+                                        ${(perms.canViewScoutDetailsAndAllergies && m.dietNotes) ? `<div style="color:#E65100; font-size:12px; margin-top:4px;">🥗 Dieet: ${m.dietNotes}</div>` : ''}
+                                        ${(perms.canViewMedicalNotes && m.medicalNotes) ? `<div style="color:#C62828; font-size:12px; margin-top:4px;">💊 Medisch: ${m.medicalNotes}</div>` : ''}
                                     </div>
                                 `).join('')}
                             </div>

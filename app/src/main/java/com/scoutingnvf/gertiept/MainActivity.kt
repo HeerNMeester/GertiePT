@@ -816,14 +816,7 @@ fun calculateProgramDiffMinutes(dateStr: String, timeStr: String, now: Calendar)
     val minute = timeMatch.groupValues[2].toIntOrNull() ?: return null
 
     if (cleanDate.isBlank()) {
-        val progCal = (now.clone() as Calendar).apply {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val diffMs = progCal.timeInMillis - now.timeInMillis
-        return diffMs / (1000 * 60)
+        return null // Geen datum = geen notificatie (voorkomt valse meldingen op andere dagen)
     }
 
     // 1. YYYY-MM-DD of YYYY/MM/DD
