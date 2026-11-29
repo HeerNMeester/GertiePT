@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -61,6 +62,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -95,6 +97,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.scoutingnvf.gertiept.data.SampleData
 import com.scoutingnvf.gertiept.model.CampEdition
+import com.scoutingnvf.gertiept.model.DeviceStats
 import com.scoutingnvf.gertiept.model.JuryMember
 import com.scoutingnvf.gertiept.model.Patrol
 import com.scoutingnvf.gertiept.model.Program
@@ -154,6 +157,10 @@ fun UsersAdminScreen(
     auditLogs: List<ScoreAuditLog> = emptyList(),
     auditNotificationsEnabled: Boolean = true,
     auditLoggingEnabled: Boolean = true,
+    firestoreReadsCount: Long = 0L,
+    firestoreWritesCount: Long = 0L,
+    allDeviceStats: List<DeviceStats> = emptyList(),
+    onResetFirestoreCounters: () -> Unit = {},
     onToggleAuditNotifications: (Boolean) -> Unit = {},
     onToggleAuditLogging: (Boolean) -> Unit = {},
     onClearAuditLogs: () -> Unit = {},
@@ -293,6 +300,10 @@ fun UsersAdminScreen(
                         activeAspectsCount = aspects.size,
                         activeProgramsCount = programs.size,
                         activeScoresCount = scores.size,
+                        firestoreReadsCount = firestoreReadsCount,
+                        firestoreWritesCount = firestoreWritesCount,
+                        allDeviceStats = allDeviceStats,
+                        onResetFirestoreCounters = onResetFirestoreCounters,
                         onSelectEdition = {
                             onSelectCampEdition(it)
                             Toast.makeText(context, "Actief kamp ingesteld!", Toast.LENGTH_SHORT).show()
@@ -572,6 +583,10 @@ fun CampEditionsAdminTab(
     activeAspectsCount: Int = 0,
     activeProgramsCount: Int = 0,
     activeScoresCount: Int = 0,
+    firestoreReadsCount: Long = 0L,
+    firestoreWritesCount: Long = 0L,
+    allDeviceStats: List<DeviceStats> = emptyList(),
+    onResetFirestoreCounters: () -> Unit = {},
     onSelectEdition: (String) -> Unit,
     onEditEdition: (CampEdition) -> Unit,
     onDeleteEdition: (CampEdition) -> Unit,
@@ -601,6 +616,13 @@ fun CampEditionsAdminTab(
                 )
             }
         }
+
+        FirebaseRequestCounterCard(
+            readsCount = firestoreReadsCount,
+            writesCount = firestoreWritesCount,
+            allDeviceStats = allDeviceStats,
+            onResetCounters = onResetFirestoreCounters
+        )
 
         if (campEditions.isEmpty()) {
             Box(
@@ -2224,6 +2246,116 @@ fun EditSubcampDialog(
             TextButton(onClick = onDismiss) { Text("Annuleren") }
         }
     )
+}
+
+@Composable
+fun FirebaseRequestCounterCard(
+    readsCount: Long,
+    writesCount: Long,
+    allDeviceStats: List<DeviceStats> = emptyList(),
+    onResetCounters: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val maxDailyReads = 50000L
+    val maxDailyWrites = 20000L
+
+    val projectTotalReads = allDeviceStats.sumOf { it.readsCount }.coerceAtLeast(readsCount)
+    val projectTotalWrites = allDeviceStats.sumOf { it.writesCount }.coerceAtLeast(writesCount)
+    val activeDevicesCount = allDeviceStats.size.coerceAtLeast(1)
+
+    val readsProgress = (projectTotalReads.toFloat() / maxDailyReads.toFloat()).coerceIn(0f, 1f)
+    val writesProgress = (projectTotalWrites.toFloat() / maxDailyWrites.toFloat()).coerceIn(0f, 1f)
+
+    ElevatedCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "🔥 Firebase Request Teller ($activeDevicesCount toestellen)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+
+                OutlinedButton(
+                    onClick = onResetCounters,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.height(32.dp)
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Tellers Resetten", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+
+            Text(
+                text = "Livetelling van alle leesoopdrachten (Reads) en schrijfopdrachten (Writes) van álle actieve telefoons/webgebruikers samen, vergeleken met de gratis Firebase daglimiet.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // 1. Reads Meter (Project Totaal)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("📖 Totaal Reads (Alle toestellen):", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Text("$projectTotalReads / 50.000", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                }
+                LinearProgressIndicator(
+                    progress = { readsProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+                Text(
+                    text = "Dit toestel: $readsCount Reads",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+            }
+
+            // 2. Writes Meter (Project Totaal)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("✏️ Totaal Writes (Alle toestellen):", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Text("$projectTotalWrites / 20.000", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                }
+                LinearProgressIndicator(
+                    progress = { writesProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = MaterialTheme.colorScheme.secondary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+                Text(
+                    text = "Dit toestel: $writesCount Writes",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+            }
+        }
+    }
 }
 
 @Preview(showBackground = true)

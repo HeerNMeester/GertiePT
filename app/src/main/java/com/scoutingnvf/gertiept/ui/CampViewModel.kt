@@ -12,6 +12,7 @@ import com.scoutingnvf.gertiept.data.SampleData
 import com.scoutingnvf.gertiept.model.CalculatedSummary
 import com.scoutingnvf.gertiept.model.CampEdition
 import com.scoutingnvf.gertiept.model.CategoryWeight
+import com.scoutingnvf.gertiept.model.DeviceStats
 import com.scoutingnvf.gertiept.model.JuryMember
 import com.scoutingnvf.gertiept.model.Patrol
 import com.scoutingnvf.gertiept.model.Program
@@ -99,6 +100,91 @@ class CampViewModel : ViewModel() {
     private val _isCalculatingScores = MutableStateFlow<Boolean>(false)
     val isCalculatingScores: StateFlow<Boolean> = _isCalculatingScores.asStateFlow()
 
+    // Firebase Request Tellers (Reads & Writes)
+    private val _firestoreReadsCount = MutableStateFlow<Long>(0L)
+    val firestoreReadsCount: StateFlow<Long> = _firestoreReadsCount.asStateFlow()
+
+    private val _firestoreWritesCount = MutableStateFlow<Long>(0L)
+    val firestoreWritesCount: StateFlow<Long> = _firestoreWritesCount.asStateFlow()
+
+    // Centraal Totaal over alle toestellen op het kamp
+    private val _allDeviceStats = MutableStateFlow<List<DeviceStats>>(emptyList())
+    val allDeviceStats: StateFlow<List<DeviceStats>> = _allDeviceStats.asStateFlow()
+
+    private var lastSyncDeviceStatsTime = 0L
+
+    fun getDeviceId(): String {
+        var id = prefs?.getString("device_id", null)
+        if (id.isNullOrBlank()) {
+            id = java.util.UUID.randomUUID().toString()
+            prefs?.edit()?.putString("device_id", id)?.apply()
+        }
+        return id
+    }
+
+    private fun syncDeviceStatsToFirestore() {
+        val now = System.currentTimeMillis()
+        if (now - lastSyncDeviceStatsTime < 5000L) return
+        lastSyncDeviceStatsTime = now
+
+        val edId = _activeEditionId.value
+        if (edId.isBlank()) return
+
+        val user = _currentJuryMember.value
+        val name = user?.name ?: "Toestel"
+        val role = user?.role ?: ""
+        val deviceName = if (role.isNotBlank()) "$name ($role)" else name
+
+        val stats = DeviceStats(
+            id = getDeviceId(),
+            deviceName = deviceName,
+            readsCount = _firestoreReadsCount.value,
+            writesCount = _firestoreWritesCount.value,
+            lastUpdatedTimestamp = now
+        )
+
+        try {
+            db.collection("editions").document(edId)
+                .collection("deviceStats").document(getDeviceId())
+                .set(stats)
+        } catch (_: Exception) {}
+    }
+
+    fun resetFirestoreCounters() {
+        _firestoreReadsCount.value = 0L
+        _firestoreWritesCount.value = 0L
+        prefs?.edit()?.putLong("firestore_reads_count", 0L)?.putLong("firestore_writes_count", 0L)?.apply()
+
+        val edId = _activeEditionId.value
+        if (edId.isNotBlank()) {
+            try {
+                db.collection("editions").document(edId)
+                    .collection("deviceStats").document(getDeviceId())
+                    .set(DeviceStats(id = getDeviceId(), deviceName = _currentJuryMember.value?.name ?: "Toestel", readsCount = 0L, writesCount = 0L))
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun incrementReads(count: Int) {
+        if (count <= 0) return
+        _firestoreReadsCount.update { current ->
+            val updated = current + count
+            prefs?.edit()?.putLong("firestore_reads_count", updated)?.apply()
+            updated
+        }
+        syncDeviceStatsToFirestore()
+    }
+
+    private fun incrementWrites(count: Int = 1) {
+        if (count <= 0) return
+        _firestoreWritesCount.update { current ->
+            val updated = current + count
+            prefs?.edit()?.putLong("firestore_writes_count", updated)?.apply()
+            updated
+        }
+        syncDeviceStatsToFirestore()
+    }
+
     private var activeEditionListeners = mutableListOf<ListenerRegistration>()
 
     init {
@@ -131,6 +217,9 @@ class CampViewModel : ViewModel() {
         _auditNotificationsEnabled.value = prefs?.getBoolean("audit_notifications_enabled", true) ?: true
         _auditLoggingEnabled.value = prefs?.getBoolean("audit_logging_enabled", true) ?: true
 
+        _firestoreReadsCount.value = prefs?.getLong("firestore_reads_count", 0L) ?: 0L
+        _firestoreWritesCount.value = prefs?.getLong("firestore_writes_count", 0L) ?: 0L
+
         if (!savedUserId.isNullOrBlank()) {
             val user = _users.value.find { it.id == savedUserId }
             if (user != null) {
@@ -158,6 +247,7 @@ class CampViewModel : ViewModel() {
             if (error != null) return@addSnapshotListener
             try {
                 if (snapshot != null && !snapshot.isEmpty) {
+                    incrementReads(snapshot.size())
                     val list: List<JuryMember> = snapshot.toObjects(JuryMember::class.java)
                     if (list.isNotEmpty()) {
                         _users.value = list
@@ -172,6 +262,7 @@ class CampViewModel : ViewModel() {
                 } else if (snapshot != null && snapshot.isEmpty) {
                     SampleData.defaultJuryMembers.forEach { user ->
                         db.collection("users").document(user.id).set(user)
+                        incrementWrites(1)
                     }
                 }
             } catch (_: Exception) {}
@@ -182,11 +273,13 @@ class CampViewModel : ViewModel() {
             if (error != null) return@addSnapshotListener
             try {
                 if (snapshot != null && !snapshot.isEmpty) {
+                    incrementReads(snapshot.size())
                     val list = snapshot.toObjects(RolePermission::class.java)
                     if (list.isNotEmpty()) _rolePermissions.value = list
                 } else if (snapshot != null && snapshot.isEmpty) {
                     SampleData.defaultRolePermissions.forEach { perm ->
                         db.collection("rolePermissions").document(perm.roleName).set(perm)
+                        incrementWrites(1)
                     }
                 }
             } catch (_: Exception) {}
@@ -197,6 +290,7 @@ class CampViewModel : ViewModel() {
             if (error != null) return@addSnapshotListener
             try {
                 if (snapshot != null && !snapshot.isEmpty) {
+                    incrementReads(snapshot.size())
                     val list = snapshot.toObjects(CampEdition::class.java)
                     if (list.isNotEmpty()) {
                         _campEditions.value = list
@@ -228,6 +322,7 @@ class CampViewModel : ViewModel() {
         db.collection("systemConfig").document("activeEdition").addSnapshotListener { snapshot, error ->
             if (error != null || snapshot == null) return@addSnapshotListener
             try {
+                incrementReads(1)
                 val globalActiveId = snapshot.getString("activeEditionId")
                 if (!globalActiveId.isNullOrBlank() && globalActiveId != _activeEditionId.value) {
                     val list = _campEditions.value
@@ -256,6 +351,7 @@ class CampViewModel : ViewModel() {
             edRef.collection("subcamps").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
+                    incrementReads(snapshot.size())
                     val list = snapshot.toObjects(Subcamp::class.java)
                     _subcamps.value = list
                 } catch (_: Exception) {}
@@ -267,9 +363,11 @@ class CampViewModel : ViewModel() {
             edRef.collection("aspects").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
+                    incrementReads(snapshot.size())
                     val list = snapshot.toObjects(ScoringAspect::class.java)
                     _aspects.value = list
                     edRef.update("aspectsCount", list.size)
+                    incrementWrites(1)
                 } catch (_: Exception) {}
             }
         )
@@ -279,9 +377,11 @@ class CampViewModel : ViewModel() {
             edRef.collection("programs").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
+                    incrementReads(snapshot.size())
                     val list = snapshot.toObjects(Program::class.java)
                     _programs.value = list
                     edRef.update("programsCount", list.size)
+                    incrementWrites(1)
                 } catch (_: Exception) {}
             }
         )
@@ -291,9 +391,11 @@ class CampViewModel : ViewModel() {
             edRef.collection("patrols").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
+                    incrementReads(snapshot.size())
                     val list = snapshot.toObjects(Patrol::class.java)
                     _patrols.value = list
                     edRef.update("patrolsCount", list.size)
+                    incrementWrites(1)
                 } catch (_: Exception) {}
             }
         )
@@ -303,9 +405,11 @@ class CampViewModel : ViewModel() {
             edRef.collection("scores").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
+                    incrementReads(snapshot.size())
                     val list = snapshot.toObjects(ScoreEntry::class.java)
                     _scores.value = list
                     edRef.update("scoresCount", list.size)
+                    incrementWrites(1)
                 } catch (_: Exception) {}
             }
         )
@@ -315,6 +419,7 @@ class CampViewModel : ViewModel() {
             edRef.collection("categoryWeights").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
+                    incrementReads(snapshot.size())
                     val list = snapshot.toObjects(CategoryWeight::class.java)
                     if (list.isNotEmpty()) {
                         _categoryWeights.value = list
@@ -330,6 +435,7 @@ class CampViewModel : ViewModel() {
             edRef.collection("auditLogs").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
+                    incrementReads(snapshot.size())
                     val list = snapshot.toObjects(ScoreAuditLog::class.java)
                     _scoreAuditLogs.value = list.sortedByDescending { it.newSavedTimestamp }
                 } catch (_: Exception) {}
@@ -341,10 +447,23 @@ class CampViewModel : ViewModel() {
             edRef.collection("calculatedState").document("summary").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
+                    incrementReads(1)
                     val summary = snapshot.toObject(CalculatedSummary::class.java)
                     if (summary != null) {
                         _calculatedSummary.value = summary
                     }
+                } catch (_: Exception) {}
+            }
+        )
+
+        // Device Stats (Centraal Totaal over alle telefoons op het kamp)
+        activeEditionListeners.add(
+            edRef.collection("deviceStats").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    incrementReads(snapshot.size())
+                    val list = snapshot.toObjects(DeviceStats::class.java)
+                    _allDeviceStats.value = list
                 } catch (_: Exception) {}
             }
         )

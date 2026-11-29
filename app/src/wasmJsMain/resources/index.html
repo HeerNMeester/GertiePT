@@ -247,6 +247,11 @@
                 auditLogs.sort((a,b) => b.newSavedTimestamp - a.newSavedTimestamp);
                 if(currentTab === 'admin') render();
             });
+            edRef.collection("deviceStats").onSnapshot(snap => {
+                allDeviceStats = [];
+                snap.forEach(doc => allDeviceStats.push(doc.data()));
+                if(currentTab === 'admin') render();
+            });
             edRef.collection("calculatedState").doc("summary").onSnapshot(doc => {
                 if (doc.exists) calculatedSummary = doc.data();
                 render();
@@ -1031,9 +1036,23 @@
             if(!perms.canViewAdmin) { wrapper.innerHTML += `<div class="card">Geen beheerdersrechten.</div>`; return; }
 
             const activeEd = allEditions.find(e => e.id === activeEditionId);
+            let totalWebReads = allDeviceStats.reduce((sum, d) => sum + (d.readsCount || 0), 0);
+            let totalWebWrites = allDeviceStats.reduce((sum, d) => sum + (d.writesCount || 0), 0);
+            let activeDevices = allDeviceStats.length || 1;
 
             let html = `
                 <h2>🛡️ Beheerderspaneel</h2>
+
+                <div class="card" style="background:#E3F2FD; border:1px solid #BBDEFB; margin-bottom:16px;">
+                    <h3 style="margin:0 0 6px 0; color:#1565C0;">🔥 Firebase Request Teller (${activeDevices} actieve toestellen)</h3>
+                    <p style="font-size:12px; color:#555; margin-bottom:10px;">Livetelling van alle leesoopdrachten (Reads) en schrijfopdrachten (Writes) over álle actieve telefoons/webgebruikers samen.</p>
+                    <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:13px;">
+                        <span>📖 <b>Totaal Reads (Alle toestellen):</b> ${totalWebReads} / 50.000</span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-size:13px;">
+                        <span>✏️ <b>Totaal Writes (Alle toestellen):</b> ${totalWebWrites} / 20.000</span>
+                    </div>
+                </div>
 
                 <div class="card" style="margin-bottom:16px;">
                     <h3 style="margin-top:0;">Actieve Kamp Editie</h3>

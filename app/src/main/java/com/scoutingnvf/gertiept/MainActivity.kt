@@ -197,6 +197,10 @@ fun GertieApp(
     val calculatedSummary by viewModel.calculatedSummary.collectAsState()
     val isCalculatingScores by viewModel.isCalculatingScores.collectAsState()
 
+    val firestoreReadsCount by viewModel.firestoreReadsCount.collectAsState()
+    val firestoreWritesCount by viewModel.firestoreWritesCount.collectAsState()
+    val allDeviceStats by viewModel.allDeviceStats.collectAsState()
+
     // Vraag notificatierechten op Android 13+ (API 33+)
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
         val permissionLauncher = rememberLauncherForActivityResult(
@@ -786,6 +790,10 @@ fun GertieApp(
                             auditLogs = auditLogs,
                             auditNotificationsEnabled = auditNotificationsEnabled,
                             auditLoggingEnabled = auditLoggingEnabled,
+                            firestoreReadsCount = firestoreReadsCount,
+                            firestoreWritesCount = firestoreWritesCount,
+                            allDeviceStats = allDeviceStats,
+                            onResetFirestoreCounters = { viewModel.resetFirestoreCounters() },
                             onToggleAuditNotifications = { viewModel.toggleAuditNotifications(it) },
                             onToggleAuditLogging = { viewModel.toggleAuditLogging(it) },
                             onClearAuditLogs = { viewModel.clearAuditLogs() }

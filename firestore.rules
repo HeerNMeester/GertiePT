@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // GERTIE-PT gebruikt een intern, op maat gemaakt inlogsysteem (namenlijst + 4-cijferige PIN)
+    // in plaats van officiële Firebase Authentication (E-mail/Wachtwoord accounts).
+    // Hierdoor is request.auth altijd null. Om de app te laten functioneren,
+    // stellen we de regels in op permanente toegang in plaats van een 30-dagen testperiode.
+
+    match /{document=**} {
+      allow read, write: if true;
+    }
+  }
+}

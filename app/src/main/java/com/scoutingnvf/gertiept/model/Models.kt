@@ -418,6 +418,15 @@ data class CategoryWeight(
     val percentage: Float = 10f
 )
 
+@Keep
+data class DeviceStats(
+    val id: String = "",
+    val deviceName: String = "",
+    val readsCount: Long = 0L,
+    val writesCount: Long = 0L,
+    val lastUpdatedTimestamp: Long = System.currentTimeMillis()
+)
+
 /**
  * Een kamp-editie (bijv. RSW 2027) met eigen data & datums.
  */
