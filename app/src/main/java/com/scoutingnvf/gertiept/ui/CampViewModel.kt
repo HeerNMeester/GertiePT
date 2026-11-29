@@ -365,8 +365,10 @@ class CampViewModel : ViewModel() {
         activeEditionListeners.clear()
 
         val edRef = db.collection("editions").document(editionId)
+        val user = _currentJuryMember.value
+        val permission = getPermissionForUser(user)
 
-        // Subkampen (Gebundeld 1 read)
+        // 1. Subkampen (1 read)
         activeEditionListeners.add(
             edRef.collection("data").document("subcamps").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
@@ -379,198 +381,141 @@ class CampViewModel : ViewModel() {
                 } catch (_: Exception) {}
             }
         )
-        activeEditionListeners.add(
-            edRef.collection("subcamps").addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                try {
-                    processSnapshotReads(snapshot)
-                    val list = snapshot.toObjects(Subcamp::class.java)
-                    if (list.isNotEmpty()) _subcamps.value = list
-                } catch (_: Exception) {}
-            }
-        )
 
-        // Aspecten/Onderdelen (Gebundeld 1 read)
-        activeEditionListeners.add(
-            edRef.collection("data").document("aspects").addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                try {
-                    if (!snapshot.metadata.isFromCache) incrementReads(1)
-                    val bundle = snapshot.toObject(AspectsBundle::class.java)
-                    if (bundle != null && bundle.list.isNotEmpty()) {
-                        _aspects.value = bundle.list
-                    }
-                } catch (_: Exception) {}
-            }
-        )
-        activeEditionListeners.add(
-            edRef.collection("aspects").addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                try {
-                    processSnapshotReads(snapshot)
-                    val list = snapshot.toObjects(ScoringAspect::class.java)
-                    if (list.isNotEmpty()) _aspects.value = list
-                } catch (_: Exception) {}
-            }
-        )
+        // 2. PaRoBa's (Inladen indien rechten voor PaRoBa's, Kookstaf, Jury of Admin)
+        if (permission.canViewPatrols || permission.canViewScoutDetailsAndAllergies || permission.canViewJury || user?.role?.contains("Kook", ignoreCase = true) == true) {
+            activeEditionListeners.add(
+                edRef.collection("patrols").addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    try {
+                        processSnapshotReads(snapshot)
+                        val list = snapshot.toObjects(Patrol::class.java)
+                        _patrols.value = list
+                    } catch (_: Exception) {}
+                }
+            )
+        }
 
-        // Programma (Gebundeld 1 read)
-        activeEditionListeners.add(
-            edRef.collection("data").document("schedule").addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                try {
-                    if (!snapshot.metadata.isFromCache) incrementReads(1)
-                    val bundle = snapshot.toObject(ProgramsBundle::class.java)
-                    if (bundle != null && bundle.list.isNotEmpty()) {
-                        _programs.value = bundle.list
-                    }
-                } catch (_: Exception) {}
-            }
-        )
-        activeEditionListeners.add(
-            edRef.collection("programs").addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                try {
-                    processSnapshotReads(snapshot)
-                    val list = snapshot.toObjects(Program::class.java)
-                    if (list.isNotEmpty()) _programs.value = list
-                } catch (_: Exception) {}
-            }
-        )
-
-        // CategoryWeights / Sleutel (Gebundeld 1 read)
-        activeEditionListeners.add(
-            edRef.collection("data").document("weights").addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                try {
-                    if (!snapshot.metadata.isFromCache) incrementReads(1)
-                    val bundle = snapshot.toObject(WeightsBundle::class.java)
-                    if (bundle != null && bundle.list.isNotEmpty()) {
-                        _categoryWeights.value = bundle.list
-                    }
-                } catch (_: Exception) {}
-            }
-        )
-        activeEditionListeners.add(
-            edRef.collection("categoryWeights").addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                try {
-                    processSnapshotReads(snapshot)
-                    val list = snapshot.toObjects(CategoryWeight::class.java)
-                    if (list.isNotEmpty()) _categoryWeights.value = list
-                } catch (_: Exception) {}
-            }
-        )
-
-        // PaRoBa's
-        activeEditionListeners.add(
-            edRef.collection("patrols").addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                try {
-                    processSnapshotReads(snapshot)
-                    val list = snapshot.toObjects(Patrol::class.java)
-                    _patrols.value = list
-                } catch (_: Exception) {}
-            }
-        )
-
-        // Scores (Gebundeld per Jurymoment 1 read)
-        activeEditionListeners.add(
-            edRef.collection("momentScores").addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                try {
-                    processSnapshotReads(snapshot)
-                    val momentScores = snapshot.toObjects(PatrolMomentScore::class.java)
-                    val expandedScores = mutableListOf<ScoreEntry>()
-
-                    momentScores.forEach { ms ->
-                        ms.pointsMap.forEach { (aspectId, pts) ->
-                            expandedScores.add(
-                                ScoreEntry(
-                                    id = "${ms.id}_${aspectId}",
-                                    patrolId = ms.patrolId,
-                                    aspectId = aspectId,
-                                    judgeName = ms.judgeName,
-                                    points = pts,
-                                    notes = ms.notesMap[aspectId] ?: "",
-                                    timestamp = ms.timestamp,
-                                    firstSavedTimestamp = ms.firstSavedTimestamp
-                                )
-                            )
+        // 3. Programma (Inladen ALLEEN als gebruiker programma mag inzien)
+        if (permission.canViewProgram) {
+            activeEditionListeners.add(
+                edRef.collection("data").document("schedule").addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    try {
+                        if (!snapshot.metadata.isFromCache) incrementReads(1)
+                        val bundle = snapshot.toObject(ProgramsBundle::class.java)
+                        if (bundle != null && bundle.list.isNotEmpty()) {
+                            _programs.value = bundle.list
                         }
-                    }
+                    } catch (_: Exception) {}
+                }
+            )
+        } else {
+            _programs.value = emptyList()
+        }
 
-                    if (expandedScores.isNotEmpty()) {
-                        val legacyScores = _scores.value.filter { leg -> expandedScores.none { exp -> exp.patrolId == leg.patrolId && exp.aspectId == leg.aspectId && exp.judgeName == leg.judgeName } }
-                        _scores.value = expandedScores + legacyScores
-                        edRef.update("scoresCount", _scores.value.size)
-                    }
-                } catch (_: Exception) {}
-            }
-        )
+        // 4. Jury Gegevens (Aspecten, Scores, Sleutel) - ALLEEN INLADEN ALS GEBRUIKER JURY OF ADMIN IS!
+        if (permission.canViewJury) {
+            activeEditionListeners.add(
+                edRef.collection("data").document("aspects").addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    try {
+                        if (!snapshot.metadata.isFromCache) incrementReads(1)
+                        val bundle = snapshot.toObject(AspectsBundle::class.java)
+                        if (bundle != null && bundle.list.isNotEmpty()) {
+                            _aspects.value = bundle.list
+                        }
+                    } catch (_: Exception) {}
+                }
+            )
 
-        activeEditionListeners.add(
-            edRef.collection("scores").addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                try {
-                    processSnapshotReads(snapshot)
-                    val list = snapshot.toObjects(ScoreEntry::class.java)
-                    if (list.isNotEmpty()) {
-                        val current = _scores.value
-                        _scores.value = (list + current).distinctBy { "${it.patrolId}_${it.aspectId}_${it.judgeName}" }
-                    }
-                } catch (_: Exception) {}
-            }
-        )
+            activeEditionListeners.add(
+                edRef.collection("data").document("weights").addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    try {
+                        if (!snapshot.metadata.isFromCache) incrementReads(1)
+                        val bundle = snapshot.toObject(WeightsBundle::class.java)
+                        if (bundle != null && bundle.list.isNotEmpty()) {
+                            _categoryWeights.value = bundle.list
+                        }
+                    } catch (_: Exception) {}
+                }
+            )
 
-        // CategoryWeights (Sleutel)
-        activeEditionListeners.add(
-            edRef.collection("categoryWeights").addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                try {
-                    processSnapshotReads(snapshot)
-                    val list = snapshot.toObjects(CategoryWeight::class.java)
-                    if (list.isNotEmpty()) {
-                        _categoryWeights.value = list
-                    } else {
-                        _categoryWeights.value = SampleData.defaultCategoryWeights
-                    }
-                } catch (_: Exception) {}
-            }
-        )
+            activeEditionListeners.add(
+                edRef.collection("momentScores").addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    try {
+                        processSnapshotReads(snapshot)
+                        val momentScores = snapshot.toObjects(PatrolMomentScore::class.java)
+                        val expandedScores = mutableListOf<ScoreEntry>()
 
-        // Score Audit Logs
-        activeEditionListeners.add(
-            edRef.collection("auditLogs").addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                try {
-                    processSnapshotReads(snapshot)
-                    val list = snapshot.toObjects(ScoreAuditLog::class.java)
-                    _scoreAuditLogs.value = list.sortedByDescending { it.newSavedTimestamp }
-                } catch (_: Exception) {}
-            }
-        )
+                        momentScores.forEach { ms ->
+                            ms.pointsMap.forEach { (aspectId, pts) ->
+                                expandedScores.add(
+                                    ScoreEntry(
+                                        id = "${ms.id}_${aspectId}",
+                                        patrolId = ms.patrolId,
+                                        aspectId = aspectId,
+                                        judgeName = ms.judgeName,
+                                        points = pts,
+                                        notes = ms.notesMap[aspectId] ?: "",
+                                        timestamp = ms.timestamp,
+                                        firstSavedTimestamp = ms.firstSavedTimestamp
+                                    )
+                                )
+                            }
+                        }
 
-        // Berekende Totaalscores & Tijdstempel
-        activeEditionListeners.add(
-            edRef.collection("calculatedState").document("summary").addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                try {
-                    if (!snapshot.metadata.isFromCache) incrementReads(1)
-                    val summary = snapshot.toObject(CalculatedSummary::class.java)
-                    if (summary != null) {
-                        _calculatedSummary.value = summary
-                    }
-                } catch (_: Exception) {}
-            }
-        )
+                        if (expandedScores.isNotEmpty()) {
+                            val legacyScores = _scores.value.filter { leg -> expandedScores.none { exp -> exp.patrolId == leg.patrolId && exp.aspectId == leg.aspectId && exp.judgeName == leg.judgeName } }
+                            _scores.value = expandedScores + legacyScores
+                        }
+                    } catch (_: Exception) {}
+                }
+            )
 
-        // Device Stats (Centraal Totaal over alle telefoons op het kamp)
+            activeEditionListeners.add(
+                edRef.collection("calculatedState").document("summary").addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    try {
+                        if (!snapshot.metadata.isFromCache) incrementReads(1)
+                        val summary = snapshot.toObject(CalculatedSummary::class.java)
+                        if (summary != null) {
+                            _calculatedSummary.value = summary
+                        }
+                    } catch (_: Exception) {}
+                }
+            )
+        } else {
+            _aspects.value = emptyList()
+            _scores.value = emptyList()
+            _categoryWeights.value = emptyList()
+            _calculatedSummary.value = CalculatedSummary()
+        }
+
+        // 5. Audit Logs (ALLEEN INLADEN ALS GEBRUIKER BEHEERDERSRECHTEN HEEFT)
+        if (permission.canViewAdmin) {
+            activeEditionListeners.add(
+                edRef.collection("auditLogs").addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    try {
+                        processSnapshotReads(snapshot)
+                        val list = snapshot.toObjects(ScoreAuditLog::class.java)
+                        _scoreAuditLogs.value = list.sortedByDescending { it.newSavedTimestamp }
+                    } catch (_: Exception) {}
+                }
+            )
+        } else {
+            _scoreAuditLogs.value = emptyList()
+        }
+
+        // 6. Device Stats (Centraal Totaal over alle telefoons op het kamp)
         activeEditionListeners.add(
             edRef.collection("deviceStats").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
-                    incrementReads(snapshot.size())
+                    processSnapshotReads(snapshot)
                     val list = snapshot.toObjects(DeviceStats::class.java)
                     _allDeviceStats.value = list
                 } catch (_: Exception) {}
@@ -771,6 +716,9 @@ class CampViewModel : ViewModel() {
             putBoolean("logged_in_user_is_admin", user.isAdmin)
             apply()
         }
+        if (_activeEditionId.value.isNotBlank()) {
+            listenToActiveEditionSubcollections(_activeEditionId.value)
+        }
         return LoginResult.Success(user)
     }
 
@@ -793,6 +741,9 @@ class CampViewModel : ViewModel() {
             putBoolean("logged_in_user_is_admin", updatedUser.isAdmin)
             apply()
         }
+        if (_activeEditionId.value.isNotBlank()) {
+            listenToActiveEditionSubcollections(_activeEditionId.value)
+        }
         return true
     }
 
@@ -805,6 +756,9 @@ class CampViewModel : ViewModel() {
             apply()
         }
         _currentJuryMember.value = null
+        if (_activeEditionId.value.isNotBlank()) {
+            listenToActiveEditionSubcollections(_activeEditionId.value)
+        }
     }
 
     // --- Rechtenbeheer ---

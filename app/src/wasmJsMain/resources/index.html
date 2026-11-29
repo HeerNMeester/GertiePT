@@ -234,79 +234,9 @@
         function listenActiveEdition(edId) {
             if (!edId) return;
             const edRef = db.collection("editions").doc(edId);
+            const perms = getUserPermission() || { canViewProgram: true, canViewPatrols: true, canViewJury: false, canViewAdmin: false };
 
-            edRef.collection("patrols").onSnapshot(snap => { patrols = []; snap.forEach(doc => patrols.push(doc.data())); render(); });
-
-            // Bundled Aspects (1 read)
-            edRef.collection("data").doc("aspects").onSnapshot(doc => {
-                if (doc.exists && doc.data().list && doc.data().list.length > 0) {
-                    aspects = doc.data().list;
-                    render();
-                }
-            });
-            edRef.collection("aspects").onSnapshot(snap => {
-                if (aspects.length === 0) { aspects = []; snap.forEach(d => aspects.push(d.data())); render(); }
-            });
-
-            // Scores (Gebundeld 1 read per jurymoment)
-            edRef.collection("momentScores").onSnapshot(snap => {
-                snap.forEach(doc => {
-                    const ms = doc.data();
-                    if (ms && ms.pointsMap) {
-                        Object.keys(ms.pointsMap).forEach(aspectId => {
-                            const scoreId = `${ms.id}_${aspectId}`;
-                            const entry = {
-                                id: scoreId,
-                                patrolId: ms.patrolId,
-                                aspectId: aspectId,
-                                judgeName: ms.judgeName,
-                                points: ms.pointsMap[aspectId],
-                                notes: (ms.notesMap && ms.notesMap[aspectId]) || "",
-                                timestamp: ms.timestamp || Date.now(),
-                                firstSavedTimestamp: ms.firstSavedTimestamp || Date.now()
-                            };
-                            const idx = scores.findIndex(s => s.id === scoreId || (s.patrolId === ms.patrolId && s.aspectId === aspectId && s.judgeName === ms.judgeName));
-                            if (idx >= 0) scores[idx] = entry;
-                            else scores.push(entry);
-                        });
-                    }
-                });
-                render();
-            });
-
-            edRef.collection("scores").onSnapshot(snap => {
-                snap.forEach(doc => {
-                    const entry = doc.data();
-                    const idx = scores.findIndex(s => s.id === entry.id || (s.patrolId === entry.patrolId && s.aspectId === entry.aspectId && s.judgeName === entry.judgeName));
-                    if (idx >= 0) scores[idx] = entry;
-                    else scores.push(entry);
-                });
-                render();
-            });
-
-            // Bundled Schedule (1 read)
-            edRef.collection("data").doc("schedule").onSnapshot(doc => {
-                if (doc.exists && doc.data().list && doc.data().list.length > 0) {
-                    programs = doc.data().list;
-                    render();
-                }
-            });
-            edRef.collection("programs").onSnapshot(snap => {
-                if (programs.length === 0) { programs = []; snap.forEach(d => programs.push(d.data())); render(); }
-            });
-
-            // Bundled Weights (1 read)
-            edRef.collection("data").doc("weights").onSnapshot(doc => {
-                if (doc.exists && doc.data().list && doc.data().list.length > 0) {
-                    categoryWeights = doc.data().list;
-                    render();
-                }
-            });
-            edRef.collection("categoryWeights").onSnapshot(snap => {
-                if (categoryWeights.length === 0) { categoryWeights = []; snap.forEach(d => categoryWeights.push(d.data())); render(); }
-            });
-
-            // Bundled Subcamps (1 read)
+            // 1. Subkampen
             edRef.collection("data").doc("subcamps").onSnapshot(doc => {
                 if (doc.exists && doc.data().list && doc.data().list.length > 0) {
                     subcamps = doc.data().list;
@@ -317,20 +247,103 @@
                 if (subcamps.length === 0) { subcamps = []; snap.forEach(d => subcamps.push(d.data())); render(); }
             });
 
-            edRef.collection("auditLogs").onSnapshot(snap => {
+            // 2. PaRoBa's
+            if (perms.canViewPatrols || perms.canViewScoutDetailsAndAllergies || perms.canViewJury || (currentUser && currentUser.role.toLowerCase().includes("kook"))) {
+                edRef.collection("patrols").onSnapshot(snap => { patrols = []; snap.forEach(doc => patrols.push(doc.data())); render(); });
+            } else {
+                patrols = [];
+            }
+
+            // 3. Programma (Draaiboek)
+            if (perms.canViewProgram) {
+                edRef.collection("data").doc("schedule").onSnapshot(doc => {
+                    if (doc.exists && doc.data().list && doc.data().list.length > 0) {
+                        programs = doc.data().list;
+                        render();
+                    }
+                });
+                edRef.collection("programs").onSnapshot(snap => {
+                    if (programs.length === 0) { programs = []; snap.forEach(d => programs.push(d.data())); render(); }
+                });
+            } else {
+                programs = [];
+            }
+
+            // 4. Jury data (Aspecten, Scores, Sleutel) - ALLEEN INLADEN ALS GEBRUIKER JURY/ADMIN IS!
+            if (perms.canViewJury) {
+                edRef.collection("data").doc("aspects").onSnapshot(doc => {
+                    if (doc.exists && doc.data().list && doc.data().list.length > 0) {
+                        aspects = doc.data().list;
+                        render();
+                    }
+                });
+                edRef.collection("aspects").onSnapshot(snap => {
+                    if (aspects.length === 0) { aspects = []; snap.forEach(d => aspects.push(d.data())); render(); }
+                });
+
+                edRef.collection("momentScores").onSnapshot(snap => {
+                    snap.forEach(doc => {
+                        const ms = doc.data();
+                        if (ms && ms.pointsMap) {
+                            Object.keys(ms.pointsMap).forEach(aspectId => {
+                                const scoreId = `${ms.id}_${aspectId}`;
+                                const entry = {
+                                    id: scoreId,
+                                    patrolId: ms.patrolId,
+                                    aspectId: aspectId,
+                                    judgeName: ms.judgeName,
+                                    points: ms.pointsMap[aspectId],
+                                    notes: (ms.notesMap && ms.notesMap[aspectId]) || "",
+                                    timestamp: ms.timestamp || Date.now(),
+                                    firstSavedTimestamp: ms.firstSavedTimestamp || Date.now()
+                                };
+                                const idx = scores.findIndex(s => s.id === scoreId || (s.patrolId === ms.patrolId && s.aspectId === aspectId && s.judgeName === ms.judgeName));
+                                if (idx >= 0) scores[idx] = entry;
+                                else scores.push(entry);
+                            });
+                        }
+                    });
+                    render();
+                });
+
+                edRef.collection("data").doc("weights").onSnapshot(doc => {
+                    if (doc.exists && doc.data().list && doc.data().list.length > 0) {
+                        categoryWeights = doc.data().list;
+                        render();
+                    }
+                });
+                edRef.collection("categoryWeights").onSnapshot(snap => {
+                    if (categoryWeights.length === 0) { categoryWeights = []; snap.forEach(d => categoryWeights.push(d.data())); render(); }
+                });
+
+                edRef.collection("calculatedState").doc("summary").onSnapshot(doc => {
+                    if (doc.exists) calculatedSummary = doc.data();
+                    render();
+                });
+            } else {
+                aspects = [];
+                scores = [];
+                categoryWeights = [];
+                calculatedSummary = { scoresMap: {}, timestamp: 0 };
+            }
+
+            // 5. Audit Logs
+            if (perms.canViewAdmin) {
+                edRef.collection("auditLogs").onSnapshot(snap => {
+                    auditLogs = [];
+                    snap.forEach(doc => auditLogs.push(doc.data()));
+                    auditLogs.sort((a,b) => b.newSavedTimestamp - a.newSavedTimestamp);
+                    if(currentTab === 'admin') render();
+                });
+            } else {
                 auditLogs = [];
-                snap.forEach(doc => auditLogs.push(doc.data()));
-                auditLogs.sort((a,b) => b.newSavedTimestamp - a.newSavedTimestamp);
-                if(currentTab === 'admin') render();
-            });
+            }
+
+            // 6. Device Stats
             edRef.collection("deviceStats").onSnapshot(snap => {
                 allDeviceStats = [];
                 snap.forEach(doc => allDeviceStats.push(doc.data()));
                 if(currentTab === 'admin') render();
-            });
-            edRef.collection("calculatedState").doc("summary").onSnapshot(doc => {
-                if (doc.exists) calculatedSummary = doc.data();
-                render();
             });
         }
 
