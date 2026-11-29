@@ -48,6 +48,7 @@
             box-shadow: 0 2px 8px rgba(0,0,0,0.06); border: 1px solid #E0E0E0;
             transition: transform 0.15s, box-shadow 0.15s;
         }
+        .card-active { border: 2px solid #2E7D32; background: #E8F5E9; }
         .card-clickable { cursor: pointer; }
         .card-clickable:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
 
@@ -62,6 +63,13 @@
             background: transparent; border: 1.5px solid #1565C0; color: #1565C0;
             border-radius: 10px; padding: 8px 12px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
         }
+
+        .chip-group { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; }
+        .chip {
+            padding: 6px 14px; border-radius: 16px; font-size: 12px; font-weight: bold;
+            background: #E0E0E0; color: #424242; cursor: pointer; border: none; white-space: nowrap;
+        }
+        .chip.active { background: #1565C0; color: white; }
 
         .bottom-nav {
             background: white; border-top: 1px solid #E0E0E0;
@@ -174,6 +182,7 @@
         let subcamps = [];
         let categoryWeights = [];
         let auditLogs = [];
+        let allDeviceStats = [];
         let calculatedSummary = { scoresMap: {}, timestamp: 0 };
 
         let currentTab = 'program';
@@ -181,6 +190,16 @@
         let selectedPatrolIdWeb = null;
         let isKeyEditing = false;
         let draftWeights = {};
+
+        // Filters State
+        let programDayFilter = 'Alle';
+        let programTeamFilter = 'Alle';
+        let patrolSearchQuery = '';
+        let patrolSubcampFilter = 'Alle';
+        let kitchenSearchQuery = '';
+        let kitchenSubcampFilter = 'Alle';
+        let kitchenOnlyDiets = false;
+        let adminSubTab = 'editions';
 
         let notifiedProgramIds = [];
         let latestReminder = null;
@@ -236,46 +255,33 @@
             const edRef = db.collection("editions").doc(edId);
             const perms = getUserPermission() || { canViewProgram: true, canViewPatrols: true, canViewJury: false, canViewAdmin: false };
 
-            // 1. Subkampen
+            // Subkampen
             edRef.collection("data").doc("subcamps").onSnapshot(doc => {
-                if (doc.exists && doc.data().list && doc.data().list.length > 0) {
-                    subcamps = doc.data().list;
-                    render();
-                }
+                if (doc.exists && doc.data().list && doc.data().list.length > 0) { subcamps = doc.data().list; render(); }
             });
             edRef.collection("subcamps").onSnapshot(snap => {
                 if (subcamps.length === 0) { subcamps = []; snap.forEach(d => subcamps.push(d.data())); render(); }
             });
 
-            // 2. PaRoBa's
+            // PaRoBa's
             if (perms.canViewPatrols || perms.canViewScoutDetailsAndAllergies || perms.canViewJury || (currentUser && currentUser.role.toLowerCase().includes("kook"))) {
                 edRef.collection("patrols").onSnapshot(snap => { patrols = []; snap.forEach(doc => patrols.push(doc.data())); render(); });
-            } else {
-                patrols = [];
-            }
+            } else { patrols = []; }
 
-            // 3. Programma (Draaiboek)
+            // Programma (Draaiboek)
             if (perms.canViewProgram) {
                 edRef.collection("data").doc("schedule").onSnapshot(doc => {
-                    if (doc.exists && doc.data().list && doc.data().list.length > 0) {
-                        programs = doc.data().list;
-                        render();
-                    }
+                    if (doc.exists && doc.data().list && doc.data().list.length > 0) { programs = doc.data().list; render(); }
                 });
                 edRef.collection("programs").onSnapshot(snap => {
                     if (programs.length === 0) { programs = []; snap.forEach(d => programs.push(d.data())); render(); }
                 });
-            } else {
-                programs = [];
-            }
+            } else { programs = []; }
 
-            // 4. Jury data (Aspecten, Scores, Sleutel) - ALLEEN INLADEN ALS GEBRUIKER JURY/ADMIN IS!
+            // Jury data (Aspecten, Scores, Sleutel)
             if (perms.canViewJury) {
                 edRef.collection("data").doc("aspects").onSnapshot(doc => {
-                    if (doc.exists && doc.data().list && doc.data().list.length > 0) {
-                        aspects = doc.data().list;
-                        render();
-                    }
+                    if (doc.exists && doc.data().list && doc.data().list.length > 0) { aspects = doc.data().list; render(); }
                 });
                 edRef.collection("aspects").onSnapshot(snap => {
                     if (aspects.length === 0) { aspects = []; snap.forEach(d => aspects.push(d.data())); render(); }
@@ -288,18 +294,12 @@
                             Object.keys(ms.pointsMap).forEach(aspectId => {
                                 const scoreId = `${ms.id}_${aspectId}`;
                                 const entry = {
-                                    id: scoreId,
-                                    patrolId: ms.patrolId,
-                                    aspectId: aspectId,
-                                    judgeName: ms.judgeName,
-                                    points: ms.pointsMap[aspectId],
-                                    notes: (ms.notesMap && ms.notesMap[aspectId]) || "",
-                                    timestamp: ms.timestamp || Date.now(),
-                                    firstSavedTimestamp: ms.firstSavedTimestamp || Date.now()
+                                    id: scoreId, patrolId: ms.patrolId, aspectId: aspectId, judgeName: ms.judgeName,
+                                    points: ms.pointsMap[aspectId], notes: (ms.notesMap && ms.notesMap[aspectId]) || "",
+                                    timestamp: ms.timestamp || Date.now(), firstSavedTimestamp: ms.firstSavedTimestamp || Date.now()
                                 };
                                 const idx = scores.findIndex(s => s.id === scoreId || (s.patrolId === ms.patrolId && s.aspectId === aspectId && s.judgeName === ms.judgeName));
-                                if (idx >= 0) scores[idx] = entry;
-                                else scores.push(entry);
+                                if (idx >= 0) scores[idx] = entry; else scores.push(entry);
                             });
                         }
                     });
@@ -307,10 +307,7 @@
                 });
 
                 edRef.collection("data").doc("weights").onSnapshot(doc => {
-                    if (doc.exists && doc.data().list && doc.data().list.length > 0) {
-                        categoryWeights = doc.data().list;
-                        render();
-                    }
+                    if (doc.exists && doc.data().list && doc.data().list.length > 0) { categoryWeights = doc.data().list; render(); }
                 });
                 edRef.collection("categoryWeights").onSnapshot(snap => {
                     if (categoryWeights.length === 0) { categoryWeights = []; snap.forEach(d => categoryWeights.push(d.data())); render(); }
@@ -320,29 +317,20 @@
                     if (doc.exists) calculatedSummary = doc.data();
                     render();
                 });
-            } else {
-                aspects = [];
-                scores = [];
-                categoryWeights = [];
-                calculatedSummary = { scoresMap: {}, timestamp: 0 };
-            }
+            } else { aspects = []; scores = []; categoryWeights = []; calculatedSummary = { scoresMap: {}, timestamp: 0 }; }
 
-            // 5. Audit Logs
+            // Audit Logs
             if (perms.canViewAdmin) {
                 edRef.collection("auditLogs").onSnapshot(snap => {
-                    auditLogs = [];
-                    snap.forEach(doc => auditLogs.push(doc.data()));
+                    auditLogs = []; snap.forEach(doc => auditLogs.push(doc.data()));
                     auditLogs.sort((a,b) => b.newSavedTimestamp - a.newSavedTimestamp);
                     if(currentTab === 'admin') render();
                 });
-            } else {
-                auditLogs = [];
-            }
+            } else { auditLogs = []; }
 
-            // 6. Device Stats
+            // Device Stats
             edRef.collection("deviceStats").onSnapshot(snap => {
-                allDeviceStats = [];
-                snap.forEach(doc => allDeviceStats.push(doc.data()));
+                allDeviceStats = []; snap.forEach(doc => allDeviceStats.push(doc.data()));
                 if(currentTab === 'admin') render();
             });
         }
@@ -401,155 +389,20 @@
             return warnings;
         }
 
-        function saveScore(patrolId, aspectId, pts, notes) {
-            if (!currentUser) return;
-            const judgeName = currentUser.name || "Anoniem";
-            const scoreId = `${patrolId}_${aspectId}_${judgeName.replace(/ /g, '_')}`;
+        function isProgramActiveNow(prog) {
+            if (!prog.startTime) return false;
+            const now = new Date();
+            const diffMin = calculateProgramDiffMinutes(prog.date, prog.startTime, now);
+            if (diffMin === null) return false;
 
-            const existing = scores.find(s => s.id === scoreId) || scores.find(s => s.patrolId === patrolId && s.aspectId === aspectId);
-            const now = Date.now();
-            const firstSavedTime = existing && existing.firstSavedTimestamp ? existing.firstSavedTimestamp : now;
-
-            const entry = {
-                id: scoreId,
-                patrolId: patrolId,
-                aspectId: aspectId,
-                judgeName: judgeName,
-                points: parseInt(pts),
-                notes: notes || "",
-                timestamp: now,
-                firstSavedTimestamp: firstSavedTime
-            };
-
-            // Anomaliedetectie: Audit log aanmaken als > 15 min en score afwijkt
-            if (existing) {
-                const diffMinutes = (now - existing.firstSavedTimestamp) / (1000 * 60);
-                if (diffMinutes >= 15 && existing.points !== parseInt(pts)) {
-                    const patrol = patrols.find(p => p.id === patrolId);
-                    const aspect = aspects.find(a => a.id === aspectId);
-
-                    const auditLog = {
-                        id: crypto.randomUUID ? crypto.randomUUID() : Math.random().toString().substring(2),
-                        patrolId: patrolId,
-                        patrolTitle: patrol ? patrol.name : patrolId,
-                        aspectId: aspectId,
-                        aspectName: aspect ? aspect.name : aspectId,
-                        judgeName: judgeName,
-                        oldPoints: existing.points,
-                        newPoints: parseInt(pts),
-                        firstSavedTimestamp: existing.firstSavedTimestamp,
-                        newSavedTimestamp: now
-                    };
-                    db.collection("editions").doc(activeEditionId).collection("auditLogs").doc(auditLog.id).set(auditLog).catch(e => console.error(e));
+            let durationMin = 60;
+            if (prog.endTime) {
+                const endDiff = calculateProgramDiffMinutes(prog.date, prog.endTime, now);
+                if (endDiff !== null && endDiff < diffMin) {
+                    durationMin = diffMin - endDiff;
                 }
             }
-
-            return db.collection("editions").doc(activeEditionId).collection("scores").doc(scoreId).set(entry);
-        }
-
-        function saveAllScoresInMoment() {
-            if (!currentUser || !selectedMoment) return;
-            const patrolId = document.getElementById('patrolSelect')?.value || (patrols[0] && patrols[0].id);
-            if (!patrolId) return;
-
-            const momAspects = aspects.filter(a => (a.juryMoment || "Algemeen").trim() === selectedMoment);
-            const judgeName = currentUser.name || "Anoniem";
-            const cleanMoment = selectedMoment.trim().replace(/[^a-zA-Z0-9_]/g, "_");
-            const docId = `${patrolId}_${cleanMoment}_${judgeName.replace(/ /g, '_')}`;
-            const now = Date.now();
-
-            const pointsMap = {};
-            const notesMap = {};
-
-            momAspects.forEach(aspect => {
-                const ptsInput = document.getElementById('pts_' + aspect.id);
-                const notesInput = document.getElementById('notes_' + aspect.id);
-                if (ptsInput) {
-                    pointsMap[aspect.id] = parseInt(ptsInput.value);
-                    notesMap[aspect.id] = notesInput ? notesInput.value : "";
-                }
-            });
-
-            const momentEntry = {
-                id: docId,
-                patrolId: patrolId,
-                juryMoment: selectedMoment,
-                judgeName: judgeName,
-                pointsMap: pointsMap,
-                notesMap: notesMap,
-                timestamp: now,
-                firstSavedTimestamp: now
-            };
-
-            db.collection("editions").doc(activeEditionId)
-              .collection("momentScores").doc(docId).set(momentEntry)
-              .then(() => {
-                  alert("Alle scores gebundeld opgeslagen voor deze PaRoBa!");
-                  recalculateTotalScoresSilent();
-              })
-              .catch(err => alert("Fout bij opslaan: " + err.message));
-        }
-
-        function recalculateTotalScoresSilent() {
-            recalculateTotalScores(true);
-        }
-
-        function recalculateTotalScores(silent = false) {
-            if (!activeEditionId) return;
-            const scoresMap = {};
-            const weights = categoryWeights.length > 0 ? categoryWeights : [
-                { categoryName: "Kampement", percentage: 15 },
-                { categoryName: "Hike", percentage: 20 },
-                { categoryName: "Maaltijd", percentage: 15 },
-                { categoryName: "Op/Afbouw", percentage: 10 },
-                { categoryName: "Thema", percentage: 10 },
-                { categoryName: "Spel", percentage: 10 },
-                { categoryName: "Logboek", percentage: 10 },
-                { categoryName: "Uniform", percentage: 5 },
-                { categoryName: "Tijd & Discipline", percentage: 5 }
-            ];
-
-            const categories = [...new Set(aspects.map(a => a.category))];
-
-            patrols.forEach(patrol => {
-                let totalWeighted = 0;
-                const patrolScores = scores.filter(s => s.patrolId === patrol.id);
-
-                categories.forEach(cat => {
-                    const catAspects = aspects.filter(a => (a.category || "").toLowerCase() === cat.toLowerCase());
-                    const catMaxRaw = catAspects.reduce((sum, a) => sum + (a.maxPoints || 0), 0);
-
-                    if (catMaxRaw > 0) {
-                        let catEarnedRaw = 0;
-                        catAspects.forEach(aspect => {
-                            const aspectScores = patrolScores.filter(s => s.aspectId === aspect.id);
-                            if (aspectScores.length > 0) {
-                                aspectScores.sort((a,b) => (b.timestamp||0) - (a.timestamp||0));
-                                catEarnedRaw += (aspectScores[0].points || 0);
-                            }
-                        });
-
-                        const weightObj = weights.find(w => (w.categoryName || "").toLowerCase() === cat.toLowerCase());
-                        const percentage = weightObj ? weightObj.percentage : 10;
-                        const catMaxWeighted = (percentage / 100.0) * 1337.0;
-                        const catEarnedWeighted = (catEarnedRaw / catMaxRaw) * catMaxWeighted;
-                        totalWeighted += catEarnedWeighted;
-                    }
-                });
-
-                scoresMap[patrol.id] = Math.round(totalWeighted);
-            });
-
-            const summary = {
-                id: "summary",
-                scoresMap: scoresMap,
-                timestamp: Date.now()
-            };
-
-            db.collection("editions").doc(activeEditionId)
-              .collection("calculatedState").doc("summary").set(summary)
-              .then(() => { if(!silent) alert("Totaalscores succesvol herberekend!"); })
-              .catch(err => { if(!silent) alert("Fout bij herberekenen: " + err.message); });
+            return diffMin <= 0 && diffMin >= -durationMin;
         }
 
         function calculateProgramDiffMinutes(dateStr, timeStr, now) {
@@ -570,6 +423,8 @@
                     const ddmmyyyy = cleanDate.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
                     if (ddmmyyyy) {
                         targetDate = new Date(parseInt(ddmmyyyy[3]), parseInt(ddmmyyyy[2])-1, parseInt(ddmmyyyy[1]), hour, min, 0, 0);
+                    } else {
+                        return null;
                     }
                 }
             }
@@ -580,8 +435,8 @@
 
         function startNotificationChecker() {
             if(notifInterval) clearInterval(notifInterval);
-            checkNotifications(); // check immediately
-            notifInterval = setInterval(checkNotifications, 30000); // 30 sec
+            checkNotifications();
+            notifInterval = setInterval(checkNotifications, 30000);
         }
 
         function checkNotifications() {
@@ -683,7 +538,6 @@
             userNameSpan.innerText = currentUser.name;
             renderBottomNav();
 
-            // Notification Banner Injection
             let bannerHtml = '';
             if (latestReminder) {
                 bannerHtml = `
@@ -701,27 +555,19 @@
             const wrapper = document.createElement('div');
             wrapper.innerHTML = bannerHtml;
 
-            if (currentTab === 'scoring') {
-                renderScoring(wrapper);
-            } else if (currentTab === 'leaderboard') {
-                renderLeaderboard(wrapper);
-            } else if (currentTab === 'key') {
-                renderKey(wrapper);
-            } else if (currentTab === 'kitchen') {
-                renderKitchen(wrapper);
-            } else if (currentTab === 'program') {
-                renderProgram(wrapper);
-            } else if (currentTab === 'patrols') {
-                renderPatrols(wrapper);
-            } else if (currentTab === 'admin') {
-                renderAdmin(wrapper);
-            }
+            if (currentTab === 'scoring') { renderScoring(wrapper); }
+            else if (currentTab === 'leaderboard') { renderLeaderboard(wrapper); }
+            else if (currentTab === 'key') { renderKey(wrapper); }
+            else if (currentTab === 'kitchen') { renderKitchen(wrapper); }
+            else if (currentTab === 'program') { renderProgram(wrapper); }
+            else if (currentTab === 'patrols') { renderPatrols(wrapper); }
+            else if (currentTab === 'admin') { renderAdmin(wrapper); }
 
             container.innerHTML = '';
             container.appendChild(wrapper);
         }
 
-        // --- All render sub-functions attach to wrapper ---
+        // --- Render Sub-functions ---
 
         function renderScoring(wrapper) {
             const moments = [...new Set(aspects.map(a => (a.juryMoment || "Algemeen").trim()))].sort();
@@ -737,9 +583,6 @@
                     const valA = numA ? parseInt(numA, 10) : Infinity;
                     const valB = numB ? parseInt(numB, 10) : Infinity;
                     if (valA !== valB) return valA - valB;
-                    const strNumA = (a.number || "").trim().toLowerCase();
-                    const strNumB = (b.number || "").trim().toLowerCase();
-                    if (strNumA !== strNumB) return strNumA.localeCompare(strNumB);
                     return (a.name || "").trim().toLowerCase().localeCompare((b.name || "").trim().toLowerCase());
                 });
 
@@ -748,11 +591,8 @@
 
                 sortedPatrols.forEach(p => {
                     const openCount = momentAspects.filter(a => !scores.some(s => s.patrolId === p.id && s.aspectId === a.id)).length;
-                    if (openCount > 0 || momentAspects.length === 0) {
-                        uncompleted.push({ p, openCount });
-                    } else {
-                        completed.push({ p, openCount });
-                    }
+                    if (openCount > 0 || momentAspects.length === 0) uncompleted.push({ p, openCount });
+                    else completed.push({ p, openCount });
                 });
 
                 if (!selectedPatrolIdWeb || !patrols.some(p => p.id === selectedPatrolIdWeb)) {
@@ -793,7 +633,6 @@
                         <span class="material-icons">check_circle</span> Alles Opslaan
                     </button>
                 `;
-                // Wait a tick for DOM to update before rendering detail
                 setTimeout(() => renderScoringDetail(selectedMoment), 0);
                 return;
             }
@@ -829,7 +668,7 @@
         }
 
         function renderScoringDetail(mom) {
-            const patrolId = document.getElementById('patrolSelect')?.value || (patrols[0] && patrols[0].id);
+            const patrolId = selectedPatrolIdWeb || document.getElementById('patrolSelect')?.value || (patrols[0] && patrols[0].id);
             if (!patrolId) return;
             const listDiv = document.getElementById('scoringAspectsList');
             const momAspects = aspects.filter(a => (a.juryMoment || "Algemeen").trim() === mom);
@@ -855,6 +694,43 @@
                 `;
             });
             listDiv.innerHTML = html;
+        }
+
+        function saveAllScoresInMoment() {
+            if (!currentUser || !selectedMoment) return;
+            const patrolId = selectedPatrolIdWeb || document.getElementById('patrolSelect')?.value || (patrols[0] && patrols[0].id);
+            if (!patrolId) return;
+
+            const momAspects = aspects.filter(a => (a.juryMoment || "Algemeen").trim() === selectedMoment);
+            const judgeName = currentUser.name || "Anoniem";
+            const cleanMoment = selectedMoment.trim().replace(/[^a-zA-Z0-9_]/g, "_");
+            const docId = `${patrolId}_${cleanMoment}_${judgeName.replace(/ /g, '_')}`;
+            const now = Date.now();
+
+            const pointsMap = {};
+            const notesMap = {};
+
+            momAspects.forEach(aspect => {
+                const ptsInput = document.getElementById('pts_' + aspect.id);
+                const notesInput = document.getElementById('notes_' + aspect.id);
+                if (ptsInput) {
+                    pointsMap[aspect.id] = parseInt(ptsInput.value);
+                    notesMap[aspect.id] = notesInput ? notesInput.value : "";
+                }
+            });
+
+            const momentEntry = {
+                id: docId, patrolId: patrolId, juryMoment: selectedMoment, judgeName: judgeName,
+                pointsMap: pointsMap, notesMap: notesMap, timestamp: now, firstSavedTimestamp: now
+            };
+
+            db.collection("editions").doc(activeEditionId)
+              .collection("momentScores").doc(docId).set(momentEntry)
+              .then(() => {
+                  alert("Alle scores gebundeld opgeslagen voor deze PaRoBa!");
+                  recalculateTotalScores(true);
+              })
+              .catch(err => alert("Fout bij opslaan: " + err.message));
         }
 
         function renderLeaderboard(wrapper) {
@@ -991,7 +867,17 @@
             let totalScouts = 0; let totalVegetarian = 0; let totalGluten = 0; let totalLactose = 0; let totalHalal = 0; let totalOtherAllergies = 0;
             const mealBoxMap = {};
 
-            patrols.forEach(p => {
+            const subcampOptions = ['Alle', ...new Set(patrols.map(p => p.subcamp).filter(Boolean))];
+
+            const filteredPatrols = patrols.filter(p => {
+                const matchesSub = kitchenSubcampFilter === 'Alle' || p.subcamp === kitchenSubcampFilter;
+                const matchesSearch = !kitchenSearchQuery || p.name.toLowerCase().includes(kitchenSearchQuery.toLowerCase()) || (p.number && p.number.includes(kitchenSearchQuery));
+                const hasDiets = (p.members || []).some(m => (m.dietNotes && m.dietNotes.trim().length > 0) || (m.medicalNotes && m.medicalNotes.trim().length > 0));
+                const matchesDiet = !kitchenOnlyDiets || hasDiets;
+                return matchesSub && matchesSearch && matchesDiet;
+            });
+
+            filteredPatrols.forEach(p => {
                 const members = p.members || [];
                 const scoutCount = (members.length || p.membersCount || 6);
                 totalScouts += scoutCount;
@@ -1018,13 +904,28 @@
 
             let html = `
                 <h2>🍳 Kookstaf & Maaltijdvoorziening</h2>
+
+                <input type="text" placeholder="🔍 Zoek op PaRoBa of nummer..." value="${kitchenSearchQuery}" class="text-input" style="padding:10px; margin-bottom:8px;" oninput="kitchenSearchQuery=this.value; render();">
+
+                <div class="chip-group">
+                    ${subcampOptions.map(sc => `<button class="chip ${kitchenSubcampFilter===sc?'active':''}" onclick="kitchenSubcampFilter='${sc}'; render();">${sc}</button>`).join('')}
+                </div>
+
+                <div style="display:flex; align-items:center; gap:8px; margin-bottom:16px;">
+                    <input type="checkbox" id="dietOnlyCheck" ${kitchenOnlyDiets ? 'checked' : ''} onchange="kitchenOnlyDiets=this.checked; render();">
+                    <label for="dietOnlyCheck" style="font-size:13px; font-weight:bold; cursor:pointer;">Alleen PaRoBa's met dieet/allergie tonen</label>
+                </div>
+
                 <div class="card" style="background:#FFF3E0; border:1px solid #FFE0B2; margin-bottom:16px;">
-                    <h3 style="margin:0 0 10px 0; color:#E65100;">📊 Totaaloverzicht (${sortedBoxes.length} Boxen)</h3>
-                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap:10px;">
-                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;"><div style="font-size:20px; font-weight:bold; color:#1565C0;">${totalScouts}</div><div style="font-size:11px; color:#666;">Scouts</div></div>
-                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;"><div style="font-size:20px; font-weight:bold; color:#2E7D32;">${totalVegetarian}</div><div style="font-size:11px; color:#666;">Vega</div></div>
-                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;"><div style="font-size:20px; font-weight:bold; color:#E65100;">${totalGluten}</div><div style="font-size:11px; color:#666;">Glutenvrij</div></div>
-                        <div style="background:white; padding:10px; border-radius:10px; text-align:center;"><div style="font-size:20px; font-weight:bold; color:#1565C0;">${totalLactose}</div><div style="font-size:11px; color:#666;">Lactose</div></div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <h3 style="margin:0; color:#E65100;">📊 Totaaloverzicht (${sortedBoxes.length} Boxen)</h3>
+                        <button class="btn-outlined" style="padding:4px 8px; font-size:11px;" onclick="copyKitchenSummary()">📋 Kopiëren</button>
+                    </div>
+                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap:8px;">
+                        <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#1565C0;">${totalScouts}</div><div style="font-size:10px; color:#666;">Scouts</div></div>
+                        <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#2E7D32;">${totalVegetarian}</div><div style="font-size:10px; color:#666;">Vega</div></div>
+                        <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#E65100;">${totalGluten}</div><div style="font-size:10px; color:#666;">Glutenvrij</div></div>
+                        <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#1565C0;">${totalLactose}</div><div style="font-size:10px; color:#666;">Lactose</div></div>
                     </div>
                 </div>
 
@@ -1057,6 +958,24 @@
             wrapper.innerHTML += html;
         }
 
+        function copyKitchenSummary() {
+            let summary = `🍳 KOOKSTAF OVERZICHT RSWNVF\n`;
+            summary += `Totaal Scouts: ${patrols.reduce((sum, p) => sum + ((p.members&&p.members.length)||p.membersCount||6), 0)}\n\n`;
+
+            patrols.forEach(p => {
+                const membersWithDiet = (p.members || []).filter(m => (m.dietNotes && m.dietNotes.trim().length > 0) || (m.medicalNotes && m.medicalNotes.trim().length > 0));
+                if (membersWithDiet.length > 0) {
+                    summary += `📦 Box ${p.mealBox || 'N.v.t.'} - #${p.number||''} ${p.name} (${p.subcamp||''}):\n`;
+                    membersWithDiet.forEach(m => {
+                        summary += `  • ${m.firstName} ${m.lastName}: ${m.dietNotes || m.medicalNotes}\n`;
+                    });
+                    summary += `\n`;
+                }
+            });
+
+            navigator.clipboard.writeText(summary).then(() => alert("Kookstaf samenvatting gekopieerd naar klembord!")).catch(e => alert("Kopiëren mislukt."));
+        }
+
         function formatProgramDate(rawDate) {
             if (!rawDate || !rawDate.trim()) return "";
             const clean = rawDate.trim();
@@ -1081,22 +1000,53 @@
         }
 
         function renderProgram(wrapper) {
-            let html = `<h2>📅 Draaiboek Programma</h2><div class="card-grid">`;
-
-            const datesArr = [...new Set(programs.map(p => formatProgramDate(p.date)))].sort();
+            const availableDates = ['Alle', ...new Set(programs.map(p => formatProgramDate(p.date)).filter(Boolean))].sort();
             const dateColors = {};
-            datesArr.forEach((d, idx) => dateColors[d] = getRainbowColor(idx, datesArr.length));
+            availableDates.forEach((d, idx) => dateColors[d] = getRainbowColor(idx, availableDates.length));
 
-            programs.sort((a,b) => {
+            const availableTeams = currentUser && currentUser.role ? ['Alle', 'Mijn Rol'] : ['Alle'];
+
+            const filtered = programs.filter(prog => {
+                const formattedD = formatProgramDate(prog.date);
+                const matchesDay = programDayFilter === 'Alle' || formattedD === programDayFilter;
+                let matchesTeam = true;
+                if (programTeamFilter === 'Mijn Rol' && currentUser) {
+                    const r = currentUser.role.toLowerCase();
+                    matchesTeam = (prog.requiredTeams || []).some(t => t.toLowerCase().includes(r) || r.includes(t.toLowerCase()));
+                }
+                return matchesDay && matchesTeam;
+            }).sort((a,b) => {
                 const cmpDate = (a.date||'').localeCompare(b.date||'');
                 if (cmpDate !== 0) return cmpDate;
                 return (a.startTime||'').localeCompare(b.startTime||'');
-            }).forEach(prog => {
+            });
+
+            let html = `
+                <h2>📅 Draaiboek Programma</h2>
+
+                <div class="chip-group">
+                    ${availableDates.map(d => `<button class="chip ${programDayFilter===d?'active':''}" onclick="programDayFilter='${d}'; render();">${d}</button>`).join('')}
+                </div>
+
+                ${availableTeams.length > 1 ? `
+                    <div class="chip-group" style="margin-bottom:16px;">
+                        <button class="chip ${programTeamFilter==='Alle'?'active':''}" onclick="programTeamFilter='Alle'; render();">Alle Teams</button>
+                        <button class="chip ${programTeamFilter==='Mijn Rol'?'active':''}" onclick="programTeamFilter='Mijn Rol'; render();">⭐ Mijn Rol (${currentUser.role})</button>
+                    </div>
+                ` : ''}
+
+                <div class="card-grid">
+            `;
+
+            filtered.forEach(prog => {
                 const formattedD = formatProgramDate(prog.date);
                 const color = formattedD ? dateColors[formattedD] : '#1565C0';
+                const active = isProgramActiveNow(prog);
+
+                const isMyTeam = currentUser && (prog.requiredTeams || []).some(t => t.toLowerCase().includes(currentUser.role.toLowerCase()) || currentUser.role.toLowerCase().includes(t.toLowerCase()));
 
                 html += `
-                    <div class="card">
+                    <div class="card ${active ? 'card-active' : ''}">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                             ${formattedD ? `
                                 <div style="display:flex; align-items:center;">
@@ -1104,11 +1054,19 @@
                                     <span style="font-size:12px; font-weight:bold; color:${color};">📅 ${formattedD}</span>
                                 </div>
                             ` : '<span></span>'}
-                            <span style="color:#555; font-weight:bold; font-size:13px;">🕒 ${prog.startTime || ''} ${prog.endTime ? '- ' + prog.endTime : ''}</span>
+                            <div style="display:flex; align-items:center; gap:6px;">
+                                ${active ? `<span class="badge" style="background:#C8E6C9; color:#1B5E20;">🟢 NU BEZIG</span>` : ''}
+                                <span style="color:#555; font-weight:bold; font-size:13px;">🕒 ${prog.startTime || ''} ${prog.endTime ? '- ' + prog.endTime : ''}</span>
+                            </div>
                         </div>
                         <h3 style="margin:6px 0;">${prog.title || 'Onderdeel'}</h3>
                         <div style="font-size:13px; color:#555;">${prog.description || ''}</div>
                         ${prog.location ? `<div style="font-size:12px; color:#888; margin-top:6px;">📍 ${prog.location}</div>` : ''}
+                        ${(prog.requiredTeams && prog.requiredTeams.length > 0) ? `
+                            <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:8px;">
+                                ${prog.requiredTeams.map(t => `<span class="badge" style="${isMyTeam ? 'background:#E3F2FD; color:#1565C0; font-weight:bold;' : 'background:#F5F5F5; color:#666;'}">${isMyTeam ? '⭐ ' : ''}${t}</span>`).join('')}
+                            </div>
+                        ` : ''}
                     </div>
                 `;
             });
@@ -1120,8 +1078,27 @@
             const perms = getUserPermission();
             if(!perms.canViewPatrols) { wrapper.innerHTML += `<div class="card">Geen toegang tot PaRoBa's.</div>`; return; }
 
-            let html = `<h2>👥 PaRoBa Overzicht (${patrols.length})</h2><div class="card-grid">`;
-            patrols.forEach(p => {
+            const subcampOptions = ['Alle', ...new Set(patrols.map(p => p.subcamp).filter(Boolean))];
+
+            const filtered = patrols.filter(p => {
+                const matchesSub = patrolSubcampFilter === 'Alle' || p.subcamp === patrolSubcampFilter;
+                const matchesSearch = !patrolSearchQuery || p.name.toLowerCase().includes(patrolSearchQuery.toLowerCase()) || (p.number && p.number.includes(patrolSearchQuery)) || (p.scoutingGroup && p.scoutingGroup.toLowerCase().includes(patrolSearchQuery.toLowerCase()));
+                return matchesSub && matchesSearch;
+            });
+
+            let html = `
+                <h2>👥 PaRoBa Overzicht (${filtered.length})</h2>
+
+                <input type="text" placeholder="🔍 Zoek PaRoBa, nummer of groep..." value="${patrolSearchQuery}" class="text-input" style="padding:10px; margin-bottom:8px;" oninput="patrolSearchQuery=this.value; render();">
+
+                <div class="chip-group" style="margin-bottom:16px;">
+                    ${subcampOptions.map(sc => `<button class="chip ${patrolSubcampFilter===sc?'active':''}" onclick="patrolSubcampFilter='${sc}'; render();">${sc}</button>`).join('')}
+                </div>
+
+                <div class="card-grid">
+            `;
+
+            filtered.forEach(p => {
                 const warnings = checkLswWarnings(p);
                 html += `
                     <div class="card card-clickable" onclick="openPatrolModal('${p.id}')">
@@ -1153,60 +1130,150 @@
             let html = `
                 <h2>🛡️ Beheerderspaneel</h2>
 
-                <div class="card" style="background:#E3F2FD; border:1px solid #BBDEFB; margin-bottom:16px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                        <h3 style="margin:0; color:#1565C0;">🔥 Firebase Request Teller (${activeDevices} toestellen)</h3>
-                        <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="render()">
-                            <span class="material-icons" style="font-size:16px;">refresh</span> Verversen
-                        </button>
-                    </div>
-                    <p style="font-size:12px; color:#555; margin-bottom:10px;">Livetelling van alle leesoopdrachten (Reads) en schrijfopdrachten (Writes) over álle actieve telefoons/webgebruikers samen.</p>
-                    <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:13px;">
-                        <span>📖 <b>Totaal Reads (Alle toestellen):</b> ${totalWebReads} / 50.000</span>
-                    </div>
-                    <div style="display:flex; justify-content:space-between; font-size:13px;">
-                        <span>✏️ <b>Totaal Writes (Alle toestellen):</b> ${totalWebWrites} / 20.000</span>
-                    </div>
+                <div class="chip-group" style="margin-bottom:16px;">
+                    <button class="chip ${adminSubTab==='editions'?'active':''}" onclick="adminSubTab='editions'; render();">Kampen</button>
+                    <button class="chip ${adminSubTab==='users'?'active':''}" onclick="adminSubTab='users'; render();">Gebruikers</button>
+                    <button class="chip ${adminSubTab==='subcamps'?'active':''}" onclick="adminSubTab='subcamps'; render();">Subkampen</button>
+                    <button class="chip ${adminSubTab==='audit'?'active':''}" onclick="adminSubTab='audit'; render();">Score Logboek</button>
+                    <button class="chip ${adminSubTab==='firebase'?'active':''}" onclick="adminSubTab='firebase'; render();">🔥 Firebase Teller</button>
                 </div>
-
-                <div class="card" style="margin-bottom:16px;">
-                    <h3 style="margin-top:0;">Actieve Kamp Editie</h3>
-                    <p style="font-size:13px; color:#666; margin-bottom:12px;">Wissel van actief kamp. Dit schakelt direct alle app-gebruikers wereldwijd over naar de gekozen editie.</p>
-
-                    <div style="display:flex; gap:10px; align-items:center;">
-                        <select id="adminEditionSelect" class="select-input" style="margin:0; flex:1;">
-                            ${allEditions.map(e => `<option value="${e.id}" ${e.id === activeEditionId ? 'selected' : ''}>${e.name} (${e.year})</option>`).join('')}
-                        </select>
-                        <button class="btn-primary" style="width:auto;" onclick="switchGlobalEdition(document.getElementById('adminEditionSelect').value)">
-                            Schakelen
-                        </button>
-                    </div>
-                </div>
-
-                <div class="card">
-                    <h3 style="margin-top:0;">📜 Score Logboek (Fraude Check)</h3>
-                    <p style="font-size:13px; color:#666; margin-bottom:12px;">Alle scorewijzigingen die > 15 minuten na eerste opslag plaatsvonden.</p>
             `;
 
-            if(auditLogs.length === 0) {
-                html += `<div style="color:#2E7D32; font-weight:bold;">Geen anomalieën gedetecteerd.</div>`;
-            } else {
-                auditLogs.forEach(log => {
-                    html += `
-                        <div style="background:#FFEBEE; border:1px solid #FFCDD2; border-radius:10px; padding:12px; margin-bottom:8px;">
-                            <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-                                <b style="color:#C62828;">⚠️ Wijziging door ${log.judgeName}</b>
-                                <span style="font-size:11px; color:#B71C1C;">${new Date(log.newSavedTimestamp).toLocaleString('nl-NL')}</span>
-                            </div>
-                            <div style="font-size:13px;"><b>PaRoBa:</b> ${log.patrolTitle} | <b>Onderdeel:</b> ${log.aspectName}</div>
-                            <div style="font-size:13px; margin-top:4px;"><b>Score aangepast:</b> ${log.oldPoints} ➔ <b style="color:#C62828;">${log.newPoints} pt</b></div>
+            if (adminSubTab === 'editions') {
+                html += `
+                    <div class="card" style="margin-bottom:16px;">
+                        <h3 style="margin-top:0;">Actieve Kamp Editie</h3>
+                        <p style="font-size:13px; color:#666; margin-bottom:12px;">Wissel van actief kamp. Dit schakelt direct alle app-gebruikers wereldwijd over naar de gekozen editie.</p>
+
+                        <div style="display:flex; gap:10px; align-items:center;">
+                            <select id="adminEditionSelect" class="select-input" style="margin:0; flex:1;">
+                                ${allEditions.map(e => `<option value="${e.id}" ${e.id === activeEditionId ? 'selected' : ''}>${e.name} (${e.year})</option>`).join('')}
+                            </select>
+                            <button class="btn-primary" style="width:auto;" onclick="switchGlobalEdition(document.getElementById('adminEditionSelect').value)">
+                                Schakelen
+                            </button>
                         </div>
-                    `;
-                });
+                    </div>
+                `;
+            } else if (adminSubTab === 'users') {
+                html += `
+                    <div class="card" style="margin-bottom:16px;">
+                        <h3 style="margin-top:0;">Nieuwe Gebruiker Toevoegen</h3>
+                        <input id="newUserName" type="text" placeholder="Naam medewerker..." class="text-input" style="padding:10px; margin-bottom:8px;">
+                        <input id="newUserRole" type="text" placeholder="Rol / Functie (bijv. Spelteam)..." class="text-input" style="padding:10px; margin-bottom:8px;">
+                        <button class="btn-primary" onclick="adminAddUser(document.getElementById('newUserName').value, document.getElementById('newUserRole').value)">+ Gebruiker Toevoegen</button>
+                    </div>
+
+                    <h3>Gebruikerslijst (${users.length})</h3>
+                    <div class="card-grid">
+                        ${users.map(u => `
+                            <div class="card">
+                                <div style="display:flex; justify-content:space-between; align-items:center;">
+                                    <b>${u.name}</b>
+                                    <span class="badge" style="background:#E3F2FD; color:#1565C0;">${u.role}</span>
+                                </div>
+                                <div style="display:flex; gap:8px; margin-top:12px;">
+                                    <button class="btn-outlined" style="padding:4px 8px; font-size:11px;" onclick="adminResetPin('${u.id}')">Reset PIN naar 0000</button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            } else if (adminSubTab === 'subcamps') {
+                html += `
+                    <div class="card" style="margin-bottom:16px;">
+                        <h3 style="margin-top:0;">Nieuw Subkamp Toevoegen</h3>
+                        <input id="newSubcampName" type="text" placeholder="Naam subkamp (bijv. Geel)..." class="text-input" style="padding:10px; margin-bottom:8px;">
+                        <button class="btn-primary" onclick="adminAddSubcamp(document.getElementById('newSubcampName').value)">+ Subkamp Toevoegen</button>
+                    </div>
+
+                    <h3>Subkampen (${subcamps.length})</h3>
+                    <div class="card-grid">
+                        ${subcamps.map(s => `
+                            <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+                                <b>${s.name}</b>
+                                <span class="badge">⛺ Active</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            } else if (adminSubTab === 'audit') {
+                html += `
+                    <div class="card">
+                        <h3 style="margin-top:0;">📜 Score Logboek (Fraude Check)</h3>
+                        <p style="font-size:13px; color:#666; margin-bottom:12px;">Alle scorewijzigingen die > 15 minuten na eerste opslag plaatsvonden.</p>
+                `;
+                if(auditLogs.length === 0) {
+                    html += `<div style="color:#2E7D32; font-weight:bold;">Geen anomalieën gedetecteerd.</div>`;
+                } else {
+                    auditLogs.forEach(log => {
+                        html += `
+                            <div style="background:#FFEBEE; border:1px solid #FFCDD2; border-radius:10px; padding:12px; margin-bottom:8px;">
+                                <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+                                    <b style="color:#C62828;">⚠️ Wijziging door ${log.judgeName}</b>
+                                    <span style="font-size:11px; color:#B71C1C;">${new Date(log.newSavedTimestamp).toLocaleString('nl-NL')}</span>
+                                </div>
+                                <div style="font-size:13px;"><b>PaRoBa:</b> ${log.patrolTitle} | <b>Onderdeel:</b> ${log.aspectName}</div>
+                                <div style="font-size:13px; margin-top:4px;"><b>Score aangepast:</b> ${log.oldPoints} ➔ <b style="color:#C62828;">${log.newPoints} pt</b></div>
+                            </div>
+                        `;
+                    });
+                }
+                html += `</div>`;
+            } else if (adminSubTab === 'firebase') {
+                html += `
+                    <div class="card" style="background:#E3F2FD; border:1px solid #BBDEFB; margin-bottom:16px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                            <h3 style="margin:0; color:#1565C0;">🔥 Firebase Request Teller (${activeDevices} toestellen)</h3>
+                            <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="render()">
+                                <span class="material-icons" style="font-size:16px;">refresh</span> Verversen
+                            </button>
+                        </div>
+                        <p style="font-size:12px; color:#555; margin-bottom:10px;">Livetelling van alle leesoopdrachten (Reads) en schrijfopdrachten (Writes) over álle actieve telefoons/webgebruikers samen.</p>
+                        <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:13px;">
+                            <span>📖 <b>Totaal Reads (Alle toestellen):</b> ${totalWebReads} / 50.000</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; font-size:13px;">
+                            <span>✏️ <b>Totaal Writes (Alle toestellen):</b> ${totalWebWrites} / 20.000</span>
+                        </div>
+                    </div>
+                `;
             }
 
-            html += `</div>`;
             wrapper.innerHTML += html;
+        }
+
+        function adminAddUser(name, role) {
+            if(!name || !name.trim()) return alert("Vul een naam in");
+            const newU = {
+                id: "user_" + Date.now(),
+                name: name.trim(),
+                role: role.trim() || "JuryTeam",
+                isAdmin: false,
+                isJury: true,
+                pin: "0000",
+                mustChangePin: true
+            };
+            db.collection("users").doc(newU.id).set(newU)
+              .then(() => { alert("Gebruiker " + newU.name + " toegevoegd met PIN 0000!"); render(); })
+              .catch(e => alert(e.message));
+        }
+
+        function adminResetPin(userId) {
+            if(!confirm("Pincode resetten naar 0000?")) return;
+            db.collection("users").doc(userId).update({ pin: "0000", mustChangePin: true })
+              .then(() => alert("Pincode gereset naar 0000!"))
+              .catch(e => alert(e.message));
+        }
+
+        function adminAddSubcamp(name) {
+            if(!name || !name.trim()) return alert("Vul een naam in");
+            const cleanName = name.trim().toLowerCase().startsWith("subkamp") ? name.trim() : "Subkamp " + name.trim();
+            const newSub = { id: "sub_" + Date.now(), name: cleanName, colorHex: 0xFF1976D2 };
+            subcamps.push(newSub);
+            db.collection("editions").doc(activeEditionId).collection("data").doc("subcamps").set({ list: subcamps })
+              .then(() => { alert("Subkamp " + cleanName + " toegevoegd!"); render(); })
+              .catch(e => alert(e.message));
         }
 
         function switchGlobalEdition(newId) {
@@ -1254,7 +1321,7 @@
                                         <b>${m.firstName} ${m.lastName}</b> (${m.role || 'Lid'})
                                         ${m.birthDate ? `<span style="color:#666; font-size:12px;"> - Geb: ${m.birthDate}</span>` : ''}
                                         ${(perms.canViewScoutDetailsAndAllergies && m.dietNotes) ? `<div style="color:#E65100; font-size:12px; margin-top:4px;">🥗 Dieet: ${m.dietNotes}</div>` : ''}
-                                        ${(perms.canViewMedicalNotes && m.medicalNotes) ? `<div style="color:#C62828; font-size:12px; margin-top:4px;">💊 Medisch: ${m.medicalNotes}</div>` : ''}
+                                        ${(perms.canViewMedicalNotes && m.medicalNotes) ? `<div style="color:#C62828; font-size:12px; margin-top:2px;">💊 Medisch: ${m.medicalNotes}</div>` : ''}
                                     </div>
                                 `).join('')}
                             </div>
