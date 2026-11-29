@@ -156,6 +156,23 @@ class CampViewModel : ViewModel() {
         } catch (_: Exception) {}
     }
 
+    fun refreshFirestoreCounters() {
+        val edId = _activeEditionId.value
+        if (edId.isBlank()) return
+        try {
+            db.collection("editions").document(edId)
+                .collection("deviceStats")
+                .get()
+                .addOnSuccessListener { snapshot ->
+                    if (snapshot != null) {
+                        processSnapshotReads(snapshot)
+                        val list = snapshot.toObjects(DeviceStats::class.java)
+                        _allDeviceStats.value = list
+                    }
+                }
+        } catch (_: Exception) {}
+    }
+
     fun resetFirestoreCounters() {
         _firestoreReadsCount.value = 0L
         _firestoreWritesCount.value = 0L

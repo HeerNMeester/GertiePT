@@ -160,7 +160,7 @@ fun UsersAdminScreen(
     firestoreReadsCount: Long = 0L,
     firestoreWritesCount: Long = 0L,
     allDeviceStats: List<DeviceStats> = emptyList(),
-    onResetFirestoreCounters: () -> Unit = {},
+    onRefreshFirestoreCounters: () -> Unit = {},
     onToggleAuditNotifications: (Boolean) -> Unit = {},
     onToggleAuditLogging: (Boolean) -> Unit = {},
     onClearAuditLogs: () -> Unit = {},
@@ -303,7 +303,7 @@ fun UsersAdminScreen(
                         firestoreReadsCount = firestoreReadsCount,
                         firestoreWritesCount = firestoreWritesCount,
                         allDeviceStats = allDeviceStats,
-                        onResetFirestoreCounters = onResetFirestoreCounters,
+                        onRefreshFirestoreCounters = onRefreshFirestoreCounters,
                         onSelectEdition = {
                             onSelectCampEdition(it)
                             Toast.makeText(context, "Actief kamp ingesteld!", Toast.LENGTH_SHORT).show()
@@ -586,7 +586,7 @@ fun CampEditionsAdminTab(
     firestoreReadsCount: Long = 0L,
     firestoreWritesCount: Long = 0L,
     allDeviceStats: List<DeviceStats> = emptyList(),
-    onResetFirestoreCounters: () -> Unit = {},
+    onRefreshFirestoreCounters: () -> Unit = {},
     onSelectEdition: (String) -> Unit,
     onEditEdition: (CampEdition) -> Unit,
     onDeleteEdition: (CampEdition) -> Unit,
@@ -621,7 +621,7 @@ fun CampEditionsAdminTab(
             readsCount = firestoreReadsCount,
             writesCount = firestoreWritesCount,
             allDeviceStats = allDeviceStats,
-            onResetCounters = onResetFirestoreCounters
+            onRefreshCounters = onRefreshFirestoreCounters
         )
 
         if (campEditions.isEmpty()) {
@@ -2253,7 +2253,7 @@ fun FirebaseRequestCounterCard(
     readsCount: Long,
     writesCount: Long,
     allDeviceStats: List<DeviceStats> = emptyList(),
-    onResetCounters: () -> Unit,
+    onRefreshCounters: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val maxDailyReads = 50000L
@@ -2288,14 +2288,14 @@ fun FirebaseRequestCounterCard(
                 )
 
                 OutlinedButton(
-                    onClick = onResetCounters,
+                    onClick = onRefreshCounters,
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     modifier = Modifier.height(32.dp)
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Tellers Resetten", style = MaterialTheme.typography.labelSmall)
+                    Text("Verversen", style = MaterialTheme.typography.labelSmall)
                 }
             }
 
