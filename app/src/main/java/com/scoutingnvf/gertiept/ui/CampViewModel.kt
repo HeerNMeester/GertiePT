@@ -8,7 +8,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.PersistentCacheSettings
+import com.google.firebase.firestore.QuerySnapshot
 import com.scoutingnvf.gertiept.data.SampleData
+import com.scoutingnvf.gertiept.model.AspectsBundle
 import com.scoutingnvf.gertiept.model.CalculatedSummary
 import com.scoutingnvf.gertiept.model.CampEdition
 import com.scoutingnvf.gertiept.model.CategoryWeight
@@ -16,11 +18,14 @@ import com.scoutingnvf.gertiept.model.DeviceStats
 import com.scoutingnvf.gertiept.model.JuryMember
 import com.scoutingnvf.gertiept.model.Patrol
 import com.scoutingnvf.gertiept.model.Program
+import com.scoutingnvf.gertiept.model.ProgramsBundle
 import com.scoutingnvf.gertiept.model.RolePermission
 import com.scoutingnvf.gertiept.model.ScoreAuditLog
 import com.scoutingnvf.gertiept.model.ScoreEntry
 import com.scoutingnvf.gertiept.model.ScoringAspect
 import com.scoutingnvf.gertiept.model.Subcamp
+import com.scoutingnvf.gertiept.model.SubcampsBundle
+import com.scoutingnvf.gertiept.model.WeightsBundle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -185,6 +190,20 @@ class CampViewModel : ViewModel() {
         syncDeviceStatsToFirestore()
     }
 
+    private fun processSnapshotReads(snapshot: QuerySnapshot?) {
+        if (snapshot == null) return
+        // Als data uit de LOKALE CACHE op de telefoon komt, kost dit 0 SERVER READS!
+        if (snapshot.metadata.isFromCache) return
+
+        // Telt uitsluitend echte downloads van de Firebase-server
+        val serverChangesCount = snapshot.documentChanges.count {
+            it.type != com.google.firebase.firestore.DocumentChange.Type.REMOVED
+        }
+        if (serverChangesCount > 0) {
+            incrementReads(serverChangesCount)
+        }
+    }
+
     private var activeEditionListeners = mutableListOf<ListenerRegistration>()
 
     init {
@@ -247,7 +266,7 @@ class CampViewModel : ViewModel() {
             if (error != null) return@addSnapshotListener
             try {
                 if (snapshot != null && !snapshot.isEmpty) {
-                    incrementReads(snapshot.size())
+                    processSnapshotReads(snapshot)
                     val list: List<JuryMember> = snapshot.toObjects(JuryMember::class.java)
                     if (list.isNotEmpty()) {
                         _users.value = list
@@ -273,7 +292,7 @@ class CampViewModel : ViewModel() {
             if (error != null) return@addSnapshotListener
             try {
                 if (snapshot != null && !snapshot.isEmpty) {
-                    incrementReads(snapshot.size())
+                    processSnapshotReads(snapshot)
                     val list = snapshot.toObjects(RolePermission::class.java)
                     if (list.isNotEmpty()) _rolePermissions.value = list
                 } else if (snapshot != null && snapshot.isEmpty) {
@@ -290,7 +309,7 @@ class CampViewModel : ViewModel() {
             if (error != null) return@addSnapshotListener
             try {
                 if (snapshot != null && !snapshot.isEmpty) {
-                    incrementReads(snapshot.size())
+                    processSnapshotReads(snapshot)
                     val list = snapshot.toObjects(CampEdition::class.java)
                     if (list.isNotEmpty()) {
                         _campEditions.value = list
@@ -322,7 +341,7 @@ class CampViewModel : ViewModel() {
         db.collection("systemConfig").document("activeEdition").addSnapshotListener { snapshot, error ->
             if (error != null || snapshot == null) return@addSnapshotListener
             try {
-                incrementReads(1)
+                if (!snapshot.metadata.isFromCache) incrementReads(1)
                 val globalActiveId = snapshot.getString("activeEditionId")
                 if (!globalActiveId.isNullOrBlank() && globalActiveId != _activeEditionId.value) {
                     val list = _campEditions.value
@@ -346,42 +365,98 @@ class CampViewModel : ViewModel() {
 
         val edRef = db.collection("editions").document(editionId)
 
-        // Subkampen
+        // Subkampen (Gebundeld 1 read)
+        activeEditionListeners.add(
+            edRef.collection("data").document("subcamps").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    if (!snapshot.metadata.isFromCache) incrementReads(1)
+                    val bundle = snapshot.toObject(SubcampsBundle::class.java)
+                    if (bundle != null && bundle.list.isNotEmpty()) {
+                        _subcamps.value = bundle.list
+                    }
+                } catch (_: Exception) {}
+            }
+        )
         activeEditionListeners.add(
             edRef.collection("subcamps").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
-                    incrementReads(snapshot.size())
+                    processSnapshotReads(snapshot)
                     val list = snapshot.toObjects(Subcamp::class.java)
-                    _subcamps.value = list
+                    if (list.isNotEmpty()) _subcamps.value = list
                 } catch (_: Exception) {}
             }
         )
 
-        // Aspecten/Onderdelen
+        // Aspecten/Onderdelen (Gebundeld 1 read)
+        activeEditionListeners.add(
+            edRef.collection("data").document("aspects").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    if (!snapshot.metadata.isFromCache) incrementReads(1)
+                    val bundle = snapshot.toObject(AspectsBundle::class.java)
+                    if (bundle != null && bundle.list.isNotEmpty()) {
+                        _aspects.value = bundle.list
+                    }
+                } catch (_: Exception) {}
+            }
+        )
         activeEditionListeners.add(
             edRef.collection("aspects").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
-                    incrementReads(snapshot.size())
+                    processSnapshotReads(snapshot)
                     val list = snapshot.toObjects(ScoringAspect::class.java)
-                    _aspects.value = list
-                    edRef.update("aspectsCount", list.size)
-                    incrementWrites(1)
+                    if (list.isNotEmpty()) _aspects.value = list
                 } catch (_: Exception) {}
             }
         )
 
-        // Programma
+        // Programma (Gebundeld 1 read)
+        activeEditionListeners.add(
+            edRef.collection("data").document("schedule").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    if (!snapshot.metadata.isFromCache) incrementReads(1)
+                    val bundle = snapshot.toObject(ProgramsBundle::class.java)
+                    if (bundle != null && bundle.list.isNotEmpty()) {
+                        _programs.value = bundle.list
+                    }
+                } catch (_: Exception) {}
+            }
+        )
         activeEditionListeners.add(
             edRef.collection("programs").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
-                    incrementReads(snapshot.size())
+                    processSnapshotReads(snapshot)
                     val list = snapshot.toObjects(Program::class.java)
-                    _programs.value = list
-                    edRef.update("programsCount", list.size)
-                    incrementWrites(1)
+                    if (list.isNotEmpty()) _programs.value = list
+                } catch (_: Exception) {}
+            }
+        )
+
+        // CategoryWeights / Sleutel (Gebundeld 1 read)
+        activeEditionListeners.add(
+            edRef.collection("data").document("weights").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    if (!snapshot.metadata.isFromCache) incrementReads(1)
+                    val bundle = snapshot.toObject(WeightsBundle::class.java)
+                    if (bundle != null && bundle.list.isNotEmpty()) {
+                        _categoryWeights.value = bundle.list
+                    }
+                } catch (_: Exception) {}
+            }
+        )
+        activeEditionListeners.add(
+            edRef.collection("categoryWeights").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    processSnapshotReads(snapshot)
+                    val list = snapshot.toObjects(CategoryWeight::class.java)
+                    if (list.isNotEmpty()) _categoryWeights.value = list
                 } catch (_: Exception) {}
             }
         )
@@ -391,11 +466,9 @@ class CampViewModel : ViewModel() {
             edRef.collection("patrols").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
-                    incrementReads(snapshot.size())
+                    processSnapshotReads(snapshot)
                     val list = snapshot.toObjects(Patrol::class.java)
                     _patrols.value = list
-                    edRef.update("patrolsCount", list.size)
-                    incrementWrites(1)
                 } catch (_: Exception) {}
             }
         )
@@ -405,11 +478,9 @@ class CampViewModel : ViewModel() {
             edRef.collection("scores").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
-                    incrementReads(snapshot.size())
+                    processSnapshotReads(snapshot)
                     val list = snapshot.toObjects(ScoreEntry::class.java)
                     _scores.value = list
-                    edRef.update("scoresCount", list.size)
-                    incrementWrites(1)
                 } catch (_: Exception) {}
             }
         )
@@ -419,7 +490,7 @@ class CampViewModel : ViewModel() {
             edRef.collection("categoryWeights").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
-                    incrementReads(snapshot.size())
+                    processSnapshotReads(snapshot)
                     val list = snapshot.toObjects(CategoryWeight::class.java)
                     if (list.isNotEmpty()) {
                         _categoryWeights.value = list
@@ -435,7 +506,7 @@ class CampViewModel : ViewModel() {
             edRef.collection("auditLogs").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
-                    incrementReads(snapshot.size())
+                    processSnapshotReads(snapshot)
                     val list = snapshot.toObjects(ScoreAuditLog::class.java)
                     _scoreAuditLogs.value = list.sortedByDescending { it.newSavedTimestamp }
                 } catch (_: Exception) {}
@@ -447,7 +518,7 @@ class CampViewModel : ViewModel() {
             edRef.collection("calculatedState").document("summary").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
-                    incrementReads(1)
+                    if (!snapshot.metadata.isFromCache) incrementReads(1)
                     val summary = snapshot.toObject(CalculatedSummary::class.java)
                     if (summary != null) {
                         _calculatedSummary.value = summary
@@ -481,6 +552,11 @@ class CampViewModel : ViewModel() {
                 categoryWeights = emptyList()
             )
             edRef.set(cleanEdition)
+
+            if (edition.subcamps.isNotEmpty()) edRef.collection("data").document("subcamps").set(SubcampsBundle(edition.subcamps))
+            if (edition.aspects.isNotEmpty()) edRef.collection("data").document("aspects").set(AspectsBundle(edition.aspects))
+            if (edition.programs.isNotEmpty()) edRef.collection("data").document("schedule").set(ProgramsBundle(edition.programs))
+            if (edition.categoryWeights.isNotEmpty()) edRef.collection("data").document("weights").set(WeightsBundle(edition.categoryWeights))
 
             edition.subcamps.forEach { edRef.collection("subcamps").document(it.id).set(it) }
             edition.aspects.forEach { edRef.collection("aspects").document(it.id).set(it) }

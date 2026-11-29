@@ -427,6 +427,18 @@ data class DeviceStats(
     val lastUpdatedTimestamp: Long = System.currentTimeMillis()
 )
 
+@Keep
+data class SubcampsBundle(val list: List<Subcamp> = emptyList())
+
+@Keep
+data class AspectsBundle(val list: List<ScoringAspect> = emptyList())
+
+@Keep
+data class ProgramsBundle(val list: List<Program> = emptyList())
+
+@Keep
+data class WeightsBundle(val list: List<CategoryWeight> = emptyList())
+
 /**
  * Een kamp-editie (bijv. RSW 2027) met eigen data & datums.
  */

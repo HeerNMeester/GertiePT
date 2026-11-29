@@ -236,11 +236,53 @@
             const edRef = db.collection("editions").doc(edId);
 
             edRef.collection("patrols").onSnapshot(snap => { patrols = []; snap.forEach(doc => patrols.push(doc.data())); render(); });
-            edRef.collection("aspects").onSnapshot(snap => { aspects = []; snap.forEach(doc => aspects.push(doc.data())); render(); });
+
+            // Bundled Aspects (1 read)
+            edRef.collection("data").doc("aspects").onSnapshot(doc => {
+                if (doc.exists && doc.data().list && doc.data().list.length > 0) {
+                    aspects = doc.data().list;
+                    render();
+                }
+            });
+            edRef.collection("aspects").onSnapshot(snap => {
+                if (aspects.length === 0) { aspects = []; snap.forEach(d => aspects.push(d.data())); render(); }
+            });
+
             edRef.collection("scores").onSnapshot(snap => { scores = []; snap.forEach(doc => scores.push(doc.data())); render(); });
-            edRef.collection("programs").onSnapshot(snap => { programs = []; snap.forEach(doc => programs.push(doc.data())); render(); });
-            edRef.collection("categoryWeights").onSnapshot(snap => { categoryWeights = []; snap.forEach(doc => categoryWeights.push(doc.data())); render(); });
-            edRef.collection("subcamps").onSnapshot(snap => { subcamps = []; snap.forEach(doc => subcamps.push(doc.data())); render(); });
+
+            // Bundled Schedule (1 read)
+            edRef.collection("data").doc("schedule").onSnapshot(doc => {
+                if (doc.exists && doc.data().list && doc.data().list.length > 0) {
+                    programs = doc.data().list;
+                    render();
+                }
+            });
+            edRef.collection("programs").onSnapshot(snap => {
+                if (programs.length === 0) { programs = []; snap.forEach(d => programs.push(d.data())); render(); }
+            });
+
+            // Bundled Weights (1 read)
+            edRef.collection("data").doc("weights").onSnapshot(doc => {
+                if (doc.exists && doc.data().list && doc.data().list.length > 0) {
+                    categoryWeights = doc.data().list;
+                    render();
+                }
+            });
+            edRef.collection("categoryWeights").onSnapshot(snap => {
+                if (categoryWeights.length === 0) { categoryWeights = []; snap.forEach(d => categoryWeights.push(d.data())); render(); }
+            });
+
+            // Bundled Subcamps (1 read)
+            edRef.collection("data").doc("subcamps").onSnapshot(doc => {
+                if (doc.exists && doc.data().list && doc.data().list.length > 0) {
+                    subcamps = doc.data().list;
+                    render();
+                }
+            });
+            edRef.collection("subcamps").onSnapshot(snap => {
+                if (subcamps.length === 0) { subcamps = []; snap.forEach(d => subcamps.push(d.data())); render(); }
+            });
+
             edRef.collection("auditLogs").onSnapshot(snap => {
                 auditLogs = [];
                 snap.forEach(doc => auditLogs.push(doc.data()));
