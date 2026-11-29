@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Cabin
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
@@ -289,6 +290,12 @@ fun UsersAdminScreen(
                     text = { Text("Score Logboek (${auditLogs.size})", maxLines = 1) },
                     icon = { Icon(Icons.Default.History, contentDescription = null) }
                 )
+                Tab(
+                    selected = selectedTabIndex == 6,
+                    onClick = { selectedTabIndex = 6 },
+                    text = { Text("Firebase Teller", maxLines = 1) },
+                    icon = { Icon(Icons.Default.CloudSync, contentDescription = null) }
+                )
             }
 
             when (selectedTabIndex) {
@@ -300,10 +307,6 @@ fun UsersAdminScreen(
                         activeAspectsCount = aspects.size,
                         activeProgramsCount = programs.size,
                         activeScoresCount = scores.size,
-                        firestoreReadsCount = firestoreReadsCount,
-                        firestoreWritesCount = firestoreWritesCount,
-                        allDeviceStats = allDeviceStats,
-                        onRefreshFirestoreCounters = onRefreshFirestoreCounters,
                         onSelectEdition = {
                             onSelectCampEdition(it)
                             Toast.makeText(context, "Actief kamp ingesteld!", Toast.LENGTH_SHORT).show()
@@ -395,6 +398,21 @@ fun UsersAdminScreen(
                         onToggleLogging = onToggleAuditLogging,
                         onClearLogs = onClearAuditLogs
                     )
+                }
+
+                6 -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 10.dp)
+                    ) {
+                        FirebaseRequestCounterCard(
+                            readsCount = firestoreReadsCount,
+                            writesCount = firestoreWritesCount,
+                            allDeviceStats = allDeviceStats,
+                            onRefreshCounters = onRefreshFirestoreCounters
+                        )
+                    }
                 }
             }
         }
@@ -583,10 +601,6 @@ fun CampEditionsAdminTab(
     activeAspectsCount: Int = 0,
     activeProgramsCount: Int = 0,
     activeScoresCount: Int = 0,
-    firestoreReadsCount: Long = 0L,
-    firestoreWritesCount: Long = 0L,
-    allDeviceStats: List<DeviceStats> = emptyList(),
-    onRefreshFirestoreCounters: () -> Unit = {},
     onSelectEdition: (String) -> Unit,
     onEditEdition: (CampEdition) -> Unit,
     onDeleteEdition: (CampEdition) -> Unit,
@@ -616,13 +630,6 @@ fun CampEditionsAdminTab(
                 )
             }
         }
-
-        FirebaseRequestCounterCard(
-            readsCount = firestoreReadsCount,
-            writesCount = firestoreWritesCount,
-            allDeviceStats = allDeviceStats,
-            onRefreshCounters = onRefreshFirestoreCounters
-        )
 
         if (campEditions.isEmpty()) {
             Box(

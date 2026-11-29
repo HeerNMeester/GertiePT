@@ -232,7 +232,7 @@ Subkamp;Ploegnr;Ploegnaam;Groepsnaam;Plaats;Maaltijdbox;ContactNaam;ContactTel;C
 #### Kolomtoelichting:
 | Kolomkop | Verplicht | Voorbeeld | Toelichting |
 | :--- | :---: | :--- | :--- |
-| **Subkamp** | Ja | `Subkamp Oranje` | Naam van het subkamp. |
+| **Subkamp** | Ja | `Subkamp Oranje` | Naam van het subkamp *(Als het subkamp nog niet in de app bestaat, wordt deze **automatisch aangemaakt** met een bijpassende kleur!)*. |
 | **Ploegnr** | Ja | `01` of `1` | Nummer van de PaRoBa (wordt automatisch numeriek gesorteerd). |
 | **Ploegnaam** | Ja | `De Bosuilen` | Naam van de patrouille/ronde/bak. |
 | **Groepsnaam** | Ja | `Scouting St. Joris` | Naam van de scoutinggroep. |

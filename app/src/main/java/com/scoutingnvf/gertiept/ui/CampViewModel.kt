@@ -1181,20 +1181,49 @@ class CampViewModel : ViewModel() {
     fun importPatrolsFromCsv(csvText: String, replaceExisting: Boolean = false): Int {
         val parsed = SampleData.parsePatrolsFromCsv(csvText)
         if (parsed.isNotEmpty()) {
-            val current = _patrols.value
-            updateActiveEditionData { e ->
-                e.copy(patrols = if (replaceExisting) parsed else e.patrols + parsed)
+            val currentPatrols = _patrols.value
+            val currentSubcamps = _subcamps.value.toMutableList()
+            var subcampsChanged = false
+
+            // Automatische aanmaak van subkampen indien deze nog niet bestaan
+            parsed.forEach { p ->
+                if (p.subcamp.isNotBlank()) {
+                    val formattedSubcamp = if (p.subcamp.startsWith("Subkamp", ignoreCase = true)) p.subcamp.trim() else "Subkamp ${p.subcamp.trim()}"
+                    val exists = currentSubcamps.any { it.name.equals(formattedSubcamp, ignoreCase = true) }
+                    if (!exists) {
+                        val newSubcamp = Subcamp(
+                            name = formattedSubcamp,
+                            colorHex = p.subcampColorHex
+                        )
+                        currentSubcamps.add(newSubcamp)
+                        subcampsChanged = true
+                    }
+                }
             }
+
+            updateActiveEditionData { e ->
+                e.copy(
+                    patrols = if (replaceExisting) parsed else e.patrols + parsed,
+                    subcamps = if (subcampsChanged) currentSubcamps else e.subcamps
+                )
+            }
+
             try {
-                val patRef = db.collection("editions").document(_activeEditionId.value).collection("patrols")
+                val edRef = db.collection("editions").document(_activeEditionId.value)
+                val patRef = edRef.collection("patrols")
                 if (replaceExisting) {
-                    current.forEach { old ->
+                    currentPatrols.forEach { old ->
                         if (parsed.none { it.id == old.id }) {
                             patRef.document(old.id).delete()
                         }
                     }
                 }
                 parsed.forEach { patRef.document(it.id).set(it) }
+
+                if (subcampsChanged) {
+                    edRef.collection("data").document("subcamps").set(SubcampsBundle(currentSubcamps))
+                    currentSubcamps.forEach { edRef.collection("subcamps").document(it.id).set(it) }
+                }
             } catch (_: Exception) {}
         }
         return parsed.size
