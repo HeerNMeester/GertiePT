@@ -78,6 +78,7 @@ fun ScoringScreen(
     aspects: List<ScoringAspect>,
     getScore: (patrolId: String, aspectId: String) -> ScoreEntry?,
     onSubmitScore: (patrolId: String, aspectId: String, points: Int, notes: String) -> Unit,
+    onSubmitMomentScores: (patrolId: String, juryMoment: String, momentScoresMap: Map<String, Pair<Int, String>>) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -116,6 +117,7 @@ fun ScoringScreen(
             aspects = aspects,
             getScore = getScore,
             onSubmitScore = onSubmitScore,
+            onSubmitMomentScores = onSubmitMomentScores,
             onBack = { selectedJuryMoment = null },
             modifier = modifier
         )
@@ -265,6 +267,7 @@ fun JuryMomentScoringDetailView(
     aspects: List<ScoringAspect>,
     getScore: (patrolId: String, aspectId: String) -> ScoreEntry?,
     onSubmitScore: (patrolId: String, aspectId: String, points: Int, notes: String) -> Unit,
+    onSubmitMomentScores: (patrolId: String, juryMoment: String, momentScoresMap: Map<String, Pair<Int, String>>) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -571,11 +574,13 @@ fun JuryMomentScoringDetailView(
 
                 Button(
                     onClick = {
+                        val momentMap = mutableMapOf<String, Pair<Int, String>>()
                         momentAspects.forEach { aspect ->
                             val pts = draftPointsMap[aspect.id] ?: (getScore(selectedPatrol.id, aspect.id)?.points ?: (aspect.maxPoints / 2))
                             val nts = draftNotesMap[aspect.id] ?: (getScore(selectedPatrol.id, aspect.id)?.notes ?: "")
-                            onSubmitScore(selectedPatrol.id, aspect.id, pts, nts)
+                            momentMap[aspect.id] = Pair(pts, nts)
                         }
+                        onSubmitMomentScores(selectedPatrol.id, juryMoment, momentMap)
                         Toast.makeText(
                             context,
                             "Scores opgeslagen voor ${selectedPatrol.displayTitle} ($juryMoment)!",

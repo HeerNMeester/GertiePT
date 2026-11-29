@@ -17,6 +17,7 @@ import com.scoutingnvf.gertiept.model.CategoryWeight
 import com.scoutingnvf.gertiept.model.DeviceStats
 import com.scoutingnvf.gertiept.model.JuryMember
 import com.scoutingnvf.gertiept.model.Patrol
+import com.scoutingnvf.gertiept.model.PatrolMomentScore
 import com.scoutingnvf.gertiept.model.Program
 import com.scoutingnvf.gertiept.model.ProgramsBundle
 import com.scoutingnvf.gertiept.model.RolePermission
@@ -473,14 +474,51 @@ class CampViewModel : ViewModel() {
             }
         )
 
-        // Scores
+        // Scores (Gebundeld per Jurymoment 1 read)
+        activeEditionListeners.add(
+            edRef.collection("momentScores").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    processSnapshotReads(snapshot)
+                    val momentScores = snapshot.toObjects(PatrolMomentScore::class.java)
+                    val expandedScores = mutableListOf<ScoreEntry>()
+
+                    momentScores.forEach { ms ->
+                        ms.pointsMap.forEach { (aspectId, pts) ->
+                            expandedScores.add(
+                                ScoreEntry(
+                                    id = "${ms.id}_${aspectId}",
+                                    patrolId = ms.patrolId,
+                                    aspectId = aspectId,
+                                    judgeName = ms.judgeName,
+                                    points = pts,
+                                    notes = ms.notesMap[aspectId] ?: "",
+                                    timestamp = ms.timestamp,
+                                    firstSavedTimestamp = ms.firstSavedTimestamp
+                                )
+                            )
+                        }
+                    }
+
+                    if (expandedScores.isNotEmpty()) {
+                        val legacyScores = _scores.value.filter { leg -> expandedScores.none { exp -> exp.patrolId == leg.patrolId && exp.aspectId == leg.aspectId && exp.judgeName == leg.judgeName } }
+                        _scores.value = expandedScores + legacyScores
+                        edRef.update("scoresCount", _scores.value.size)
+                    }
+                } catch (_: Exception) {}
+            }
+        )
+
         activeEditionListeners.add(
             edRef.collection("scores").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
                     processSnapshotReads(snapshot)
                     val list = snapshot.toObjects(ScoreEntry::class.java)
-                    _scores.value = list
+                    if (list.isNotEmpty()) {
+                        val current = _scores.value
+                        _scores.value = (list + current).distinctBy { "${it.patrolId}_${it.aspectId}_${it.judgeName}" }
+                    }
                 } catch (_: Exception) {}
             }
         )
@@ -1216,88 +1254,64 @@ class CampViewModel : ViewModel() {
         recalculateAllTotalScores()
     }
 
-    // --- Beoordelingen (Live opslaan & synchroniseren via Firestore) ---
-    fun submitScore(patrolId: String, aspectId: String, points: Int, notes: String) {
+    // --- Beoordelingen (Live opslaan per PaRoBa + Jurymoment) ---
+    fun submitMomentScores(patrolId: String, juryMoment: String, momentScoresMap: Map<String, Pair<Int, String>>) {
+        if (momentScoresMap.isEmpty()) return
         val judgeName = _currentJuryMember.value?.name ?: "Anoniem"
-        val scoreId = "${patrolId}_${aspectId}_${judgeName.replace(" ", "_")}"
+        val cleanMoment = juryMoment.trim().replace(Regex("[^a-zA-Z0-9_]"), "_")
+        val docId = "${patrolId}_${cleanMoment}_${judgeName.replace(" ", "_")}"
         val now = System.currentTimeMillis()
 
-        val existing = _scores.value.find {
-            it.patrolId == patrolId && it.aspectId == aspectId && it.judgeName == judgeName
-        } ?: _scores.value.find { it.patrolId == patrolId && it.aspectId == aspectId }
+        val pointsMap = momentScoresMap.mapValues { it.value.first }
+        val notesMap = momentScoresMap.mapValues { it.value.second }
 
-        val firstSavedTime = existing?.firstSavedTimestamp ?: now
-
-        val newEntry = ScoreEntry(
-            id = scoreId,
+        val momentEntry = PatrolMomentScore(
+            id = docId,
             patrolId = patrolId,
-            aspectId = aspectId,
+            juryMoment = juryMoment,
             judgeName = judgeName,
-            points = points,
-            notes = notes,
+            pointsMap = pointsMap,
+            notesMap = notesMap,
             timestamp = now,
-            firstSavedTimestamp = firstSavedTime
+            firstSavedTimestamp = now
         )
 
-        // Controleer of de score opnieuw is opgeslagen na >= 15 minuten met een afwijkende score
-        if (existing != null) {
-            val timeDiffMinutes = (now - existing.firstSavedTimestamp) / (1000 * 60)
-            if (timeDiffMinutes >= 15 && existing.points != points) {
-                val patrol = _patrols.value.find { it.id == patrolId }
-                val aspect = _aspects.value.find { it.id == aspectId }
-
-                val auditLog = ScoreAuditLog(
-                    patrolId = patrolId,
-                    patrolTitle = patrol?.displayTitle ?: patrolId,
-                    aspectId = aspectId,
-                    aspectName = aspect?.name ?: aspectId,
-                    judgeName = judgeName,
-                    oldPoints = existing.points,
-                    newPoints = points,
-                    firstSavedTimestamp = existing.firstSavedTimestamp,
-                    newSavedTimestamp = now
-                )
-
-                if (_auditLoggingEnabled.value) {
-                    _scoreAuditLogs.update { list -> (listOf(auditLog) + list).distinctBy { it.id } }
-                    try {
-                        db.collection("editions")
-                            .document(_activeEditionId.value)
-                            .collection("auditLogs")
-                            .document(auditLog.id)
-                            .set(auditLog)
-                    } catch (_: Exception) {}
-                }
-
-                if (_auditNotificationsEnabled.value) {
-                    _latestAuditNotification.value = auditLog
-                }
-            }
+        val newScoreEntries = momentScoresMap.map { (aspectId, pair) ->
+            ScoreEntry(
+                id = "${docId}_${aspectId}",
+                patrolId = patrolId,
+                aspectId = aspectId,
+                judgeName = judgeName,
+                points = pair.first,
+                notes = pair.second,
+                timestamp = now,
+                firstSavedTimestamp = now
+            )
         }
 
-        updateActiveEditionData { e ->
-            val currentScores = e.scores
-            val existingIndex = currentScores.indexOfFirst {
-                it.patrolId == patrolId && it.aspectId == aspectId && it.judgeName == judgeName
-            }
-            val updatedList = if (existingIndex >= 0) {
-                currentScores.toMutableList().apply { set(existingIndex, newEntry) }
-            } else {
-                currentScores + newEntry
-            }
-            e.copy(scores = updatedList)
+        _scores.update { current ->
+            val filtered = current.filterNot { s -> s.patrolId == patrolId && momentScoresMap.containsKey(s.aspectId) && s.judgeName == judgeName }
+            filtered + newScoreEntries
         }
 
-        // Live opslaan in Firestore
         try {
             db.collection("editions")
                 .document(_activeEditionId.value)
-                .collection("scores")
-                .document(scoreId)
-                .set(newEntry)
+                .collection("momentScores")
+                .document(docId)
+                .set(momentEntry)
+            incrementWrites(1)
         } catch (_: Exception) {}
 
         recalculateAllTotalScores()
+    }
+
+    fun submitScore(patrolId: String, aspectId: String, points: Int, notes: String) {
+        val judgeName = _currentJuryMember.value?.name ?: "Anoniem"
+        val aspect = _aspects.value.find { it.id == aspectId }
+        val juryMoment = aspect?.juryMoment?.trim()?.ifBlank { "Algemeen" } ?: "Algemeen"
+        
+        submitMomentScores(patrolId, juryMoment, mapOf(aspectId to Pair(points, notes)))
     }
 
     fun toggleAuditNotifications(enabled: Boolean) {

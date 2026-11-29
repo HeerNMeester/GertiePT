@@ -334,6 +334,21 @@ fun sortJuryMoments(moments: List<String>): List<String> {
 }
 
 /**
+ * Gebundelde score voor een PaRoBa op één specifiek jurymoment (bevat alle onderdelen van dat moment).
+ */
+@Keep
+data class PatrolMomentScore(
+    val id: String = "",
+    val patrolId: String = "",
+    val juryMoment: String = "",
+    val judgeName: String = "",
+    val pointsMap: Map<String, Int> = emptyMap(),
+    val notesMap: Map<String, String> = emptyMap(),
+    val timestamp: Long = System.currentTimeMillis(),
+    val firstSavedTimestamp: Long = timestamp
+)
+
+/**
  * Een ingevulde score voor een PaRoBa op een specifiek onderdeel.
  */
 @Keep

@@ -248,7 +248,41 @@
                 if (aspects.length === 0) { aspects = []; snap.forEach(d => aspects.push(d.data())); render(); }
             });
 
-            edRef.collection("scores").onSnapshot(snap => { scores = []; snap.forEach(doc => scores.push(doc.data())); render(); });
+            // Scores (Gebundeld 1 read per jurymoment)
+            edRef.collection("momentScores").onSnapshot(snap => {
+                snap.forEach(doc => {
+                    const ms = doc.data();
+                    if (ms && ms.pointsMap) {
+                        Object.keys(ms.pointsMap).forEach(aspectId => {
+                            const scoreId = `${ms.id}_${aspectId}`;
+                            const entry = {
+                                id: scoreId,
+                                patrolId: ms.patrolId,
+                                aspectId: aspectId,
+                                judgeName: ms.judgeName,
+                                points: ms.pointsMap[aspectId],
+                                notes: (ms.notesMap && ms.notesMap[aspectId]) || "",
+                                timestamp: ms.timestamp || Date.now(),
+                                firstSavedTimestamp: ms.firstSavedTimestamp || Date.now()
+                            };
+                            const idx = scores.findIndex(s => s.id === scoreId || (s.patrolId === ms.patrolId && s.aspectId === aspectId && s.judgeName === ms.judgeName));
+                            if (idx >= 0) scores[idx] = entry;
+                            else scores.push(entry);
+                        });
+                    }
+                });
+                render();
+            });
+
+            edRef.collection("scores").onSnapshot(snap => {
+                snap.forEach(doc => {
+                    const entry = doc.data();
+                    const idx = scores.findIndex(s => s.id === entry.id || (s.patrolId === entry.patrolId && s.aspectId === entry.aspectId && s.judgeName === entry.judgeName));
+                    if (idx >= 0) scores[idx] = entry;
+                    else scores.push(entry);
+                });
+                render();
+            });
 
             // Bundled Schedule (1 read)
             edRef.collection("data").doc("schedule").onSnapshot(doc => {
@@ -406,20 +440,41 @@
             if (!patrolId) return;
 
             const momAspects = aspects.filter(a => (a.juryMoment || "Algemeen").trim() === selectedMoment);
+            const judgeName = currentUser.name || "Anoniem";
+            const cleanMoment = selectedMoment.trim().replace(/[^a-zA-Z0-9_]/g, "_");
+            const docId = `${patrolId}_${cleanMoment}_${judgeName.replace(/ /g, '_')}`;
+            const now = Date.now();
 
-            const promises = momAspects.map(aspect => {
+            const pointsMap = {};
+            const notesMap = {};
+
+            momAspects.forEach(aspect => {
                 const ptsInput = document.getElementById('pts_' + aspect.id);
                 const notesInput = document.getElementById('notes_' + aspect.id);
                 if (ptsInput) {
-                    return saveScore(patrolId, aspect.id, ptsInput.value, notesInput ? notesInput.value : "");
+                    pointsMap[aspect.id] = parseInt(ptsInput.value);
+                    notesMap[aspect.id] = notesInput ? notesInput.value : "";
                 }
-                return Promise.resolve();
             });
 
-            Promise.all(promises).then(() => {
-                alert("Alle scores opgeslagen voor deze PaRoBa!");
-                recalculateTotalScoresSilent();
-            }).catch(err => alert("Fout bij opslaan: " + err.message));
+            const momentEntry = {
+                id: docId,
+                patrolId: patrolId,
+                juryMoment: selectedMoment,
+                judgeName: judgeName,
+                pointsMap: pointsMap,
+                notesMap: notesMap,
+                timestamp: now,
+                firstSavedTimestamp: now
+            };
+
+            db.collection("editions").doc(activeEditionId)
+              .collection("momentScores").doc(docId).set(momentEntry)
+              .then(() => {
+                  alert("Alle scores gebundeld opgeslagen voor deze PaRoBa!");
+                  recalculateTotalScoresSilent();
+              })
+              .catch(err => alert("Fout bij opslaan: " + err.message));
         }
 
         function recalculateTotalScoresSilent() {

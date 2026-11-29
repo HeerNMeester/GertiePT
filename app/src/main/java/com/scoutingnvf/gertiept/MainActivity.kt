@@ -691,6 +691,9 @@ fun GertieApp(
                             },
                             onSubmitScore = { patrolId, aspectId, points, notes ->
                                 viewModel.submitScore(patrolId, aspectId, points, notes)
+                            },
+                            onSubmitMomentScores = { patrolId, juryMoment, momentMap ->
+                                viewModel.submitMomentScores(patrolId, juryMoment, momentMap)
                             }
                         )
                     }
