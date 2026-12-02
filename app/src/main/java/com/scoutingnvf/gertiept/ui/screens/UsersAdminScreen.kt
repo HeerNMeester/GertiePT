@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,6 +69,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
@@ -137,7 +139,7 @@ fun UsersAdminScreen(
     campEditions: List<CampEdition> = emptyList(),
     activeEditionId: String = "2027",
     onSelectCampEdition: (String) -> Unit = {},
-    onAddCampEdition: (year: Int, name: String, startDate: String, endDate: String) -> Result<Unit> = { _, _, _, _ -> Result.success(Unit) },
+    onAddCampEdition: (year: Int, name: String, startDate: String, endDate: String, badgeImageUrl: String) -> Result<Unit> = { _, _, _, _, _ -> Result.success(Unit) },
     onUpdateCampEdition: (CampEdition) -> Unit = {},
     onDeleteCampEdition: (String) -> Boolean = { true },
     onAddUser: (name: String, role: String, isAdmin: Boolean, isJury: Boolean, initialPin: String) -> Result<Unit>,
@@ -422,8 +424,8 @@ fun UsersAdminScreen(
     if (showAddEditionDialog) {
         AddCampEditionDialog(
             onDismiss = { showAddEditionDialog = false },
-            onConfirm = { year, name, start, end ->
-                val res = onAddCampEdition(year, name, start, end)
+            onConfirm = { year, name, start, end, badgeUrl ->
+                val res = onAddCampEdition(year, name, start, end, badgeUrl)
                 res.onSuccess {
                     Toast.makeText(context, "Nieuwe kamp-editie $name aangemaakt!", Toast.LENGTH_SHORT).show()
                     showAddEditionDialog = false
@@ -672,6 +674,21 @@ fun CampEditionsAdminTab(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (isActive) Color(0xFFC8E6C9) else MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.WorkspacePremium,
+                                                contentDescription = "Kamp Badge Embleem",
+                                                tint = if (isActive) Color(0xFF1B5E20) else MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
                                     Text(
                                         text = edition.displayTitle,
                                         style = MaterialTheme.typography.titleMedium,
@@ -733,12 +750,13 @@ fun CampEditionsAdminTab(
 @Composable
 fun AddCampEditionDialog(
     onDismiss: () -> Unit,
-    onConfirm: (year: Int, name: String, startDate: String, endDate: String) -> Unit
+    onConfirm: (year: Int, name: String, startDate: String, endDate: String, badgeImageUrl: String) -> Unit
 ) {
     var yearStr by remember { mutableStateOf("2028") }
     var name by remember { mutableStateOf("RSW 2028 - Ruimteavontuur") }
     var startDate by remember { mutableStateOf("2028-04-14") }
     var endDate by remember { mutableStateOf("2028-04-16") }
+    var badgeImageUrl by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -781,6 +799,15 @@ fun AddCampEditionDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                OutlinedTextField(
+                    value = badgeImageUrl,
+                    onValueChange = { badgeImageUrl = it },
+                    label = { Text("Badge / Embleem Afbeelding URL (Optioneel)") },
+                    placeholder = { Text("https://.../embleem.png") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
@@ -788,7 +815,7 @@ fun AddCampEditionDialog(
                 onClick = {
                     val year = yearStr.toIntOrNull() ?: 2028
                     if (name.isNotBlank()) {
-                        onConfirm(year, name.trim(), startDate.trim(), endDate.trim())
+                        onConfirm(year, name.trim(), startDate.trim(), endDate.trim(), badgeImageUrl.trim())
                     }
                 },
                 enabled = name.isNotBlank() && yearStr.isNotBlank()
@@ -812,6 +839,7 @@ fun EditCampEditionDialog(
     var name by remember { mutableStateOf(edition.name) }
     var startDate by remember { mutableStateOf(edition.startDate) }
     var endDate by remember { mutableStateOf(edition.endDate) }
+    var badgeImageUrl by remember { mutableStateOf(edition.badgeImageUrl) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -853,6 +881,15 @@ fun EditCampEditionDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                OutlinedTextField(
+                    value = badgeImageUrl,
+                    onValueChange = { badgeImageUrl = it },
+                    label = { Text("Badge / Embleem Afbeelding URL (Optioneel)") },
+                    placeholder = { Text("https://.../embleem.png") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
@@ -865,7 +902,8 @@ fun EditCampEditionDialog(
                                 year = year,
                                 name = name.trim(),
                                 startDate = startDate.trim(),
-                                endDate = endDate.trim()
+                                endDate = endDate.trim(),
+                                badgeImageUrl = badgeImageUrl.trim()
                             )
                         )
                     }

@@ -1204,7 +1204,7 @@
 
                         <div style="display:flex; gap:10px; align-items:center;">
                             <select id="adminEditionSelect" class="select-input" style="margin:0; flex:1;">
-                                ${allEditions.map(e => `<option value="${e.id}" ${e.id === activeEditionId ? 'selected' : ''}>${e.name} (${e.year})</option>`).join('')}
+                                ${allEditions.map(e => `<option value="${e.id}" ${e.id === activeEditionId ? 'selected' : ''}>🏆 ${e.name} (${e.year})</option>`).join('')}
                             </select>
                             <button class="btn-primary" style="width:auto;" onclick="switchGlobalEdition(document.getElementById('adminEditionSelect').value)">
                                 Schakelen

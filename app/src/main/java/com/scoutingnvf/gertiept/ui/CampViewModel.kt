@@ -588,6 +588,7 @@ class CampViewModel : ViewModel() {
         name: String,
         startDate: String,
         endDate: String,
+        badgeImageUrl: String = "",
         copyFromCurrent: Boolean = true
     ): Result<Unit> {
         val trimmedName = name.trim().ifBlank { "RSW $year" }
@@ -612,6 +613,7 @@ class CampViewModel : ViewModel() {
             name = trimmedName,
             startDate = startDate.trim().ifBlank { "$year-04-09" },
             endDate = endDate.trim().ifBlank { "$year-04-11" },
+            badgeImageUrl = badgeImageUrl.trim(),
             subcamps = if (copyFromCurrent && current != null) current.subcamps else emptyList(),
             aspects = if (copyFromCurrent && current != null) current.aspects else emptyList(),
             programs = if (copyFromCurrent && current != null) current.programs else emptyList(),
