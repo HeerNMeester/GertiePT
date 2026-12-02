@@ -5,7 +5,7 @@
 
 ## 📖 Inhoudsopgave
 1. [Inleiding & Inloggen](#1-inleiding--inloggen)
-2. [Navigatie & Vormgeving (Material You)](#2-navigatie--vormgeving-material-you)
+2. [Navigatie & Vormgeving (Material You & Kamp-Embleem)](#2-navigatie--vormgeving-material-you--kamp-embleem)
 3. [Jurysysteem & Scoren](#3-jurysysteem--scoren)
 4. [Klassement & Sleutel/Weging](#4-klassement--sleutelweging)
 5. [Draaiboek & 15-Minuten Herinneringen](#5-draaiboek--15-minuten-herinneringen)
@@ -32,20 +32,23 @@
 
 ---
 
-## 2. Navigatie & Vormgeving (Material You)
+## 2. Navigatie & Vormgeving (Material You & Kamp-Embleem)
 
 ### 🎨 Material You & Donker Thema
 GERTIE-PT ondersteunt de nieuwste **Material You (Dynamic Color)** designtaal van Android:
 * Knoppen, achtergronden en kaarten passen hun kleuren automatisch aan op de achtergrondfoto en systeemkleuren van het Android-toestel.
 * De app schakelt automatisch mee tussen **Lichte Modus (Light Mode)** en **Donkere Modus (Dark Mode)**.
 
+### 🛡️ Kamp-Embleem & Badge
+Elk kamp/jaartal (bijv. *RSW 2027*) kan worden voorzien van een eigen **Kamp-Embleem / Badge Afbeelding URL**. Het officiële kamplogo wordt getoond in de header van het navigatiemenu en bij het kampenbeheer.
+
 ### ≡ Navigatiemenu
 Het hoofdmenu open je via de menuknop (≡) of het ondernavigatiemenu op de web-app. Het menu toont uitsluitend de tabbladen waar jouw specifieke rol bevoegdheid voor heeft:
-* **Bovenaan:** GERTIE-PT Logo & actieve kamp-editie (bijv. *RSW 2027*).
+* **Bovenaan:** Kamp-Embleem badge, GERTIE-PT Logo & actieve kamp-editie.
 * **Jury-onderdelen (Jury / Admin):**
-  * 🗳️ **Scoren:** Punten en opmerkingen invoeren.
+  * 🗳️ **Scoren:** Punten en opmerkingen invoeren per jurymoment.
   * 🏆 **Klassement:** Totaalstand van de PaRoBa's met top-3 podium.
-  * 🔑 **Sleutel:** Wegingspercentages en herberekenen.
+  * 🔑 **Sleutel:** Wegingspercentages over 1337 punten herberekenen.
 * **Algemeen:**
   * 📅 **Programma:** Draaiboek met tijden, locaties, dag-badges en teamtaken.
   * 👥 **PaRoBa's:** Patrouilles/Rondes/Baks, contactpersonen, LSW-checks en leden.
@@ -75,8 +78,8 @@ Het scorescherm werkt met een snelle en lichte **2-stappen flow** om vertraging 
   * `⏳ Openstaand (aantal open)`
   * `✓ Compleet (✓)`
 
-### ⚡ 80% Minder Netwerkverzoeken
-Bij het klikken op **"Alles Opslaan"** bundelt de app alle cijfers van dat jurymoment in **1 enkel netwerk-document** (`momentScores`). Dit maakt het opslaan 5x sneller en bespaart 80% aan database-verzoeken.
+### ⚡ 80% Minder Netwerkverzoeken (MomentScores Bundeling)
+Bij het klikken op **"Alles Opslaan"** bundelt de app alle cijfers en notities van dat jurymoment in **1 enkel netwerk-document** (`momentScores`). Dit maakt het opslaan 5x sneller en bespaart 80% aan database-verzoeken.
 
 ---
 
@@ -141,6 +144,7 @@ Het scherm **Kookstaf** is speciaal ingericht voor de maaltijdvoorziening en foe
   * Het aantal gekoppelde PaRoBa's (`🚩 2 PaRoBa's`).
   * Het totaal aantal eters/scouts uit die box (`👥 12 Scouts`).
   * Gekleurde badges met de exacte aantallen van dieetmaaltijden per box.
+* **📋 Kopiëren Knop:** Kopieert de kookstaf-samenvatting met 1 tik naar het klembord voor delen via WhatsApp of e-mail.
 
 ---
 
@@ -151,7 +155,7 @@ Beheerders (Admin / OrganisatieTeam) hebben toegang tot het tabblad **Beheer**.
 Tabs: **Kampen** | **Gebruikers** | **Subkampen** | **Programma CSV** | **Rollen & Rechten** | **Score Logboek** | **🔥 Firebase Teller**
 
 ### 🎪 Kampen / Edities
-* **Meerdere edities beheren:** Maak een nieuwe editie aan (bijv. *RSW 2028*) of schakel over naar een ander kamp.
+* **Meerdere edities beheren:** Maak een nieuwe editie aan (bijv. *RSW 2028*), voeg optioneel een **Kamp-Embleem URL** toe, of schakel over naar een ander kamp.
 * **Wereldwijd Schakelen:** Als een beheerder van actief kamp wisselt, schakelen **alle telefoons en webgebruikers wereldwijd instant mee**.
 
 ### 🛡️ Rollen, Rechten & Privacy
@@ -160,12 +164,13 @@ Stel per rol (bijv. *Theaterteam*, *Kookstaf*, *Subkampleiding*) in welke scherm
 ### 📜 Score Logboek (Audit & Fraudepreventie)
 * Registreert automatisch alle score-wijzigingen die meer dan 15 minuten na de eerste opslag plaatsvonden.
 
-### 🔥 Firebase Request Teller (Gefilterd op Echte Server-Reads)
+### 🔥 Firebase Request Teller (Geauthenticeerd & Gefilterd)
 Toont in een eigen tabblad het live netwerk- en quota-verbruik:
 * **📖 Reads Meter:** Telt uitsluitend **echte downloads van de Firebase-server** vergeleken met de gratis daglimiet van **50.000**. *(Gegevens die gratis uit het lokale telefoongeheugen worden gelezen kosten 0 server-reads).*
 * **✏️ Writes Meter:** Telt alle bewaarde wijzigingen vergeleken met de gratis daglimiet van **20.000**.
 * **Project Totaal (Alle Toestellen Samen):** Berekent de opgetelde som van alle actieve telefoons, tablets en webgebruikers op het kampterrein.
 * **`🔄 Verversen` Knop:** Herlaadt de meest actuele stand van alle actieve toestellen.
+* **🕛 Automatische Dagelijkse Reset:** De teller reset elke nacht om middernacht (00:00 uur) automatisch naar 0, synchroon met de daglimiet-cyclus van Google.
 
 ---
 
@@ -209,15 +214,6 @@ Datum;Starttijd;Eindtijd;Notificatie;Titel;Omschrijving;Locatie;PaRoBa's;Organis
 | **Locatie** | Nee | `Subkampen` of `Theater` | Locatie op het terrein. |
 | **Team-kolommen**<br>*(OrganisatieTeam / OT, Spelteam, Theaterteam, Hiketeam, JuryTeam, Subkampleiding, Kookstaf, Handjes)* | Nee | `X` | Vul een **`X`** in bij de teams die bij dit onderdeel worden verwacht. Medewerkers van deze teams ontvangen automatisch de **15-minuten herinnering**! |
 
-#### Voorbeeld CSV Inhoud (Programma):
-```csv
-Datum;Starttijd;Eindtijd;Notificatie;Titel;Omschrijving;Locatie;PaRoBa's;OrganisatieTeam;Spelteam;Theaterteam;Hiketeam;JuryTeam;Subkampleiding;Kookstaf;Handjes
-2026-04-10;10:00;16:00;;Opbouw terrein;Opbouwen gezamenlijk en keuken opbouwen;Subkampen;;X;X;X;X;X;X;X;X
-2026-04-10;19:00;19:15;;Opening RSW;Officiële opening, vlag en wet;Hoofdterrein;X;X;X;X;X;X;X;X;X
-2026-04-11;10:00;17:00;;Hike & Posten;Start hike en posten jureren;Hikeroute;X;X;;;;X;X;;
-2026-04-11;18:00;19:00;;Avondmaaltijd Koken;Start bereiden maaltijd op houtvuur;Subkampen;X;X;X;;X;;X;X;
-```
-
 ---
 
 ### B. RSW Inschrijfformulier CSV Structuur (`PaRoBa's & Deelnemers CSV`)
@@ -256,15 +252,6 @@ De CSV-parser converteert vrijwel alle denkbare datumnotaties automatisch naar e
 * **Cijferreeksen zonder scheidingsteken:** `20120523` (YYYYMMDD), `23052012` (DDMMYYYY), `120523` (YYMMDD), `230512` (DDMMYY).
 * **Excel Serienummer Datum:** **`40709`** *(Excel date-value voor 15-06-2011; wordt door GERTIE-PT automatisch herleid)*.
 
-#### Voorbeeld CSV Inhoud (PaRoBa's & Deelnemers):
-```csv
-Subkamp;Ploegnr;Ploegnaam;Groepsnaam;Plaats;Maaltijdbox;ContactNaam;ContactTel;ContactEmail;Voornaam;Achternaam;Rol;Geboortedatum;Dieetwensen;Medisch
-Subkamp Oranje;01;De Bosuilen;St. Joris;Zeewolde;Box 01;Jan Janssen;0612345678;jan@stjoris.nl;Piet;Bakker;PL;2011-06-15;;
-Subkamp Oranje;01;De Bosuilen;St. Joris;Zeewolde;Box 01;Jan Janssen;0612345678;jan@stjoris.nl;Sanne;De Vries;APL;23-05-2012;Vegetarisch;
-Subkamp Oranje;01;De Bosuilen;St. Joris;Zeewolde;Box 01;Jan Janssen;0612345678;jan@stjoris.nl;Tim;Koster;Lid;40709;Glutenvrij;ADHD medicatie
-Subkamp Groen;02;De Beren;Polaris;Harderwijk;Box 02;Kees De Jong;0687654321;kees@polaris.nl;Lisa;Smit;PL;20120310;Geen varkensvlees;
-```
-
 ---
 
 ### C. Jurymomenten & Beoordelingsonderdelen CSV Structuur (`Onderdelen CSV`)
@@ -276,25 +263,6 @@ Gebruik dit formaat om beoordelingsonderdelen en jurymomenten in te laden.
 Jurymoment;Categorie;Onderdeel;MaxPunten;Toelichting
 ```
 
-#### Kolomtoelichting:
-| Kolomkop | Verplicht | Voorbeeld | Toelichting |
-| :--- | :---: | :--- | :--- |
-| **Jurymoment** | Ja | `01 Vrijdagavond` | Naam van het beoordelingsmoment (krijgt automatisch een regenboog-kleurcode). |
-| **Categorie** | Ja | `Kampement` of `Hike` | Categorie voor de sleutelweging over 1337 punten. |
-| **Onderdeel** | Ja | `Tenten opzetten` | Naam van het specifieke beoordelingsaspect. |
-| **MaxPunten** | Ja | `10` of `25` | Maximaal te behalen punten voor dit onderdeel. |
-| **Toelichting** | Nee | `Let op strakke scheerlijnen` | Instructie/beoordelingscriteria voor de jury. |
-
-#### Voorbeeld CSV Inhoud (Onderdelen):
-```csv
-Jurymoment;Categorie;Onderdeel;MaxPunten;Toelichting
-01 Vrijdagavond;Kampement;Tenten opzetten;10;Strakke scheerlijnen en juiste haringen
-01 Vrijdagavond;Kampement;Hygiëne & Keuken;15;Schone kookkist en afgedekte etenswaren
-02 Zaterdagochtend;Hike;Uitrustingcheck;20;Controle op regenkleding, EHBO en reflectievesten
-02 Zaterdagochtend;Hike;Routetechnieken;50;Beoordeling van kompas- en stripkaarttechniek op post 1
-03 Zaterdagavond;Maaltijd;Kookkunst & Houtvuur;30;Smaak, garing en veilig gebruik van het houtvuur
-```
-
 ---
 
 ## 11. Performance, Netwerk & Offline Synchronisatie
@@ -304,4 +272,5 @@ GERTIE-PT is gebouwd voor maximale betrouwbaarheid onder zware omstandigheden op
 * **⚡ Offline-First Architecture:** Alles wordt eerst lokaal op de telefoon opgeslagen in een SQLite-database. Geen bereik in het bos? Je kunt gewoon doorgaan met scoren.
 * **📦 Document Aggregatie:** Vaste gegevens (zoals het draaiboek of onderdelen) worden gebundeld in 1 document verstuurd. Dit vermindert het netwerkverkeer en de laadtijd met meer dan **90%**.
 * **🎯 Rol-Gefilterde Luisteraars:** Gebruikers laden alleen de gegevens in waar hun specifieke rol om vraagt (bijv. Kookstaf laadt 0 juryscores in).
+* **🛡️ Opstart-Guard:** Voorkomt het herhaaldelijk vernietigen en opnieuw opstarten van luisteraars bij het inloggen. Opstarten kost bij een herhaalde sessie **0 Reads**.
 * **🔄 Automatische Sync:** Zodra een telefoon weer bereik heeft via Wi-Fi of 4G/5G, worden alle bewaarde gegevens op de achtergrond automatisch gesynchroniseerd met de centrale cloud.
