@@ -173,6 +173,22 @@ class CampViewModel : ViewModel() {
         } catch (_: Exception) {}
     }
 
+    fun checkAndResetDailyCounters() {
+        val todayDateStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
+        val lastSavedDate = prefs?.getString("firestore_counters_date", "")
+
+        if (lastSavedDate != todayDateStr) {
+            _firestoreReadsCount.value = 0L
+            _firestoreWritesCount.value = 0L
+            prefs?.edit()?.apply {
+                putString("firestore_counters_date", todayDateStr)
+                putLong("firestore_reads_count", 0L)
+                putLong("firestore_writes_count", 0L)
+                apply()
+            }
+        }
+    }
+
     fun resetFirestoreCounters() {
         _firestoreReadsCount.value = 0L
         _firestoreWritesCount.value = 0L
@@ -254,6 +270,7 @@ class CampViewModel : ViewModel() {
         _auditNotificationsEnabled.value = prefs?.getBoolean("audit_notifications_enabled", true) ?: true
         _auditLoggingEnabled.value = prefs?.getBoolean("audit_logging_enabled", true) ?: true
 
+        checkAndResetDailyCounters()
         _firestoreReadsCount.value = prefs?.getLong("firestore_reads_count", 0L) ?: 0L
         _firestoreWritesCount.value = prefs?.getLong("firestore_writes_count", 0L) ?: 0L
 
@@ -385,7 +402,7 @@ class CampViewModel : ViewModel() {
         val user = _currentJuryMember.value
         val permission = getPermissionForUser(user)
 
-        // 1. Subkampen (1 read)
+        // 1. Subkampen (Gebundeld met Subcollectie Fallback)
         activeEditionListeners.add(
             edRef.collection("data").document("subcamps").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
@@ -398,6 +415,16 @@ class CampViewModel : ViewModel() {
                 } catch (_: Exception) {}
             }
         )
+        activeEditionListeners.add(
+            edRef.collection("subcamps").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    processSnapshotReads(snapshot)
+                    val list = snapshot.toObjects(Subcamp::class.java)
+                    if (list.isNotEmpty()) _subcamps.value = list
+                } catch (_: Exception) {}
+            }
+        )
 
         // 2. PaRoBa's (Inladen indien rechten voor PaRoBa's, Kookstaf, Jury of Admin)
         if (permission.canViewPatrols || permission.canViewScoutDetailsAndAllergies || permission.canViewJury || user?.role?.contains("Kook", ignoreCase = true) == true) {
@@ -407,13 +434,13 @@ class CampViewModel : ViewModel() {
                     try {
                         processSnapshotReads(snapshot)
                         val list = snapshot.toObjects(Patrol::class.java)
-                        _patrols.value = list
+                        if (list.isNotEmpty()) _patrols.value = list
                     } catch (_: Exception) {}
                 }
             )
         }
 
-        // 3. Programma (Inladen ALLEEN als gebruiker programma mag inzien)
+        // 3. Programma (Inladen met Subcollectie Fallback)
         if (permission.canViewProgram) {
             activeEditionListeners.add(
                 edRef.collection("data").document("schedule").addSnapshotListener { snapshot, error ->
@@ -427,11 +454,25 @@ class CampViewModel : ViewModel() {
                     } catch (_: Exception) {}
                 }
             )
+            activeEditionListeners.add(
+                edRef.collection("programs").addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    try {
+                        processSnapshotReads(snapshot)
+                        val list = snapshot.toObjects(Program::class.java)
+                        if (list.isNotEmpty()) {
+                            _programs.value = list
+                        } else if (_programs.value.isEmpty()) {
+                            _programs.value = SampleData.defaultPrograms
+                        }
+                    } catch (_: Exception) {}
+                }
+            )
         } else {
             _programs.value = emptyList()
         }
 
-        // 4. Jury Gegevens (Aspecten, Scores, Sleutel) - ALLEEN INLADEN ALS GEBRUIKER JURY OF ADMIN IS!
+        // 4. Jury Gegevens (Aspecten, Scores, Sleutel met Fallbacks)
         if (permission.canViewJury) {
             activeEditionListeners.add(
                 edRef.collection("data").document("aspects").addSnapshotListener { snapshot, error ->
@@ -445,6 +486,20 @@ class CampViewModel : ViewModel() {
                     } catch (_: Exception) {}
                 }
             )
+            activeEditionListeners.add(
+                edRef.collection("aspects").addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    try {
+                        processSnapshotReads(snapshot)
+                        val list = snapshot.toObjects(ScoringAspect::class.java)
+                        if (list.isNotEmpty()) {
+                            _aspects.value = list
+                        } else if (_aspects.value.isEmpty()) {
+                            _aspects.value = SampleData.defaultAspects
+                        }
+                    } catch (_: Exception) {}
+                }
+            )
 
             activeEditionListeners.add(
                 edRef.collection("data").document("weights").addSnapshotListener { snapshot, error ->
@@ -454,6 +509,20 @@ class CampViewModel : ViewModel() {
                         val bundle = snapshot.toObject(WeightsBundle::class.java)
                         if (bundle != null && bundle.list.isNotEmpty()) {
                             _categoryWeights.value = bundle.list
+                        }
+                    } catch (_: Exception) {}
+                }
+            )
+            activeEditionListeners.add(
+                edRef.collection("categoryWeights").addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    try {
+                        processSnapshotReads(snapshot)
+                        val list = snapshot.toObjects(CategoryWeight::class.java)
+                        if (list.isNotEmpty()) {
+                            _categoryWeights.value = list
+                        } else if (_categoryWeights.value.isEmpty()) {
+                            _categoryWeights.value = SampleData.defaultCategoryWeights
                         }
                     } catch (_: Exception) {}
                 }
@@ -485,8 +554,22 @@ class CampViewModel : ViewModel() {
                         }
 
                         if (expandedScores.isNotEmpty()) {
-                            val legacyScores = _scores.value.filter { leg -> expandedScores.none { exp -> exp.patrolId == leg.patrolId && exp.aspectId == leg.aspectId && exp.judgeName == leg.judgeName } }
-                            _scores.value = expandedScores + legacyScores
+                            val current = _scores.value
+                            _scores.value = (expandedScores + current).distinctBy { "${it.patrolId}_${it.aspectId}_${it.judgeName}" }
+                        }
+                    } catch (_: Exception) {}
+                }
+            )
+
+            activeEditionListeners.add(
+                edRef.collection("scores").addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    try {
+                        processSnapshotReads(snapshot)
+                        val list = snapshot.toObjects(ScoreEntry::class.java)
+                        if (list.isNotEmpty()) {
+                            val current = _scores.value
+                            _scores.value = (list + current).distinctBy { "${it.patrolId}_${it.aspectId}_${it.judgeName}" }
                         }
                     } catch (_: Exception) {}
                 }
