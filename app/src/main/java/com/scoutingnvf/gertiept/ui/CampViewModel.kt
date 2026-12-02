@@ -394,15 +394,29 @@ class CampViewModel : ViewModel() {
         }
     }
 
+    private var lastSubcollectionEditionId: String? = null
+    private var lastSubcollectionUserId: String? = null
+
     private fun listenToActiveEditionSubcollections(editionId: String) {
+        if (editionId.isBlank()) return
+        val user = _currentJuryMember.value
+        val userId = user?.id ?: ""
+
+        // Guard: Voorkom dat luisteraars bij opstarten 3x achter elkaar gesloopt en opnieuw ingesteld worden
+        if (lastSubcollectionEditionId == editionId && lastSubcollectionUserId == userId && activeEditionListeners.isNotEmpty()) {
+            return
+        }
+
+        lastSubcollectionEditionId = editionId
+        lastSubcollectionUserId = userId
+
         activeEditionListeners.forEach { it.remove() }
         activeEditionListeners.clear()
 
         val edRef = db.collection("editions").document(editionId)
-        val user = _currentJuryMember.value
         val permission = getPermissionForUser(user)
 
-        // 1. Subkampen (Gebundeld met Subcollectie Fallback)
+        // 1. Subkampen (Gebundeld 1 read met fallback)
         activeEditionListeners.add(
             edRef.collection("data").document("subcamps").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
@@ -411,17 +425,14 @@ class CampViewModel : ViewModel() {
                     val bundle = snapshot.toObject(SubcampsBundle::class.java)
                     if (bundle != null && bundle.list.isNotEmpty()) {
                         _subcamps.value = bundle.list
+                    } else if (_subcamps.value.isEmpty()) {
+                        edRef.collection("subcamps").get().addOnSuccessListener { subSnap ->
+                            if (subSnap != null && !subSnap.isEmpty) {
+                                val list = subSnap.toObjects(Subcamp::class.java)
+                                if (list.isNotEmpty()) _subcamps.value = list
+                            }
+                        }
                     }
-                } catch (_: Exception) {}
-            }
-        )
-        activeEditionListeners.add(
-            edRef.collection("subcamps").addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                try {
-                    processSnapshotReads(snapshot)
-                    val list = snapshot.toObjects(Subcamp::class.java)
-                    if (list.isNotEmpty()) _subcamps.value = list
                 } catch (_: Exception) {}
             }
         )
@@ -440,7 +451,7 @@ class CampViewModel : ViewModel() {
             )
         }
 
-        // 3. Programma (Inladen met Subcollectie Fallback)
+        // 3. Programma (Gebundeld 1 read met fallback)
         if (permission.canViewProgram) {
             activeEditionListeners.add(
                 edRef.collection("data").document("schedule").addSnapshotListener { snapshot, error ->
@@ -450,20 +461,14 @@ class CampViewModel : ViewModel() {
                         val bundle = snapshot.toObject(ProgramsBundle::class.java)
                         if (bundle != null && bundle.list.isNotEmpty()) {
                             _programs.value = bundle.list
-                        }
-                    } catch (_: Exception) {}
-                }
-            )
-            activeEditionListeners.add(
-                edRef.collection("programs").addSnapshotListener { snapshot, error ->
-                    if (error != null || snapshot == null) return@addSnapshotListener
-                    try {
-                        processSnapshotReads(snapshot)
-                        val list = snapshot.toObjects(Program::class.java)
-                        if (list.isNotEmpty()) {
-                            _programs.value = list
                         } else if (_programs.value.isEmpty()) {
-                            _programs.value = SampleData.defaultPrograms
+                            edRef.collection("programs").get().addOnSuccessListener { progSnap ->
+                                if (progSnap != null && !progSnap.isEmpty) {
+                                    _programs.value = progSnap.toObjects(Program::class.java)
+                                } else if (_programs.value.isEmpty()) {
+                                    _programs.value = SampleData.defaultPrograms
+                                }
+                            }
                         }
                     } catch (_: Exception) {}
                 }
@@ -472,7 +477,7 @@ class CampViewModel : ViewModel() {
             _programs.value = emptyList()
         }
 
-        // 4. Jury Gegevens (Aspecten, Scores, Sleutel met Fallbacks)
+        // 4. Jury Gegevens (Aspecten, Scores, Sleutel gebundeld) - ALLEEN ALS GEBRUIKER JURY/ADMIN IS!
         if (permission.canViewJury) {
             activeEditionListeners.add(
                 edRef.collection("data").document("aspects").addSnapshotListener { snapshot, error ->
@@ -482,20 +487,14 @@ class CampViewModel : ViewModel() {
                         val bundle = snapshot.toObject(AspectsBundle::class.java)
                         if (bundle != null && bundle.list.isNotEmpty()) {
                             _aspects.value = bundle.list
-                        }
-                    } catch (_: Exception) {}
-                }
-            )
-            activeEditionListeners.add(
-                edRef.collection("aspects").addSnapshotListener { snapshot, error ->
-                    if (error != null || snapshot == null) return@addSnapshotListener
-                    try {
-                        processSnapshotReads(snapshot)
-                        val list = snapshot.toObjects(ScoringAspect::class.java)
-                        if (list.isNotEmpty()) {
-                            _aspects.value = list
                         } else if (_aspects.value.isEmpty()) {
-                            _aspects.value = SampleData.defaultAspects
+                            edRef.collection("aspects").get().addOnSuccessListener { aspSnap ->
+                                if (aspSnap != null && !aspSnap.isEmpty) {
+                                    _aspects.value = aspSnap.toObjects(ScoringAspect::class.java)
+                                } else if (_aspects.value.isEmpty()) {
+                                    _aspects.value = SampleData.defaultAspects
+                                }
+                            }
                         }
                     } catch (_: Exception) {}
                 }
@@ -509,20 +508,14 @@ class CampViewModel : ViewModel() {
                         val bundle = snapshot.toObject(WeightsBundle::class.java)
                         if (bundle != null && bundle.list.isNotEmpty()) {
                             _categoryWeights.value = bundle.list
-                        }
-                    } catch (_: Exception) {}
-                }
-            )
-            activeEditionListeners.add(
-                edRef.collection("categoryWeights").addSnapshotListener { snapshot, error ->
-                    if (error != null || snapshot == null) return@addSnapshotListener
-                    try {
-                        processSnapshotReads(snapshot)
-                        val list = snapshot.toObjects(CategoryWeight::class.java)
-                        if (list.isNotEmpty()) {
-                            _categoryWeights.value = list
                         } else if (_categoryWeights.value.isEmpty()) {
-                            _categoryWeights.value = SampleData.defaultCategoryWeights
+                            edRef.collection("categoryWeights").get().addOnSuccessListener { wSnap ->
+                                if (wSnap != null && !wSnap.isEmpty) {
+                                    _categoryWeights.value = wSnap.toObjects(CategoryWeight::class.java)
+                                } else if (_categoryWeights.value.isEmpty()) {
+                                    _categoryWeights.value = SampleData.defaultCategoryWeights
+                                }
+                            }
                         }
                     } catch (_: Exception) {}
                 }
