@@ -74,6 +74,7 @@ import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -165,6 +166,8 @@ fun UsersAdminScreen(
     firestoreReadsCount: Long = 0L,
     firestoreWritesCount: Long = 0L,
     allDeviceStats: List<DeviceStats> = emptyList(),
+    isLeaderboardVisible: Boolean = false,
+    onToggleLeaderboardVisibility: (Boolean) -> Unit = {},
     onRefreshFirestoreCounters: () -> Unit = {},
     onToggleAuditNotifications: (Boolean) -> Unit = {},
     onToggleAuditLogging: (Boolean) -> Unit = {},
@@ -311,6 +314,8 @@ fun UsersAdminScreen(
                         activeAspectsCount = aspects.size,
                         activeProgramsCount = programs.size,
                         activeScoresCount = scores.size,
+                        isLeaderboardVisible = isLeaderboardVisible,
+                        onToggleLeaderboardVisibility = onToggleLeaderboardVisibility,
                         onSelectEdition = {
                             onSelectCampEdition(it)
                             Toast.makeText(context, "Actief kamp ingesteld!", Toast.LENGTH_SHORT).show()
@@ -605,6 +610,8 @@ fun CampEditionsAdminTab(
     activeAspectsCount: Int = 0,
     activeProgramsCount: Int = 0,
     activeScoresCount: Int = 0,
+    isLeaderboardVisible: Boolean = false,
+    onToggleLeaderboardVisibility: (Boolean) -> Unit = {},
     onSelectEdition: (String) -> Unit,
     onEditEdition: (CampEdition) -> Unit,
     onDeleteEdition: (CampEdition) -> Unit,
@@ -631,6 +638,50 @@ fun CampEditionsAdminTab(
                     text = "Schakel tussen kampen of maak een nieuw kamp/jaartal aan. Alle data (programma, PaRoBa's, scores) worden per editie bewaard.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        ElevatedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "🏆 Klassement Openbaar Zichtbaar",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (isLeaderboardVisible)
+                            "Zichtbaar voor alle juryleden in het menu. Schakel uit om de uitslag te verbergen tot de prijsuitreiking."
+                        else
+                            "Verborgen voor juryleden. Alleen beheerders kunnen de tussenstand momenteel inzien.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Switch(
+                    checked = isLeaderboardVisible,
+                    onCheckedChange = onToggleLeaderboardVisibility,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                        checkedTrackColor = Color(0xFF2E7D32)
+                    )
                 )
             }
         }

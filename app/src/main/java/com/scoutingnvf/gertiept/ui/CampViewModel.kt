@@ -29,8 +29,11 @@ import com.scoutingnvf.gertiept.model.SubcampsBundle
 import com.scoutingnvf.gertiept.model.WeightsBundle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.getValue
@@ -105,6 +108,32 @@ class CampViewModel : ViewModel() {
 
     private val _isCalculatingScores = MutableStateFlow<Boolean>(false)
     val isCalculatingScores: StateFlow<Boolean> = _isCalculatingScores.asStateFlow()
+
+    val isLeaderboardVisible: StateFlow<Boolean> = _campEditions.map { list ->
+        val active = list.find { it.id == _activeEditionId.value } ?: list.firstOrNull()
+        active?.isLeaderboardVisible ?: false
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun toggleLeaderboardVisibility(visible: Boolean) {
+        val currentId = _activeEditionId.value
+        if (currentId.isBlank()) return
+
+        _campEditions.update { list ->
+            list.map { edition ->
+                if (edition.id == currentId) {
+                    edition.copy(isLeaderboardVisible = visible)
+                } else {
+                    edition
+                }
+            }
+        }
+
+        try {
+            db.collection("editions").document(currentId).update("isLeaderboardVisible", visible)
+            db.collection("systemConfig").document("activeEdition").set(mapOf("activeEditionId" to currentId, "isLeaderboardVisible" to visible), com.google.firebase.firestore.SetOptions.merge())
+            incrementWrites(1)
+        } catch (_: Exception) {}
+    }
 
     // Firebase Request Tellers (Reads & Writes)
     private val _firestoreReadsCount = MutableStateFlow<Long>(0L)

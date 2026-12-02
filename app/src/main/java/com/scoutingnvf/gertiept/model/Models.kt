@@ -465,6 +465,7 @@ data class CampEdition(
     val startDate: String = "2027-04-09", // YYYY-MM-DD
     val endDate: String = "2027-04-11",   // YYYY-MM-DD
     val badgeImageUrl: String = "",       // URL / Afbeelding van het kamp-embleem / badge
+    val isLeaderboardVisible: Boolean = false, // Vlag om het klassement openbaar te tonen
     val subcamps: List<Subcamp> = emptyList(),
     val aspects: List<ScoringAspect> = emptyList(),
     val programs: List<Program> = emptyList(),

@@ -764,6 +764,21 @@
             const perms = getUserPermission();
             if(!perms.canViewJury) { wrapper.innerHTML += `<div class="card">Geen toegang tot klassement.</div>`; return; }
 
+            const activeEd = allEditions.find(e => e.id === activeEditionId);
+            const isVisible = activeEd ? (activeEd.isLeaderboardVisible !== false) : true;
+            const isAdmin = currentUser && currentUser.isAdmin;
+
+            if (!isAdmin && !isVisible) {
+                wrapper.innerHTML += `
+                    <div class="card" style="text-align:center; padding:32px;">
+                        <span class="material-icons" style="font-size:64px; color:#2E7D32;">emoji_events</span>
+                        <h2 style="margin:12px 0 8px 0;">🏆 Het Klassement is Tijdelijk Verborgen</h2>
+                        <p style="color:#666; font-size:14px;">Het OrganisatieTeam maakt de uitslag later bekend tijdens de officiële prijsuitreiking van het kamp!</p>
+                    </div>
+                `;
+                return;
+            }
+
             const ranked = patrols.map(p => {
                 let total = 0;
                 if (calculatedSummary.timestamp > 0 && calculatedSummary.scoresMap && calculatedSummary.scoresMap[p.id]) {
@@ -1207,7 +1222,20 @@
             `;
 
             if (adminSubTab === 'editions') {
+                const isLeaderboardVisible = activeEd ? (activeEd.isLeaderboardVisible !== false) : true;
                 html += `
+                    <div class="card" style="margin-bottom:16px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <div>
+                                <b style="font-size:16px;">🏆 Klassement Openbaar Zichtbaar</b>
+                                <div style="font-size:12px; color:#666; margin-top:2px;">
+                                    ${isLeaderboardVisible ? 'Zichtbaar voor alle juryleden in het menu.' : 'Verborgen voor juryleden (alleen beheerders).'}
+                                </div>
+                            </div>
+                            <input type="checkbox" style="width:20px; height:20px; cursor:pointer;" ${isLeaderboardVisible ? 'checked' : ''} onchange="toggleLeaderboardWeb(this.checked)">
+                        </div>
+                    </div>
+
                     <div class="card" style="margin-bottom:16px;">
                         <h3 style="margin-top:0;">Actieve Kamp Editie</h3>
                         <p style="font-size:13px; color:#666; margin-bottom:12px;">Wissel van actief kamp. Dit schakelt direct alle app-gebruikers wereldwijd over naar de gekozen editie.</p>
@@ -1347,6 +1375,12 @@
             db.collection("systemConfig").doc("activeEdition").set({ activeEditionId: newId })
                 .then(() => alert("Kamp succesvol geschakeld voor alle gebruikers!"))
                 .catch(err => alert("Fout bij schakelen: " + err.message));
+        }
+
+        function toggleLeaderboardWeb(visible) {
+            db.collection("editions").doc(activeEditionId).update({ isLeaderboardVisible: visible })
+                .then(() => alert(visible ? "Klassement openbaar gemaakt voor alle juryleden!" : "Klassement verborgen voor juryleden!"))
+                .catch(err => alert("Fout bij wijzigen: " + err.message));
         }
 
         function openPatrolModal(patrolId) {

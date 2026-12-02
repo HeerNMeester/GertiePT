@@ -205,6 +205,7 @@ fun GertieApp(
     val firestoreReadsCount by viewModel.firestoreReadsCount.collectAsState()
     val firestoreWritesCount by viewModel.firestoreWritesCount.collectAsState()
     val allDeviceStats by viewModel.allDeviceStats.collectAsState()
+    val isLeaderboardVisible by viewModel.isLeaderboardVisible.collectAsState()
 
     // Vraag notificatierechten op Android 13+ (API 33+)
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
@@ -767,6 +768,8 @@ fun GertieApp(
                             categoryWeights = categoryWeights,
                             calculatedSummary = calculatedSummary,
                             isCalculating = isCalculatingScores,
+                            isLeaderboardVisible = isLeaderboardVisible,
+                            userIsAdmin = isAdmin,
                             onRecalculateScores = { viewModel.recalculateAllTotalScores() },
                             getPatrolTotalScore = { viewModel.getWeightedTotalScoreFor(it) }
                         )
@@ -857,6 +860,8 @@ fun GertieApp(
                             firestoreReadsCount = firestoreReadsCount,
                             firestoreWritesCount = firestoreWritesCount,
                             allDeviceStats = allDeviceStats,
+                            isLeaderboardVisible = isLeaderboardVisible,
+                            onToggleLeaderboardVisibility = { viewModel.toggleLeaderboardVisibility(it) },
                             onRefreshFirestoreCounters = { viewModel.refreshFirestoreCounters() },
                             onToggleAuditNotifications = { viewModel.toggleAuditNotifications(it) },
                             onToggleAuditLogging = { viewModel.toggleAuditLogging(it) },

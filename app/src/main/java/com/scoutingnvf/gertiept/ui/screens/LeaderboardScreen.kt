@@ -64,12 +64,58 @@ fun LeaderboardScreen(
     categoryWeights: List<CategoryWeight> = SampleData.defaultCategoryWeights,
     calculatedSummary: CalculatedSummary = CalculatedSummary(),
     isCalculating: Boolean = false,
+    isLeaderboardVisible: Boolean = true,
+    userIsAdmin: Boolean = false,
     onRecalculateScores: () -> Unit = {},
     getPatrolTotalScore: (patrolId: String) -> Int = { patrolId ->
         scores.filter { it.patrolId == patrolId }.sumOf { it.points }
     },
     modifier: Modifier = Modifier
 ) {
+    if (!userIsAdmin && !isLeaderboardVisible) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(32.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                androidx.compose.material3.Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(80.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.EmojiEvents,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(44.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = "🏆 Het Klassement is Tijdelijk Verborgen",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+
+                Text(
+                    text = "Het OrganisatieTeam maakt de uitslag later bekend tijdens de officiële prijsuitreiking van het kamp!",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+        }
+        return
+    }
+
     if (patrols.isEmpty()) {
         Box(
             modifier = modifier
