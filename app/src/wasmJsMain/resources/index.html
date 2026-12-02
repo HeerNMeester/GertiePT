@@ -538,6 +538,16 @@
             userNameSpan.innerText = currentUser.name;
             renderBottomNav();
 
+            const activeEd = allEditions.find(e => e.id === activeEditionId);
+            const titleDiv = document.querySelector('.top-bar .title');
+            if (titleDiv) {
+                if (activeEd && activeEd.badgeImageUrl) {
+                    titleDiv.innerHTML = `<img src="${activeEd.badgeImageUrl}" style="width:28px; height:28px; border-radius:6px; object-fit:cover;"><span>GERTIE-PT</span>`;
+                } else {
+                    titleDiv.innerHTML = `<span class="material-icons" style="font-size:26px;">scouting</span><span>GERTIE-PT</span>`;
+                }
+            }
+
             let bannerHtml = '';
             if (latestReminder) {
                 bannerHtml = `

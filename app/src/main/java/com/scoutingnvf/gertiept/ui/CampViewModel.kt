@@ -262,9 +262,6 @@ class CampViewModel : ViewModel() {
             if (user != null) {
                 _currentJuryMember.value = user
             } else {
-                // Fallback: Als we de lijst met gebruikers nog niet hebben binnengehaald,
-                // maak een tijdelijk profiel aan zodat de sessie instant doorstart.
-                // Dit wordt overschreven zodra de realtime Firebase sync binnenkomt.
                 val temporaryUser = JuryMember(
                     id = savedUserId,
                     name = prefs?.getString("logged_in_user_name", "Beheerder") ?: "Beheerder",
@@ -273,6 +270,9 @@ class CampViewModel : ViewModel() {
                     mustChangePin = false
                 )
                 _currentJuryMember.value = temporaryUser
+            }
+            if (_activeEditionId.value.isNotBlank()) {
+                listenToActiveEditionSubcollections(_activeEditionId.value)
             }
         }
     }
