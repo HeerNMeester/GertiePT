@@ -54,7 +54,7 @@ Het hoofdmenu open je via de menuknop (≡) of het ondernavigatiemenu op de web-
   * 👥 **PaRoBa's:** Patrouilles/Rondes/Baks, contactpersonen, LSW-checks en leden.
   * 🍳 **Kookstaf:** Maaltijdboxen overzicht, aantallen, allergieën en dieetwensen.
 * **Beheer (alleen voor Beheerders / OT):**
-  * 🛡️ **Beheer:** Gebruikers, kampen, CSV-imports, rechten, audit-logs en de **Firebase Teller**.
+  * 🛡️ **Beheer:** Gebruikers, kampen, CSV-imports, rechten, score-logboek en de **Firebase Teller**.
 * **Onderaan:** Versienummer, build-datum en de rode **Uitloggen**-knop.
 
 ---
@@ -161,8 +161,8 @@ Tabs: **Kampen** | **Gebruikers** | **Subkampen** | **Programma CSV** | **Rollen
 ### 🛡️ Rollen, Rechten & Privacy
 Stel per rol (bijv. *Theaterteam*, *Kookstaf*, *Subkampleiding*) in welke schermen toegankelijk zijn. De app laadt uitsluitend de database-gegevens in waar de rol recht op heeft.
 
-### 📜 Score Logboek (Audit & Fraudepreventie)
-* Registreert automatisch alle score-wijzigingen die meer dan 15 minuten na de eerste opslag plaatsvonden.
+### 📜 Score Logboek (Audit)
+* Registreert overzichtelijk alle score-herzieningen en wijzigingen voor het OrganisatieTeam.
 
 ### 🔥 Firebase Request Teller (Geauthenticeerd & Gefilterd)
 Toont in een eigen tabblad het live netwerk- en quota-verbruik:
