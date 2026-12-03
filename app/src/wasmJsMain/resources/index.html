@@ -1421,6 +1421,7 @@
                                     <div style="background:white; padding:10px; border-radius:10px; border:1px solid #E0E0E0; font-size:13px;">
                                         <b>${m.firstName} ${m.lastName}</b> (${m.role || 'Lid'})
                                         ${m.birthDate ? `<span style="color:#666; font-size:12px;"> - Geb: ${m.birthDate}</span>` : ''}
+                                        ${m.phone ? `<div style="color:#2E7D32; font-size:12px; margin-top:2px;">📞 Tel: ${m.phone}</div>` : ''}
                                         ${(perms.canViewScoutDetailsAndAllergies && m.dietNotes) ? `<div style="color:#E65100; font-size:12px; margin-top:4px;">🥗 Dieet: ${m.dietNotes}</div>` : ''}
                                         ${(perms.canViewMedicalNotes && m.medicalNotes) ? `<div style="color:#C62828; font-size:12px; margin-top:2px;">💊 Medisch: ${m.medicalNotes}</div>` : ''}
                                     </div>

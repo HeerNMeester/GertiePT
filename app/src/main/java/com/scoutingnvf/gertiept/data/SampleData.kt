@@ -701,10 +701,11 @@ Datum;Jurymoment;Onderdeel;Onderwerp;Max aantal Punten;Uitleg
      * Ondersteunt zowel het officiële RSW Inschrijfformulier als eenvoudige CSV lijsten.
      */
     fun parsePatrolsFromCsv(csvContent: String): List<Patrol> {
-        val lines = csvContent.lines()
+        val cleanCsv = csvContent.replace("\uFEFF", "")
+        val lines = cleanCsv.lines().filter { it.isNotBlank() }
         if (lines.isEmpty()) return emptyList()
 
-        // Controleer of dit een officieel RSW Inschrijfformulier is
+        // 1. Controleer of dit een officieel RSW Inschrijfformulier (verticaal format) is
         val isRswForm = lines.any {
             it.contains("Inschrijfformulier", ignoreCase = true) ||
             it.contains("Paroba naam", ignoreCase = true) ||
@@ -718,7 +719,100 @@ Datum;Jurymoment;Onderdeel;Onderwerp;Max aantal Punten;Uitleg
             }
         }
 
-        // Fallback: reguliere CSV met lijst van patrouilles (Naam, AantalLeden, Yell)
+        // 2. Controleer of dit een tabel-CSV is met een header (bijv. Subkamp;Ploegnr;Ploegnaam;...;ScoutTel;...)
+        val firstLine = lines.first()
+        val headerTokens = splitCsvLine(firstLine).map { it.trim().removeSurrounding("\"") }
+
+        val subkampIdx = headerTokens.indexOfFirst { it.equals("Subkamp", ignoreCase = true) }
+        val ploegnrIdx = headerTokens.indexOfFirst { it.equals("Ploegnr", ignoreCase = true) || it.equals("PloegNummer", ignoreCase = true) || it.equals("Ploeg_nr", ignoreCase = true) }
+        val ploegnaamIdx = headerTokens.indexOfFirst { it.equals("Ploegnaam", ignoreCase = true) || it.equals("ParobaNaam", ignoreCase = true) || it.equals("Naam", ignoreCase = true) }
+        val groepsnaamIdx = headerTokens.indexOfFirst { it.equals("Groepsnaam", ignoreCase = true) || it.equals("ScoutingGroep", ignoreCase = true) }
+        val plaatsIdx = headerTokens.indexOfFirst { it.equals("Plaats", ignoreCase = true) || it.equals("Stad", ignoreCase = true) }
+        val maaltijdboxIdx = headerTokens.indexOfFirst { it.equals("Maaltijdbox", ignoreCase = true) || it.equals("Box", ignoreCase = true) }
+        val contactNaamIdx = headerTokens.indexOfFirst { it.equals("ContactNaam", ignoreCase = true) || it.equals("ContactPersoon", ignoreCase = true) }
+        val contactTelIdx = headerTokens.indexOfFirst { it.equals("ContactTel", ignoreCase = true) || it.equals("ContactTelefoon", ignoreCase = true) }
+        val contactEmailIdx = headerTokens.indexOfFirst { it.equals("ContactEmail", ignoreCase = true) || it.equals("ContactMail", ignoreCase = true) }
+
+        val voornaamIdx = headerTokens.indexOfFirst { it.equals("Voornaam", ignoreCase = true) }
+        val achternaamIdx = headerTokens.indexOfFirst { it.equals("Achternaam", ignoreCase = true) }
+        val rolIdx = headerTokens.indexOfFirst { it.equals("Rol", ignoreCase = true) || it.equals("Functie", ignoreCase = true) }
+        val geboortedatumIdx = headerTokens.indexOfFirst { it.equals("Geboortedatum", ignoreCase = true) || it.equals("GebDatum", ignoreCase = true) }
+        val scoutTelIdx = headerTokens.indexOfFirst { it.equals("ScoutTel", ignoreCase = true) || it.equals("ScoutTelefoon", ignoreCase = true) || it.equals("DeelnemerTel", ignoreCase = true) || it.equals("Tel", ignoreCase = true) }
+        val dieetIdx = headerTokens.indexOfFirst { it.contains("Dieet", ignoreCase = true) || it.contains("Voeding", ignoreCase = true) }
+        val medischIdx = headerTokens.indexOfFirst { it.contains("Medisch", ignoreCase = true) || it.contains("Allergie", ignoreCase = true) }
+
+        val isTabularCsv = ploegnaamIdx >= 0 || (voornaamIdx >= 0 && achternaamIdx >= 0)
+
+        if (isTabularCsv) {
+            val dataLines = lines.drop(1)
+            val patrolMap = mutableMapOf<String, Patrol>()
+            val colors = listOf(0xFFE65100, 0xFF1976D2, 0xFF388E3C, 0xFFD32F2F, 0xFF7B1FA2, 0xFF00796B)
+
+            for (line in dataLines) {
+                val tokens = splitCsvLine(line).map { it.trim().removeSurrounding("\"") }
+                if (tokens.isEmpty()) continue
+
+                val ploegnaam = if (ploegnaamIdx >= 0) tokens.getOrNull(ploegnaamIdx) ?: "" else ""
+                val rawPloegnr = if (ploegnrIdx >= 0) tokens.getOrNull(ploegnrIdx) ?: "" else ""
+                val ploegnr = rawPloegnr.filter { it.isDigit() }.padStart(2, '0').ifBlank { rawPloegnr }
+
+                val key = if (ploegnr.isNotBlank()) "nr_$ploegnr" else if (ploegnaam.isNotBlank()) "name_$ploegnaam" else continue
+
+                val subkamp = if (subkampIdx >= 0) tokens.getOrNull(subkampIdx)?.ifBlank { "Subkamp Oranje" } ?: "Subkamp Oranje" else "Subkamp Oranje"
+                val groepsnaam = if (groepsnaamIdx >= 0) tokens.getOrNull(groepsnaamIdx) ?: "" else ""
+                val plaats = if (plaatsIdx >= 0) tokens.getOrNull(plaatsIdx) ?: "" else ""
+                val maaltijdbox = if (maaltijdboxIdx >= 0) tokens.getOrNull(maaltijdboxIdx) ?: "" else ""
+
+                val cNaam = if (contactNaamIdx >= 0) tokens.getOrNull(contactNaamIdx) ?: "" else ""
+                val cTel = if (contactTelIdx >= 0) tokens.getOrNull(contactTelIdx) ?: "" else ""
+                val cEmail = if (contactEmailIdx >= 0) tokens.getOrNull(contactEmailIdx) ?: "" else ""
+
+                val existingPatrol = patrolMap[key] ?: Patrol(
+                    number = ploegnr,
+                    name = ploegnaam.ifBlank { "PaRoBa $ploegnr" },
+                    scoutingGroup = groepsnaam,
+                    city = plaats,
+                    subcamp = if (subkamp.startsWith("Subkamp", ignoreCase = true)) subkamp else "Subkamp $subkamp",
+                    subcampColorHex = colors[patrolMap.size % colors.size],
+                    mealBox = maaltijdbox,
+                    contactPerson = ContactPerson(name = cNaam, phone = cTel, email = cEmail),
+                    members = emptyList()
+                )
+
+                val voornaam = if (voornaamIdx >= 0) tokens.getOrNull(voornaamIdx) ?: "" else ""
+                val achternaam = if (achternaamIdx >= 0) tokens.getOrNull(achternaamIdx) ?: "" else ""
+                val rol = if (rolIdx >= 0) tokens.getOrNull(rolIdx)?.ifBlank { "Lid" } ?: "Lid" else "Lid"
+                val birth = if (geboortedatumIdx >= 0) tokens.getOrNull(geboortedatumIdx) ?: "" else ""
+                val scoutTel = if (scoutTelIdx >= 0) tokens.getOrNull(scoutTelIdx) ?: "" else ""
+                val dieet = if (dieetIdx >= 0) tokens.getOrNull(dieetIdx) ?: "" else ""
+                val medisch = if (medischIdx >= 0) tokens.getOrNull(medischIdx) ?: "" else ""
+
+                if (voornaam.isNotBlank() || achternaam.isNotBlank()) {
+                    val member = ParobaMember(
+                        firstName = voornaam,
+                        lastName = achternaam,
+                        role = rol,
+                        birthDate = normalizeBirthDate(birth),
+                        phone = scoutTel,
+                        dietNotes = dieet,
+                        medicalNotes = medisch,
+                        specialNotes = if (dieet.isNotBlank() && medisch.isNotBlank()) "$dieet | Med: $medisch" else dieet.ifBlank { medisch }
+                    )
+                    patrolMap[key] = existingPatrol.copy(
+                        members = existingPatrol.members + member,
+                        membersCount = (existingPatrol.members.size + 1)
+                    )
+                } else {
+                    patrolMap[key] = existingPatrol
+                }
+            }
+
+            if (patrolMap.isNotEmpty()) {
+                return patrolMap.values.toList()
+            }
+        }
+
+        // 3. Fallback: reguliere eenvoudige CSV lijst van patrouilles
         val cleanLines = lines.filter { it.isNotBlank() }
         val results = mutableListOf<Patrol>()
         val hasHeader = cleanLines.firstOrNull()?.let {

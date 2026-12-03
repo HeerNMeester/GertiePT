@@ -222,7 +222,7 @@ Gebruik dit formaat om alle patrouilles, contactpersonen, maaltijdboxen en indiv
 
 #### Header-regel (verplicht, puntkomma-gescheiden `;`):
 ```csv
-Subkamp;Ploegnr;Ploegnaam;Groepsnaam;Plaats;Maaltijdbox;ContactNaam;ContactTel;ContactEmail;Voornaam;Achternaam;Rol;Geboortedatum;Dieetwensen;Medisch
+Subkamp;Ploegnr;Ploegnaam;Groepsnaam;Plaats;Maaltijdbox;ContactNaam;ContactTel;ContactEmail;Voornaam;Achternaam;Rol;Geboortedatum;ScoutTel;Dieetwensen;Medisch
 ```
 
 #### Kolomtoelichting:
@@ -241,6 +241,7 @@ Subkamp;Ploegnr;Ploegnaam;Groepsnaam;Plaats;Maaltijdbox;ContactNaam;ContactTel;C
 | **Achternaam** | Ja | `Bakker` | Achternaam van de scout. |
 | **Rol** | Ja | `PL`, `APL` of `Lid` | Rol in de ploeg (`Ploegleider`, `Assistent Ploegleider` of `Lid`). |
 | **Geboortedatum** | Ja | `2012-05-23` of `40709` | Geboortedatum van de scout (zie ondersteunde indelingen hieronder). |
+| **ScoutTel** | Nee | `0698765432` | Mobiel telefoonnummer van de scout zelf (optioneel). |
 | **Dieetwensen** | Nee | `Vegetarisch, geen pinda` | Dieetwensen (wordt automatisch geanalyseerd voor de Kookstaf). |
 | **Medisch** | Nee | `ADHD, medicatie 12:00` | Medische opmerkingen/allergieën. |
 
