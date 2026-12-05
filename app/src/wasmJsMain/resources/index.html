@@ -1086,7 +1086,7 @@
                     else completed.push({ p, openCount });
                 });
 
-                if (!selectedPatrolIdWeb || !patrols.some(p => p.id === selectedPatrolIdWeb)) {
+                if (!selectedPatrolIdWeb || !currentPatrols.some(p => p.id === selectedPatrolIdWeb)) {
                     if (uncompleted.length > 0) selectedPatrolIdWeb = uncompleted[0].p.id;
                     else if (completed.length > 0) selectedPatrolIdWeb = completed[0].p.id;
                 }
@@ -1137,9 +1137,9 @@
             `;
 
             moments.forEach((mom, idx) => {
-                const momAspects = aspects.filter(a => (a.juryMoment || "Algemeen").trim() === mom);
+                const momAspects = currentAspects.filter(a => (a.juryMoment || "Algemeen").trim() === mom);
                 const color = getRainbowColor(idx, moments.length);
-                const openCount = momAspects.filter(a => !scores.some(s => s.aspectId === a.id)).length * patrols.length;
+                const openCount = momAspects.filter(a => !scores.some(s => s.aspectId === a.id)).length * currentPatrols.length;
 
                 html += `
                     <div class="rainbow-card" onclick="selectedMoment=${JSON.stringify(mom).replace(/"/g, '&quot;')}; render();">
@@ -1174,12 +1174,14 @@
         }
 
         function renderScoringDetail(mom) {
-            const patrolId = selectedPatrolIdWeb || document.getElementById('patrolSelect')?.value || (patrols[0] && patrols[0].id);
+            const currentAspects = getActiveAspects();
+            const currentPatrols = getActivePatrols();
+            const patrolId = selectedPatrolIdWeb || document.getElementById('patrolSelect')?.value || (currentPatrols[0] && currentPatrols[0].id);
             if (!patrolId) return;
             const listDiv = document.getElementById('scoringAspectsList');
             if (!listDiv) return;
 
-            const momAspects = aspects.filter(a => (a.juryMoment || "Algemeen").trim() === mom);
+            const momAspects = currentAspects.filter(a => (a.juryMoment || "Algemeen").trim() === mom);
 
             let html = '';
             momAspects.forEach(aspect => {
@@ -1206,10 +1208,12 @@
 
         function saveAllScoresInMoment() {
             if (!currentUser || !selectedMoment) return;
-            const patrolId = selectedPatrolIdWeb || document.getElementById('patrolSelect')?.value || (patrols[0] && patrols[0].id);
+            const currentAspects = getActiveAspects();
+            const currentPatrols = getActivePatrols();
+            const patrolId = selectedPatrolIdWeb || document.getElementById('patrolSelect')?.value || (currentPatrols[0] && currentPatrols[0].id);
             if (!patrolId) return;
 
-            const momAspects = aspects.filter(a => (a.juryMoment || "Algemeen").trim() === selectedMoment);
+            const momAspects = currentAspects.filter(a => (a.juryMoment || "Algemeen").trim() === selectedMoment);
             const judgeName = currentUser.name || "Anoniem";
             const cleanMoment = selectedMoment.trim().replace(/[^a-zA-Z0-9_]/g, "_");
             const docId = `${patrolId}_${cleanMoment}_${judgeName.replace(/ /g, '_')}`;
@@ -1232,13 +1236,18 @@
                 pointsMap: pointsMap, notesMap: notesMap, timestamp: now, firstSavedTimestamp: now
             };
 
-            db.collection("editions").doc(activeEditionId)
-              .collection("momentScores").doc(docId).set(momentEntry)
-              .then(() => {
-                  alert("Alle scores gebundeld opgeslagen voor deze PaRoBa!");
-                  recalculateTotalScores(true);
-              })
-              .catch(err => alert("Fout bij opslaan: " + err.message));
+            if (activeEditionId) {
+                db.collection("editions").doc(activeEditionId)
+                  .collection("momentScores").doc(docId).set(momentEntry)
+                  .then(() => {
+                      alert("Alle scores gebundeld opgeslagen voor deze PaRoBa!");
+                      recalculateTotalScores(true);
+                  })
+                  .catch(err => alert("Fout bij opslaan: " + err.message));
+            } else {
+                alert("Alle scores opgeslagen!");
+                recalculateTotalScores(true);
+            }
         }
 
         function renderLeaderboard(wrapper) {
