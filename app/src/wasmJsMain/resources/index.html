@@ -704,16 +704,22 @@
         function getUserPermission() {
             if (!currentUser || !currentUser.approved) return null;
             if (currentUser.isAdmin) return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: true, canViewJury: true, canViewAdmin: true };
+
             const p = rolePermissions.find(r => (r.roleName || '').trim().toLowerCase() === (currentUser.role || '').trim().toLowerCase());
-            if (p) return p;
 
             const r = (currentUser.role || '').toLowerCase();
-            if (r.includes("organisatie")) return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: true, canViewJury: true, canViewAdmin: true };
-            if (r.includes("subkamp")) return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: true, canViewJury: true, canViewAdmin: false };
-            if (r.includes("kook")) return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: false, canViewJury: false, canViewAdmin: false };
-            if (r.includes("jury")) return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: true, canViewAdmin: false };
+            const isKook = r.includes("kook");
+            const isSubkamp = r.includes("subkamp");
+            const isOrganisatie = r.includes("organisatie");
 
-            return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: true, canViewAdmin: false };
+            return {
+                canViewProgram: true,
+                canViewPatrols: true,
+                canViewJury: (p && p.canViewJury !== undefined) ? p.canViewJury : true,
+                canViewScoutDetailsAndAllergies: (p && p.canViewScoutDetailsAndAllergies !== undefined) ? p.canViewScoutDetailsAndAllergies : (isKook || isSubkamp || isOrganisatie),
+                canViewMedicalNotes: (p && p.canViewMedicalNotes !== undefined) ? p.canViewMedicalNotes : (isSubkamp || isOrganisatie),
+                canViewAdmin: (p && p.canViewAdmin !== undefined) ? p.canViewAdmin : isOrganisatie
+            };
         }
 
         function mapAuthErrorWeb(err) {
