@@ -141,12 +141,23 @@
             margin-bottom: 16px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);
         }
 
+        .card-detail {
+            background: #F5F5F5; border: 1px solid #E0E0E0; color: #1C1B1F; margin-bottom: 16px; padding: 14px; border-radius: 14px;
+        }
+        .member-card {
+            background: white; padding: 12px; border-radius: 12px; border: 1px solid #E0E0E0; font-size: 13px; color: #1C1B1F;
+        }
+        .member-subtext { color: #666666; font-size: 12px; }
+
         @media (prefers-color-scheme: dark) {
             html, body { background-color: #101411; color: #F0F4F0; }
             .top-bar { background: #1B5E20; }
             .top-nav { background: #144417; border-bottom-color: #0A2B0C; }
             .card, .rainbow-card { background: #1C221D; border-color: #4C5D4F; color: #F0F4F0; }
             .card-active { background: #1B5E20; border-color: #90DB96; }
+            .card-detail { background: #273129; border-color: #4C5D4F; color: #F0F4F0; }
+            .member-card { background: #273129; border-color: #4C5D4F; color: #F0F4F0; }
+            .member-subtext { color: #B0BEC5; }
             .nav-item { color: rgba(255,255,255,0.7); }
             .nav-item.active { color: #FFFFFF; }
             .select-input, .text-input, .textarea-input { background: #273129; border-color: #4C5D4F; color: #F0F4F0; }
@@ -2418,20 +2429,33 @@
         }
 
         function openPatrolModal(patrolId) {
-            const p = patrols.find(item => item.id === patrolId);
+            const currentPatrols = getActivePatrols();
+            const p = currentPatrols.find(item => item.id === patrolId);
             if (!p) return;
             const perms = getUserPermission();
 
             const modal = document.getElementById('modalContainer');
             const warnings = checkLswWarnings(p);
             const contact = p.contactPerson || {};
+            const sortedMembers = [...(p.members || [])].sort((a, b) => {
+                const getPriority = (role) => {
+                    const r = (role || "").toUpperCase();
+                    if (r.includes("APL") || r.includes("ASSISTENT")) return 2;
+                    if (r.includes("PL") || r.includes("PLOEGLEIDER")) return 1;
+                    return 3;
+                };
+                const pA = getPriority(a.role);
+                const pB = getPriority(b.role);
+                if (pA !== pB) return pA - pB;
+                return (a.firstName || "").localeCompare(b.firstName || "", 'nl', { sensitivity: 'base' });
+            });
 
             modal.innerHTML = `
                 <div class="modal-overlay" onclick="closePatrolModal(event)">
                     <div class="modal-body" onclick="event.stopPropagation()">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                             <h2 style="margin:0;">#${escapeHtml(p.number || '')} ${escapeHtml(p.name)}</h2>
-                            <button class="btn-icon" style="color:#333;" onclick="closePatrolModal()"><span class="material-icons">close</span></button>
+                            <button class="btn-icon" style="opacity:0.8;" onclick="closePatrolModal()"><span class="material-icons">close</span></button>
                         </div>
 
                         ${warnings.length > 0 ? `
@@ -2441,38 +2465,27 @@
                             </div>
                         ` : ''}
 
-                        <div class="card" style="background:#F5F5F5; margin-bottom:16px;">
+                        <div class="card-detail">
                             <b>📍 Groep:</b> ${escapeHtml(p.scoutingGroup || 'Onbekend')} (${escapeHtml(p.city || '')})<br>
                             <b>⛺ Subkamp:</b> ${escapeHtml(p.subcamp || 'Onbekend')}<br>
                             <b>📦 Maaltijdbox:</b> ${escapeHtml(p.mealBox || 'Geen')}<br>
-                            ${(perms.canViewScoutDetailsAndAllergies && contact.name) ? `<b>👤 Contactpersoon:</b> ${escapeHtml(contact.name)} (${escapeHtml(contact.phone || 'Geen nr')})<br>` : ''}
+                            ${(perms && perms.canViewScoutDetailsAndAllergies && contact.name) ? `<b>👤 Contactpersoon:</b> ${escapeHtml(contact.name)} (${escapeHtml(contact.phone || 'Geen nr')})<br>` : ''}
                         </div>
 
-                        <h3>👥 Deelnemende Scouts (${(p.members && p.members.length) || 0})</h3>
-                        ${(perms.canViewScoutDetailsAndAllergies && p.members && p.members.length > 0) ? `
+                        <h3 style="margin-bottom:12px;">👥 Deelnemende Scouts (${sortedMembers.length})</h3>
+                        ${(perms && perms.canViewScoutDetailsAndAllergies && sortedMembers.length > 0) ? `
                             <div style="display:flex; flex-direction:column; gap:8px;">
-                                ${[...(p.members || [])].sort((a, b) => {
-                                    const getPriority = (role) => {
-                                        const r = (role || "").toUpperCase();
-                                        if (r.includes("APL") || r.includes("ASSISTENT")) return 2;
-                                        if (r.includes("PL") || r.includes("PLOEGLEIDER")) return 1;
-                                        return 3;
-                                    };
-                                    const pA = getPriority(a.role);
-                                    const pB = getPriority(b.role);
-                                    if (pA !== pB) return pA - pB;
-                                    return (a.firstName || "").localeCompare(b.firstName || "", 'nl', { sensitivity: 'base' });
-                                }).map(m => `
-                                    <div style="background:white; padding:10px; border-radius:10px; border:1px solid #E0E0E0; font-size:13px;">
+                                ${sortedMembers.map(m => `
+                                    <div class="member-card">
                                         <b>${escapeHtml(m.firstName)} ${escapeHtml(m.lastName)}</b> (${escapeHtml(m.role || 'Lid')})
-                                        ${m.birthDate ? `<span style="color:#666; font-size:12px;"> - Geb: ${escapeHtml(m.birthDate)}</span>` : ''}
+                                        ${m.birthDate ? `<span class="member-subtext"> - Geb: ${escapeHtml(m.birthDate)}</span>` : ''}
                                         ${m.phone ? `<div style="color:#2E7D32; font-size:12px; margin-top:2px;">📞 Tel: ${escapeHtml(m.phone)}</div>` : ''}
                                         ${m.dietNotes ? `<div style="color:#E65100; font-size:12px; margin-top:4px;">🥗 Dieet: ${escapeHtml(m.dietNotes)}</div>` : ''}
                                         ${(perms.canViewMedicalNotes && m.medicalNotes) ? `<div style="color:#C62828; font-size:12px; margin-top:2px;">💊 Medisch: ${escapeHtml(m.medicalNotes)}</div>` : ''}
                                     </div>
                                 `).join('')}
                             </div>
-                        ` : `<p style="color:#888;">${perms.canViewScoutDetailsAndAllergies ? 'Nog geen individuele leden ingelezen voor deze PaRoBa.' : 'Scout-details zijn afgeschermd voor jouw rol.'}</p>`}
+                        ` : `<p style="opacity:0.7;">${perms && perms.canViewScoutDetailsAndAllergies ? 'Nog geen individuele leden ingelezen voor deze PaRoBa.' : 'Scout-details zijn afgeschermd voor jouw rol.'}</p>`}
 
                         <button class="btn-primary" style="margin-top:20px;" onclick="closePatrolModal()">Sluiten</button>
                     </div>
