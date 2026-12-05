@@ -444,7 +444,7 @@ fun RankedPatrolCard(
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    val groupText = listOf(item.patrol.subcamp, item.patrol.scoutingGroup, item.patrol.city)
+                    val groupText = listOf(item.patrol.scoutingGroup, item.patrol.city)
                         .filter { it.isNotBlank() }
                         .joinToString(" • ")
 
