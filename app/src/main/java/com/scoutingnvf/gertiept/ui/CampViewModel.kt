@@ -175,7 +175,7 @@ class CampViewModel : ViewModel() {
 
     private fun syncDeviceStatsToFirestore() {
         val now = System.currentTimeMillis()
-        if (now - lastSyncDeviceStatsTime < 5000L) return
+        if (now - lastSyncDeviceStatsTime < 30000L) return
         lastSyncDeviceStatsTime = now
 
         val edId = _activeEditionId.value
@@ -841,7 +841,6 @@ class CampViewModel : ViewModel() {
                 edRef.collection("deviceStats").addSnapshotListener { snapshot, error ->
                     if (error != null || snapshot == null) return@addSnapshotListener
                     try {
-                        processSnapshotReads(snapshot)
                         val list = snapshot.toObjects(DeviceStats::class.java)
                         _allDeviceStats.value = list
                     } catch (_: Exception) {}

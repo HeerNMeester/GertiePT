@@ -348,6 +348,42 @@
             return `hsl(${hue}, 80%, 45%)`;
         }
 
+        let webReadsCount = 0;
+        let webWritesCount = 0;
+        let lastWebStatsSync = 0;
+
+        function trackWebRead(count = 1) {
+            webReadsCount += count;
+            syncWebDeviceStats();
+        }
+
+        function trackWebWrite(count = 1) {
+            webWritesCount += count;
+            syncWebDeviceStats();
+        }
+
+        function syncWebDeviceStats() {
+            const now = Date.now();
+            if (now - lastWebStatsSync < 30000) return;
+            lastWebStatsSync = now;
+
+            const edId = activeEditionId || (allEditions[0] && allEditions[0].id);
+            if (!edId || !currentUser) return;
+            const deviceId = "web_" + (currentUser.id || "guest").slice(0, 12);
+            const name = currentUser.name || "Web Browser";
+            const role = currentUser.role || "";
+            const deviceName = role ? `${name} (${role} - Web)` : `${name} (Web)`;
+
+            db.collection("editions").doc(edId)
+              .collection("deviceStats").doc(deviceId).set({
+                  id: deviceId,
+                  deviceName: deviceName,
+                  readsCount: webReadsCount,
+                  writesCount: webWritesCount,
+                  lastUpdatedTimestamp: now
+              }).catch(() => {});
+        }
+
         function checkLswWarnings(patrol) {
             const warnings = [];
             if (!patrol) return warnings;
