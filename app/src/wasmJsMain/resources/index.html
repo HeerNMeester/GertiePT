@@ -646,9 +646,16 @@
         function getUserPermission() {
             if (!currentUser || !currentUser.approved) return null;
             if (currentUser.isAdmin) return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: true, canViewJury: true, canViewAdmin: true };
-            const p = rolePermissions.find(r => r.roleName === currentUser.role);
+            const p = rolePermissions.find(r => (r.roleName || '').trim().toLowerCase() === (currentUser.role || '').trim().toLowerCase());
             if (p) return p;
-            return { canViewProgram: true, canViewPatrols: false, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: false, canViewAdmin: false };
+
+            const r = (currentUser.role || '').toLowerCase();
+            if (r.includes("organisatie")) return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: true, canViewJury: true, canViewAdmin: true };
+            if (r.includes("subkamp")) return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: true, canViewJury: true, canViewAdmin: false };
+            if (r.includes("kook")) return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: false, canViewJury: false, canViewAdmin: false };
+            if (r.includes("jury")) return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: true, canViewAdmin: false };
+
+            return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: true, canViewAdmin: false };
         }
 
         function mapAuthErrorWeb(err) {
@@ -1931,7 +1938,7 @@
                     <div class="card" style="background:#E3F2FD; border:1px solid #BBDEFB; margin-bottom:16px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                             <h3 style="margin:0; color:#1565C0;">🔥 Firebase Request Teller (${activeDevices} toestellen)</h3>
-                            <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="render()">
+                            <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="refreshFirebaseStatsWeb()">
                                 <span class="material-icons" style="font-size:16px;">refresh</span> Verversen
                             </button>
                         </div>
@@ -2115,6 +2122,17 @@
             db.collection("systemConfig").doc("activeEdition").set({ activeEditionId: newId })
                 .then(() => alert("Kamp succesvol geschakeld voor alle gebruikers!"))
                 .catch(err => alert("Fout bij schakelen: " + err.message));
+        }
+
+        function refreshFirebaseStatsWeb() {
+            if (!activeEditionId) return;
+            db.collection("editions").doc(activeEditionId).collection("deviceStats").get()
+                .then(snap => {
+                    allDeviceStats = [];
+                    snap.forEach(doc => allDeviceStats.push(doc.data()));
+                    render();
+                })
+                .catch(e => alert("Fout bij verversen: " + e.message));
         }
 
         function toggleLeaderboardWeb(visible) {
