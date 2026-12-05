@@ -817,26 +817,42 @@
                 })
             );
 
-                editionUnsubs.push(
-                    edRef.collection("momentScores").onSnapshot(snap => {
-                        snap.forEach(doc => {
-                            const ms = doc.data();
-                            if (ms && ms.pointsMap) {
-                                Object.keys(ms.pointsMap).forEach(aspectId => {
-                                    const scoreId = `${ms.id}_${aspectId}`;
-                                    const entry = {
-                                        id: scoreId, patrolId: ms.patrolId, aspectId: aspectId, judgeName: ms.judgeName,
-                                        points: ms.pointsMap[aspectId], notes: (ms.notesMap && ms.notesMap[aspectId]) || "",
-                                        timestamp: ms.timestamp || Date.now(), firstSavedTimestamp: ms.firstSavedTimestamp || Date.now()
-                                    };
-                                    const idx = scores.findIndex(s => s.id === scoreId || (s.patrolId === ms.patrolId && s.aspectId === aspectId && s.judgeName === ms.judgeName));
-                                    if (idx >= 0) scores[idx] = entry; else scores.push(entry);
-                                });
-                            }
-                        });
-                        render();
-                    })
-                );
+            // Individual Scores collection
+            editionUnsubs.push(
+                edRef.collection("scores").onSnapshot(snap => {
+                    snap.forEach(doc => {
+                        const s = doc.data();
+                        if (s && s.patrolId && s.aspectId) {
+                            const scoreId = s.id || `${s.patrolId}_${s.aspectId}_${s.judgeName}`;
+                            const idx = scores.findIndex(existing => existing.id === scoreId || (existing.patrolId === s.patrolId && existing.aspectId === s.aspectId && existing.judgeName === s.judgeName));
+                            if (idx >= 0) scores[idx] = s; else scores.push(s);
+                        }
+                    });
+                    render();
+                })
+            );
+
+            // Moment Scores collection
+            editionUnsubs.push(
+                edRef.collection("momentScores").onSnapshot(snap => {
+                    snap.forEach(doc => {
+                        const ms = doc.data();
+                        if (ms && ms.pointsMap) {
+                            Object.keys(ms.pointsMap).forEach(aspectId => {
+                                const scoreId = `${ms.id}_${aspectId}`;
+                                const entry = {
+                                    id: scoreId, patrolId: ms.patrolId, aspectId: aspectId, judgeName: ms.judgeName,
+                                    points: ms.pointsMap[aspectId], notes: (ms.notesMap && ms.notesMap[aspectId]) || "",
+                                    timestamp: ms.timestamp || Date.now(), firstSavedTimestamp: ms.firstSavedTimestamp || Date.now()
+                                };
+                                const idx = scores.findIndex(s => s.id === scoreId || (s.patrolId === ms.patrolId && s.aspectId === aspectId && s.judgeName === ms.judgeName));
+                                if (idx >= 0) scores[idx] = entry; else scores.push(entry);
+                            });
+                        }
+                    });
+                    render();
+                })
+            );
 
                 editionUnsubs.push(
                     edRef.collection("data").doc("weights").onSnapshot(doc => {
@@ -1341,7 +1357,15 @@
         function getScoreForWeb(patrolId, aspectId) {
             if (!patrolId || !aspectId) return null;
             const judge = currentUser ? currentUser.name : null;
-            const matching = scores.filter(s => s.patrolId === patrolId && s.aspectId === aspectId);
+            const cleanP = (patrolId || "").replace(/\D/g, "");
+
+            const matching = scores.filter(s => {
+                if (!s || s.aspectId !== aspectId) return false;
+                if (s.patrolId === patrolId) return true;
+                const cleanS = (s.patrolId || "").replace(/\D/g, "");
+                return cleanP && cleanS && cleanP === cleanS;
+            });
+
             if (matching.length === 0) return null;
 
             if (judge) {
@@ -1430,6 +1454,36 @@
             }
         }
 
+        function getPatrolScoreTotal(patrol) {
+            if (!patrol) return 0;
+
+            if (calculatedSummary && calculatedSummary.scoresMap) {
+                if (calculatedSummary.scoresMap[patrol.id] !== undefined) {
+                    return calculatedSummary.scoresMap[patrol.id];
+                }
+                const cleanNum = (patrol.number || "").replace(/\D/g, "");
+                if (cleanNum) {
+                    const matchingKey = Object.keys(calculatedSummary.scoresMap).find(k => {
+                        const cleanK = k.replace(/\D/g, "");
+                        return cleanK && cleanK === cleanNum;
+                    });
+                    if (matchingKey && calculatedSummary.scoresMap[matchingKey] !== undefined) {
+                        return calculatedSummary.scoresMap[matchingKey];
+                    }
+                }
+            }
+
+            const cleanP = (patrol.number || patrol.id || "").replace(/\D/g, "");
+            const matchingScores = scores.filter(s => {
+                if (!s || !s.patrolId) return false;
+                if (s.patrolId === patrol.id) return true;
+                const cleanS = (s.patrolId || "").replace(/\D/g, "");
+                return cleanP && cleanS && cleanP === cleanS;
+            });
+
+            return matchingScores.reduce((sum, s) => sum + (s.points || 0), 0);
+        }
+
         function renderLeaderboard(wrapper) {
             const perms = getUserPermission();
             if(!perms || !perms.canViewJury) { wrapper.innerHTML += `<div class="card">Geen toegang tot klassement.</div>`; return; }
@@ -1451,10 +1505,7 @@
             }
 
             const ranked = currentPatrols.map(p => {
-                let total = 0;
-                if (calculatedSummary.timestamp > 0 && calculatedSummary.scoresMap && calculatedSummary.scoresMap[p.id]) {
-                    total = calculatedSummary.scoresMap[p.id];
-                }
+                const total = getPatrolScoreTotal(p);
                 return { patrol: p, points: total };
             }).sort((a,b) => b.points - a.points);
 
