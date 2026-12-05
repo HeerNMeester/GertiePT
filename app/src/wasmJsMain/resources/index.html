@@ -799,7 +799,7 @@
             });
         }
 
-        function navigate(tab) {
+        function switchTab(tab) {
             currentTab = tab;
             if (tab !== 'scoring') selectedMoment = null;
             if (tab !== 'key') isKeyEditing = false;
@@ -818,21 +818,21 @@
             let html = '';
 
             if (perms.canViewJury) {
-                html += `<div class="nav-item ${currentTab==='scoring'?'active':''}" onclick="navigate('scoring')"><span class="material-icons">how_to_vote</span>Scoren</div>`;
-                html += `<div class="nav-item ${currentTab==='leaderboard'?'active':''}" onclick="navigate('leaderboard')"><span class="material-icons">emoji_events</span>Klassement</div>`;
-                html += `<div class="nav-item ${currentTab==='key'?'active':''}" onclick="navigate('key')"><span class="material-icons">vpn_key</span>Sleutel</div>`;
+                html += `<div class="nav-item ${currentTab==='scoring'?'active':''}" onclick="switchTab('scoring')"><span class="material-icons">how_to_vote</span>Scoren</div>`;
+                html += `<div class="nav-item ${currentTab==='leaderboard'?'active':''}" onclick="switchTab('leaderboard')"><span class="material-icons">emoji_events</span>Klassement</div>`;
+                html += `<div class="nav-item ${currentTab==='key'?'active':''}" onclick="switchTab('key')"><span class="material-icons">vpn_key</span>Sleutel</div>`;
             }
             if (perms.canViewProgram) {
-                html += `<div class="nav-item ${currentTab==='program'?'active':''}" onclick="navigate('program')"><span class="material-icons">view_agenda</span>Draaiboek</div>`;
+                html += `<div class="nav-item ${currentTab==='program'?'active':''}" onclick="switchTab('program')"><span class="material-icons">view_agenda</span>Draaiboek</div>`;
             }
             if (perms.canViewPatrols) {
-                html += `<div class="nav-item ${currentTab==='patrols'?'active':''}" onclick="navigate('patrols')"><span class="material-icons">groups</span>PaRoBa's</div>`;
+                html += `<div class="nav-item ${currentTab==='patrols'?'active':''}" onclick="switchTab('patrols')"><span class="material-icons">groups</span>PaRoBa's</div>`;
             }
             if (perms.canViewScoutDetailsAndAllergies || (currentUser.role || '').toLowerCase().includes("kook")) {
-                html += `<div class="nav-item ${currentTab==='kitchen'?'active':''}" onclick="navigate('kitchen')"><span class="material-icons">soup_kitchen</span>Kookstaf</div>`;
+                html += `<div class="nav-item ${currentTab==='kitchen'?'active':''}" onclick="switchTab('kitchen')"><span class="material-icons">soup_kitchen</span>Kookstaf</div>`;
             }
             if (perms.canViewAdmin) {
-                html += `<div class="nav-item ${currentTab==='admin'?'active':''}" onclick="navigate('admin')"><span class="material-icons">admin_panel_settings</span>Beheer</div>`;
+                html += `<div class="nav-item ${currentTab==='admin'?'active':''}" onclick="switchTab('admin')"><span class="material-icons">admin_panel_settings</span>Beheer</div>`;
             }
             nav.innerHTML = html;
         }
@@ -1702,16 +1702,20 @@
             if(!perms.canViewAdmin) { wrapper.innerHTML += `<div class="card">Geen beheerdersrechten.</div>`; return; }
 
             const activeEd = allEditions.find(e => e.id === activeEditionId);
-            const todayStr = new Date().toISOString().slice(0, 10);
-            const todayDeviceStats = allDeviceStats.filter(d => {
-                if (!d.lastUpdatedTimestamp) return false;
-                const dDateStr = new Date(d.lastUpdatedTimestamp).toISOString().slice(0, 10);
-                return dDateStr === todayStr;
-            });
+            let statsToDisplay = allDeviceStats;
+            if (allDeviceStats.length > 0) {
+                const todayStr = new Date().toLocaleDateString('sv');
+                const filtered = allDeviceStats.filter(d => {
+                    if (!d.lastUpdatedTimestamp) return false;
+                    const dDateStr = new Date(d.lastUpdatedTimestamp).toLocaleDateString('sv');
+                    return dDateStr === todayStr;
+                });
+                if (filtered.length > 0) statsToDisplay = filtered;
+            }
 
-            let totalWebReads = todayDeviceStats.reduce((sum, d) => sum + (d.readsCount || 0), 0);
-            let totalWebWrites = todayDeviceStats.reduce((sum, d) => sum + (d.writesCount || 0), 0);
-            let activeDevices = todayDeviceStats.length || 1;
+            let totalWebReads = statsToDisplay.reduce((sum, d) => sum + (d.readsCount || 0), 0);
+            let totalWebWrites = statsToDisplay.reduce((sum, d) => sum + (d.writesCount || 0), 0);
+            let activeDevices = statsToDisplay.length || 1;
 
             let html = `
                 <h2>🛡️ Beheerderspaneel</h2>
