@@ -16,6 +16,7 @@
     <!-- Firebase SDKs -->
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 
     <style>
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -182,6 +183,26 @@
         };
         firebase.initializeApp(firebaseConfig);
         const db = firebase.firestore();
+        const auth = firebase.auth();
+
+        const BOOTSTRAP_ADMIN_EMAILS = ['rsw@scoutingnvf.nl', 'secretaris@scoutingnvf.nl'];
+        const TEAM_ROLES = [
+            'OrganisatieTeam',
+            'Spelteam',
+            'Theaterteam',
+            'Hiketeam',
+            'JuryTeam',
+            'Subkampleiding',
+            'Kookstaf',
+            'Handjes'
+        ];
+
+        let authState = 'loading'; // 'loading' | 'signedOut' | 'needsVerification' | 'pendingApproval' | 'authenticated'
+        let firebaseUser = null;
+        let authMode = 'login'; // 'login' | 'register'
+        let authError = '';
+        let authInfo = '';
+        let authBusy = false;
 
         let currentUser = null;
         let activeEditionId = "";
@@ -200,6 +221,7 @@
         let calculatedSummary = { scoresMap: {}, timestamp: 0 };
 
         let currentTab = 'program';
+        let hasSetInitialTab = false;
         let selectedMoment = null;
         let selectedPatrolIdWeb = null;
         let isKeyEditing = false;
@@ -219,167 +241,510 @@
         let latestReminder = null;
         let notifInterval = null;
 
+        let userDocUnsub = null;
+        let globalUnsubs = [];
+        let editionUnsubs = [];
+        let lastGlobalIsAdmin = null;
+        let lastEditionListeningId = null;
+        let lastEditionListeningUid = null;
+
+        function escapeHtml(value) {
+            if (value === null || value === undefined) return '';
+            return String(value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function sanitizeHttpUrl(url) {
+            if (!url || typeof url !== 'string') return '';
+            const trimmed = url.trim();
+            return /^https?:\/\//i.test(trimmed) ? trimmed : '';
+        }
+
+        function getTeamColorHexNumber(role) {
+            const r = (role || '').toLowerCase();
+            if (r.includes('organisatie')) return 0xFFD32F2F;
+            if (r.includes('spel')) return 0xFF1976D2;
+            if (r.includes('theater')) return 0xFF7B1FA2;
+            if (r.includes('hike')) return 0xFF388E3C;
+            if (r.includes('jury')) return 0xFFFBC02D;
+            if (r.includes('subkamp')) return 0xFFE65100;
+            if (r.includes('kook')) return 0xFF5D4037;
+            return 0xFF00796B;
+        }
+
+        function clearEditionListeners() {
+            editionUnsubs.forEach(u => { try { u(); } catch(e){} });
+            editionUnsubs = [];
+            lastEditionListeningId = null;
+            lastEditionListeningUid = null;
+        }
+
+        function clearGlobalAndEditionListeners() {
+            globalUnsubs.forEach(u => { try { u(); } catch(e){} });
+            globalUnsubs = [];
+            lastGlobalIsAdmin = null;
+            clearEditionListeners();
+        }
+
+        function clearAllDataAndListeners() {
+            if (userDocUnsub) { try { userDocUnsub(); } catch(e){} userDocUnsub = null; }
+            clearGlobalAndEditionListeners();
+            currentUser = null;
+            hasSetInitialTab = false;
+            users = [];
+            allEditions = [];
+            patrols = [];
+            aspects = [];
+            scores = [];
+            programs = [];
+            subcamps = [];
+            categoryWeights = [];
+            auditLogs = [];
+            allDeviceStats = [];
+            calculatedSummary = { scoresMap: {}, timestamp: 0 };
+        }
+
         window.addEventListener('DOMContentLoaded', () => {
-            loadSession();
-            startFirebaseListeners();
+            // Verwijder verouderde onveilige lokale sessie-opslag
+            localStorage.removeItem('gertie_user');
+            auth.onAuthStateChanged(fbUser => {
+                handleFirebaseAuthChange(fbUser);
+            });
             if ("Notification" in window && Notification.permission !== "granted" && Notification.permission !== "denied") {
                 Notification.requestPermission();
             }
         });
 
-        function loadSession() {
-            const saved = localStorage.getItem('gertie_user');
-            if (saved) {
-                try { currentUser = JSON.parse(saved); } catch(e){}
+        function handleFirebaseAuthChange(fbUser) {
+            firebaseUser = fbUser;
+            if (!fbUser) {
+                clearAllDataAndListeners();
+                if (notifInterval) { clearInterval(notifInterval); notifInterval = null; }
+                authState = 'signedOut';
+                render();
+                return;
             }
+
+            const email = (fbUser.email || '').trim();
+            const isBootstrap = BOOTSTRAP_ADMIN_EMAILS.includes(email.toLowerCase());
+
+            if (isBootstrap && !fbUser.emailVerified) {
+                clearGlobalAndEditionListeners();
+                currentUser = null;
+                authState = 'needsVerification';
+                render();
+                return;
+            }
+
+            if (userDocUnsub) { try { userDocUnsub(); } catch(e){} }
+            userDocUnsub = db.collection("users").doc(fbUser.uid).onSnapshot(doc => {
+                if (!doc.exists) {
+                    if (isBootstrap && fbUser.emailVerified) {
+                        const bootstrapProfile = {
+                            id: fbUser.uid,
+                            name: fbUser.displayName || 'OrganisatieTeam',
+                            email: email,
+                            role: 'OrganisatieTeam',
+                            isAdmin: true,
+                            isJury: true,
+                            approved: true,
+                            avatarColorHex: getTeamColorHexNumber('OrganisatieTeam')
+                        };
+                        db.collection("users").doc(fbUser.uid).set(bootstrapProfile);
+                        return;
+                    }
+                    if (!fbUser.emailVerified) {
+                        authState = 'needsVerification';
+                        render();
+                    } else {
+                        const pendingProfile = {
+                            id: fbUser.uid,
+                            name: fbUser.displayName || email.split('@')[0],
+                            email: email,
+                            role: 'Handjes',
+                            isAdmin: false,
+                            isJury: false,
+                            approved: false,
+                            avatarColorHex: getTeamColorHexNumber('Handjes')
+                        };
+                        db.collection("users").doc(fbUser.uid).set(pendingProfile);
+                        currentUser = pendingProfile;
+                        authState = 'pendingApproval';
+                        render();
+                    }
+                    return;
+                }
+
+                const profile = Object.assign({ id: fbUser.uid }, doc.data());
+
+                if (isBootstrap && fbUser.emailVerified && (!profile.isAdmin || !profile.approved)) {
+                    db.collection("users").doc(fbUser.uid).set(Object.assign({}, profile, {
+                        email: email,
+                        role: 'OrganisatieTeam',
+                        isAdmin: true,
+                        isJury: true,
+                        approved: true,
+                        avatarColorHex: getTeamColorHexNumber('OrganisatieTeam')
+                    }));
+                    return;
+                }
+
+                if (!fbUser.emailVerified && !profile.approved) {
+                    clearGlobalAndEditionListeners();
+                    currentUser = null;
+                    authState = 'needsVerification';
+                    render();
+                    return;
+                }
+
+                if (!profile.approved && !(isBootstrap && fbUser.emailVerified)) {
+                    clearGlobalAndEditionListeners();
+                    currentUser = profile;
+                    authState = 'pendingApproval';
+                    render();
+                    return;
+                }
+
+                currentUser = profile;
+                authState = 'authenticated';
+                authError = '';
+                authInfo = '';
+
+                startFirebaseListeners(!!profile.isAdmin);
+                if (!hasSetInitialTab) {
+                    const perms = getUserPermission();
+                    currentTab = (perms && perms.canViewJury) ? 'scoring' : 'program';
+                    hasSetInitialTab = true;
+                }
+                startNotificationChecker();
+                render();
+            }, err => {
+                if (!fbUser.emailVerified) {
+                    authState = 'needsVerification';
+                } else {
+                    authError = 'Kan profiel niet laden: ' + err.message;
+                }
+                render();
+            });
         }
 
-        function startFirebaseListeners() {
-            db.collection("users").onSnapshot(snap => {
-                users = [];
-                snap.forEach(doc => users.push(doc.data()));
-                render();
-            });
+        function startFirebaseListeners(isAdmin) {
+            if (lastGlobalIsAdmin === isAdmin && globalUnsubs.length > 0) return;
+            clearGlobalAndEditionListeners();
+            lastGlobalIsAdmin = isAdmin;
 
-            db.collection("rolePermissions").onSnapshot(snap => {
-                rolePermissions = [];
-                snap.forEach(doc => rolePermissions.push(doc.data()));
-                render();
-            });
+            if (isAdmin) {
+                globalUnsubs.push(
+                    db.collection("users").onSnapshot(snap => {
+                        users = [];
+                        snap.forEach(doc => users.push(doc.data()));
+                        render();
+                    })
+                );
+            } else {
+                users = currentUser ? [currentUser] : [];
+            }
 
-            db.collection("editions").onSnapshot(snap => {
-                allEditions = [];
-                snap.forEach(doc => allEditions.push(doc.data()));
-                if(currentTab === 'admin') render();
-            });
+            globalUnsubs.push(
+                db.collection("rolePermissions").onSnapshot(snap => {
+                    rolePermissions = [];
+                    snap.forEach(doc => rolePermissions.push(doc.data()));
+                    if (authState === 'authenticated' && !hasSetInitialTab) {
+                        const perms = getUserPermission();
+                        currentTab = (perms && perms.canViewJury) ? 'scoring' : 'program';
+                        hasSetInitialTab = true;
+                    }
+                    render();
+                })
+            );
 
-            db.collection("systemConfig").doc("activeEdition").onSnapshot(doc => {
-                if (doc.exists) {
-                    activeEditionId = doc.data().activeEditionId;
-                    listenActiveEdition(activeEditionId);
-                } else {
-                    activeEditionId = "2027";
-                    listenActiveEdition(activeEditionId);
-                }
-            });
+            globalUnsubs.push(
+                db.collection("editions").onSnapshot(snap => {
+                    allEditions = [];
+                    snap.forEach(doc => allEditions.push(doc.data()));
+                    if (!activeEditionId && allEditions.length > 0) {
+                        activeEditionId = allEditions[0].id;
+                        listenActiveEdition(activeEditionId);
+                    }
+                    render();
+                })
+            );
+
+            globalUnsubs.push(
+                db.collection("systemConfig").doc("activeEdition").onSnapshot(doc => {
+                    if (doc.exists && doc.data().activeEditionId) {
+                        activeEditionId = doc.data().activeEditionId;
+                        listenActiveEdition(activeEditionId);
+                    }
+                })
+            );
         }
 
         function listenActiveEdition(edId) {
-            if (!edId) return;
+            if (!edId || !currentUser || !currentUser.approved) return;
+            if (lastEditionListeningId === edId && lastEditionListeningUid === currentUser.id && editionUnsubs.length > 0) return;
+            clearEditionListeners();
+            lastEditionListeningId = edId;
+            lastEditionListeningUid = currentUser.id;
+
             const edRef = db.collection("editions").doc(edId);
-            const perms = getUserPermission() || { canViewProgram: true, canViewPatrols: true, canViewJury: false, canViewAdmin: false };
+            const perms = getUserPermission() || { canViewProgram: false, canViewPatrols: false, canViewJury: false, canViewAdmin: false };
 
             // Subkampen
-            edRef.collection("data").doc("subcamps").onSnapshot(doc => {
-                if (doc.exists && doc.data().list && doc.data().list.length > 0) { subcamps = doc.data().list; render(); }
-            });
-            edRef.collection("subcamps").onSnapshot(snap => {
-                if (subcamps.length === 0) { subcamps = []; snap.forEach(d => subcamps.push(d.data())); render(); }
-            });
+            editionUnsubs.push(
+                edRef.collection("data").doc("subcamps").onSnapshot(doc => {
+                    if (doc.exists && doc.data().list && doc.data().list.length > 0) { subcamps = doc.data().list; render(); }
+                })
+            );
+            editionUnsubs.push(
+                edRef.collection("subcamps").onSnapshot(snap => {
+                    if (subcamps.length === 0) { subcamps = []; snap.forEach(d => subcamps.push(d.data())); render(); }
+                })
+            );
 
             // PaRoBa's
-            if (perms.canViewPatrols || perms.canViewScoutDetailsAndAllergies || perms.canViewJury || (currentUser && currentUser.role.toLowerCase().includes("kook"))) {
-                edRef.collection("patrols").onSnapshot(snap => { patrols = []; snap.forEach(doc => patrols.push(doc.data())); render(); });
+            if (perms.canViewPatrols || perms.canViewScoutDetailsAndAllergies || perms.canViewJury || (currentUser && (currentUser.role || '').toLowerCase().includes("kook"))) {
+                editionUnsubs.push(
+                    edRef.collection("patrols").onSnapshot(snap => { patrols = []; snap.forEach(doc => patrols.push(doc.data())); render(); })
+                );
             } else { patrols = []; }
 
             // Programma (Draaiboek)
             if (perms.canViewProgram) {
-                edRef.collection("data").doc("schedule").onSnapshot(doc => {
-                    if (doc.exists && doc.data().list && doc.data().list.length > 0) { programs = doc.data().list; render(); }
-                });
-                edRef.collection("programs").onSnapshot(snap => {
-                    if (programs.length === 0) { programs = []; snap.forEach(d => programs.push(d.data())); render(); }
-                });
+                editionUnsubs.push(
+                    edRef.collection("data").doc("schedule").onSnapshot(doc => {
+                        if (doc.exists && doc.data().list && doc.data().list.length > 0) { programs = doc.data().list; render(); }
+                    })
+                );
+                editionUnsubs.push(
+                    edRef.collection("programs").onSnapshot(snap => {
+                        if (programs.length === 0) { programs = []; snap.forEach(d => programs.push(d.data())); render(); }
+                    })
+                );
             } else { programs = []; }
 
             // Jury data (Aspecten, Scores, Sleutel)
             if (perms.canViewJury) {
-                edRef.collection("data").doc("aspects").onSnapshot(doc => {
-                    if (doc.exists && doc.data().list && doc.data().list.length > 0) { aspects = doc.data().list; render(); }
-                });
-                edRef.collection("aspects").onSnapshot(snap => {
-                    if (aspects.length === 0) { aspects = []; snap.forEach(d => aspects.push(d.data())); render(); }
-                });
+                editionUnsubs.push(
+                    edRef.collection("data").doc("aspects").onSnapshot(doc => {
+                        if (doc.exists && doc.data().list && doc.data().list.length > 0) { aspects = doc.data().list; render(); }
+                    })
+                );
+                editionUnsubs.push(
+                    edRef.collection("aspects").onSnapshot(snap => {
+                        if (aspects.length === 0) { aspects = []; snap.forEach(d => aspects.push(d.data())); render(); }
+                    })
+                );
 
-                edRef.collection("momentScores").onSnapshot(snap => {
-                    snap.forEach(doc => {
-                        const ms = doc.data();
-                        if (ms && ms.pointsMap) {
-                            Object.keys(ms.pointsMap).forEach(aspectId => {
-                                const scoreId = `${ms.id}_${aspectId}`;
-                                const entry = {
-                                    id: scoreId, patrolId: ms.patrolId, aspectId: aspectId, judgeName: ms.judgeName,
-                                    points: ms.pointsMap[aspectId], notes: (ms.notesMap && ms.notesMap[aspectId]) || "",
-                                    timestamp: ms.timestamp || Date.now(), firstSavedTimestamp: ms.firstSavedTimestamp || Date.now()
-                                };
-                                const idx = scores.findIndex(s => s.id === scoreId || (s.patrolId === ms.patrolId && s.aspectId === aspectId && s.judgeName === ms.judgeName));
-                                if (idx >= 0) scores[idx] = entry; else scores.push(entry);
-                            });
-                        }
-                    });
-                    render();
-                });
+                editionUnsubs.push(
+                    edRef.collection("momentScores").onSnapshot(snap => {
+                        snap.forEach(doc => {
+                            const ms = doc.data();
+                            if (ms && ms.pointsMap) {
+                                Object.keys(ms.pointsMap).forEach(aspectId => {
+                                    const scoreId = `${ms.id}_${aspectId}`;
+                                    const entry = {
+                                        id: scoreId, patrolId: ms.patrolId, aspectId: aspectId, judgeName: ms.judgeName,
+                                        points: ms.pointsMap[aspectId], notes: (ms.notesMap && ms.notesMap[aspectId]) || "",
+                                        timestamp: ms.timestamp || Date.now(), firstSavedTimestamp: ms.firstSavedTimestamp || Date.now()
+                                    };
+                                    const idx = scores.findIndex(s => s.id === scoreId || (s.patrolId === ms.patrolId && s.aspectId === aspectId && s.judgeName === ms.judgeName));
+                                    if (idx >= 0) scores[idx] = entry; else scores.push(entry);
+                                });
+                            }
+                        });
+                        render();
+                    })
+                );
 
-                edRef.collection("data").doc("weights").onSnapshot(doc => {
-                    if (doc.exists && doc.data().list && doc.data().list.length > 0) { categoryWeights = doc.data().list; render(); }
-                });
-                edRef.collection("categoryWeights").onSnapshot(snap => {
-                    if (categoryWeights.length === 0) { categoryWeights = []; snap.forEach(d => categoryWeights.push(d.data())); render(); }
-                });
+                editionUnsubs.push(
+                    edRef.collection("data").doc("weights").onSnapshot(doc => {
+                        if (doc.exists && doc.data().list && doc.data().list.length > 0) { categoryWeights = doc.data().list; render(); }
+                    })
+                );
+                editionUnsubs.push(
+                    edRef.collection("categoryWeights").onSnapshot(snap => {
+                        if (categoryWeights.length === 0) { categoryWeights = []; snap.forEach(d => categoryWeights.push(d.data())); render(); }
+                    })
+                );
 
-                edRef.collection("calculatedState").doc("summary").onSnapshot(doc => {
-                    if (doc.exists) calculatedSummary = doc.data();
-                    render();
-                });
+                editionUnsubs.push(
+                    edRef.collection("calculatedState").doc("summary").onSnapshot(doc => {
+                        if (doc.exists) calculatedSummary = doc.data();
+                        render();
+                    })
+                );
             } else { aspects = []; scores = []; categoryWeights = []; calculatedSummary = { scoresMap: {}, timestamp: 0 }; }
 
-            // Audit Logs
+            // Audit Logs & Device Stats ALLEEN voor admins
             if (perms.canViewAdmin) {
-                edRef.collection("auditLogs").onSnapshot(snap => {
-                    auditLogs = []; snap.forEach(doc => auditLogs.push(doc.data()));
-                    auditLogs.sort((a,b) => b.newSavedTimestamp - a.newSavedTimestamp);
-                    if(currentTab === 'admin') render();
-                });
-            } else { auditLogs = []; }
-
-            // Device Stats
-            edRef.collection("deviceStats").onSnapshot(snap => {
-                allDeviceStats = []; snap.forEach(doc => allDeviceStats.push(doc.data()));
-                if(currentTab === 'admin') render();
-            });
+                editionUnsubs.push(
+                    edRef.collection("auditLogs").onSnapshot(snap => {
+                        auditLogs = []; snap.forEach(doc => auditLogs.push(doc.data()));
+                        auditLogs.sort((a,b) => b.newSavedTimestamp - a.newSavedTimestamp);
+                        if(currentTab === 'admin') render();
+                    })
+                );
+                editionUnsubs.push(
+                    edRef.collection("deviceStats").onSnapshot(snap => {
+                        allDeviceStats = []; snap.forEach(doc => allDeviceStats.push(doc.data()));
+                        if(currentTab === 'admin') render();
+                    })
+                );
+            } else { auditLogs = []; allDeviceStats = []; }
         }
 
         function getUserPermission() {
-            if (!currentUser) return null;
+            if (!currentUser || !currentUser.approved) return null;
             if (currentUser.isAdmin) return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: true, canViewJury: true, canViewAdmin: true };
             const p = rolePermissions.find(r => r.roleName === currentUser.role);
             if (p) return p;
-            return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: false, canViewAdmin: false };
+            return { canViewProgram: true, canViewPatrols: false, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: false, canViewAdmin: false };
         }
 
-        function login(userId, pin) {
-            const user = users.find(u => u.id === userId);
-            if (!user) return alert("Gebruiker niet gevonden");
-            if (user.pin !== pin.trim()) return alert("Onjuiste pincode!");
-
-            currentUser = user;
-            localStorage.setItem('gertie_user', JSON.stringify(user));
-
-            const perms = getUserPermission();
-            currentTab = perms.canViewJury ? 'scoring' : 'program';
-
-            startNotificationChecker();
-            if ("Notification" in window && Notification.permission !== "granted") {
-                Notification.requestPermission();
+        function mapAuthErrorWeb(err) {
+            const code = err && err.code ? err.code : '';
+            if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/invalid-login-credentials') {
+                return 'E-mailadres of wachtwoord is onjuist.';
             }
-            render();
+            if (code === 'auth/user-not-found') return 'Geen account gevonden voor dit e-mailadres.';
+            if (code === 'auth/email-already-in-use') return 'Er bestaat al een account met dit e-mailadres.';
+            if (code === 'auth/invalid-email') return 'Ongeldig e-mailadres.';
+            if (code === 'auth/weak-password') return 'Wachtwoord moet minimaal 6 tekens bevatten.';
+            if (code === 'auth/too-many-requests') return 'Te veel pogingen. Probeer het later opnieuw.';
+            return (err && err.message) || 'Authenticatie mislukt.';
+        }
+
+        function loginWithEmailWeb() {
+            const email = (document.getElementById('emailInput')?.value || '').trim();
+            const password = document.getElementById('passwordInput')?.value || '';
+            if (!email || !password) {
+                authError = 'Vul je e-mailadres en wachtwoord in.';
+                authInfo = '';
+                render();
+                return;
+            }
+            authBusy = true; authError = ''; authInfo = ''; render();
+            auth.signInWithEmailAndPassword(email, password)
+                .then(res => res.user ? res.user.reload() : null)
+                .then(() => {
+                    authBusy = false;
+                    if (auth.currentUser) handleFirebaseAuthChange(auth.currentUser);
+                })
+                .catch(err => {
+                    authBusy = false;
+                    authError = mapAuthErrorWeb(err);
+                    render();
+                });
+        }
+
+        function registerWithEmailWeb() {
+            const name = (document.getElementById('regNameInput')?.value || '').trim();
+            const email = (document.getElementById('regEmailInput')?.value || '').trim();
+            const role = document.getElementById('regRoleSelect')?.value || 'Handjes';
+            const password = document.getElementById('regPasswordInput')?.value || '';
+            const confirmPw = document.getElementById('regConfirmPasswordInput')?.value || '';
+
+            if (!name) { authError = 'Vul je naam in.'; authInfo = ''; render(); return; }
+            if (!email) { authError = 'Vul een geldig e-mailadres in.'; authInfo = ''; render(); return; }
+            if (password.length < 6) { authError = 'Wachtwoord moet minimaal 6 tekens bevatten.'; authInfo = ''; render(); return; }
+            if (password !== confirmPw) { authError = 'Wachtwoorden komen niet overeen.'; authInfo = ''; render(); return; }
+
+            authBusy = true; authError = ''; authInfo = ''; render();
+            auth.createUserWithEmailAndPassword(email, password)
+                .then(res => {
+                    const fbUser = res.user;
+                    fbUser.sendEmailVerification().catch(() => {});
+                    const isBootstrap = BOOTSTRAP_ADMIN_EMAILS.includes(email.toLowerCase());
+                    if (!isBootstrap) {
+                        return db.collection("users").doc(fbUser.uid).set({
+                            id: fbUser.uid,
+                            name: name,
+                            email: email,
+                            role: role,
+                            isAdmin: false,
+                            isJury: false,
+                            approved: false,
+                            avatarColorHex: getTeamColorHexNumber(role)
+                        });
+                    }
+                })
+                .then(() => {
+                    authBusy = false;
+                    authInfo = 'Account aangemaakt! Controleer je inbox voor de verificatielink.';
+                    if (auth.currentUser) handleFirebaseAuthChange(auth.currentUser);
+                })
+                .catch(err => {
+                    authBusy = false;
+                    authError = mapAuthErrorWeb(err);
+                    render();
+                });
+        }
+
+        function sendPasswordResetWeb() {
+            const email = (document.getElementById('emailInput')?.value || '').trim();
+            if (!email) {
+                authError = 'Vul eerst je e-mailadres in om een resetmail te ontvangen.';
+                authInfo = '';
+                render();
+                return;
+            }
+            authBusy = true; authError = ''; authInfo = ''; render();
+            auth.sendPasswordResetEmail(email)
+                .then(() => {
+                    authBusy = false;
+                    authInfo = `Wachtwoord-resetmail verstuurd naar ${email}.`;
+                    render();
+                })
+                .catch(err => {
+                    authBusy = false;
+                    authError = mapAuthErrorWeb(err);
+                    render();
+                });
+        }
+
+        function resendVerificationWeb() {
+            if (!firebaseUser) return;
+            authBusy = true; authError = ''; authInfo = ''; render();
+            firebaseUser.sendEmailVerification()
+                .then(() => {
+                    authBusy = false;
+                    authInfo = 'Verificatiemail opnieuw verstuurd!';
+                    render();
+                })
+                .catch(err => {
+                    authBusy = false;
+                    authError = mapAuthErrorWeb(err);
+                    render();
+                });
+        }
+
+        function refreshAuthStatusWeb() {
+            if (!firebaseUser) return;
+            authBusy = true; authError = ''; authInfo = ''; render();
+            firebaseUser.reload()
+                .then(() => {
+                    authBusy = false;
+                    handleFirebaseAuthChange(auth.currentUser);
+                })
+                .catch(err => {
+                    authBusy = false;
+                    authError = mapAuthErrorWeb(err);
+                    render();
+                });
         }
 
         function logout() {
-            currentUser = null;
-            localStorage.removeItem('gertie_user');
-            if(notifInterval) clearInterval(notifInterval);
-            render();
+            auth.signOut().then(() => {
+                clearAllDataAndListeners();
+                if (notifInterval) { clearInterval(notifInterval); notifInterval = null; }
+                authState = 'signedOut';
+                render();
+            });
         }
 
         function navigate(tab) {
@@ -527,22 +892,108 @@
             const logoutBtn = document.getElementById('logoutBtn');
             const userNameSpan = document.getElementById('userNameSpan');
 
-            if (!currentUser) {
+            if (authState === 'loading') {
+                logoutBtn.style.display = 'none';
+                renderBottomNav();
+                container.innerHTML = `
+                    <div id="loader">
+                        <div class="spinner"></div>
+                        <b>Sessie controleren...</b>
+                    </div>
+                `;
+                return;
+            }
+
+            if (authState === 'needsVerification') {
+                logoutBtn.style.display = 'none';
+                renderBottomNav();
+                const emailText = escapeHtml(firebaseUser && firebaseUser.email ? firebaseUser.email : '');
+                container.innerHTML = `
+                    <div class="login-box card">
+                        <span class="material-icons" style="font-size:48px; color:#2E7D32;">mark_email_read</span>
+                        <h2 style="margin:8px 0;">E-mailadres bevestigen</h2>
+                        <p style="color:#666; font-size:14px; margin-bottom:16px;">
+                            We hebben een verificatielink gestuurd naar <b>${emailText}</b>. Klik op de link in je mailbox en klik daarna op Status vernieuwen.
+                        </p>
+                        ${authError ? `<div style="color:#C62828; font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authError)}</div>` : ''}
+                        ${authInfo ? `<div style="color:#2E7D32; font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authInfo)}</div>` : ''}
+                        <button class="btn-primary" ${authBusy ? 'disabled' : ''} onclick="refreshAuthStatusWeb()">
+                            <span class="material-icons">refresh</span> Status vernieuwen
+                        </button>
+                        <button class="btn-outlined" style="width:100%; justify-content:center; margin-top:10px;" ${authBusy ? 'disabled' : ''} onclick="resendVerificationWeb()">
+                            Verificatiemail opnieuw sturen
+                        </button>
+                        <button class="btn-outlined" style="width:100%; justify-content:center; margin-top:10px; border-color:#C62828; color:#C62828;" onclick="logout()">
+                            Uitloggen
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            if (authState === 'pendingApproval') {
+                logoutBtn.style.display = 'none';
+                renderBottomNav();
+                const uName = escapeHtml(currentUser ? currentUser.name : '');
+                const uEmail = escapeHtml(currentUser ? currentUser.email : (firebaseUser ? firebaseUser.email : ''));
+                container.innerHTML = `
+                    <div class="login-box card">
+                        <span class="material-icons" style="font-size:48px; color:#E65100;">hourglass_top</span>
+                        <h2 style="margin:8px 0;">Wachten op goedkeuring</h2>
+                        <p style="color:#666; font-size:14px; margin-bottom:16px;">
+                            Je account <b>${uName}</b> (${uEmail}) wacht nog op goedkeuring door het OrganisatieTeam.
+                        </p>
+                        ${authError ? `<div style="color:#C62828; font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authError)}</div>` : ''}
+                        <button class="btn-primary" ${authBusy ? 'disabled' : ''} onclick="refreshAuthStatusWeb()">
+                            <span class="material-icons">refresh</span> Status vernieuwen
+                        </button>
+                        <button class="btn-outlined" style="width:100%; justify-content:center; margin-top:10px; border-color:#C62828; color:#C62828;" onclick="logout()">
+                            Uitloggen
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            if (authState !== 'authenticated' || !currentUser) {
                 logoutBtn.style.display = 'none';
                 renderBottomNav();
                 container.innerHTML = `
                     <div class="login-box card">
-                        <span class="material-icons" style="font-size:48px; color:#1565C0;">scouting</span>
-                        <h2 style="margin:8px 0;">Inloggen GERTIE-PT</h2>
-                        <p style="color:#666; font-size:14px; margin-bottom:20px;">Selecteer je naam en vul je pincode in</p>
-                        <select id="userSelect" class="select-input">
-                            <option value="">-- Kies je naam --</option>
-                            ${users.map(u => `<option value="${u.id}">${u.name} (${u.role})</option>`).join('')}
-                        </select>
-                        <input id="pinInput" type="password" placeholder="Pincode" class="text-input" maxlength="8">
-                        <button class="btn-primary" onclick="login(document.getElementById('userSelect').value, document.getElementById('pinInput').value)">
-                            <span class="material-icons">login</span> Inloggen
-                        </button>
+                        <span class="material-icons" style="font-size:48px; color:#2E7D32;">scouting</span>
+                        <h2 style="margin:8px 0;">GERTIE-PT Toegang</h2>
+                        <p style="color:#666; font-size:14px; margin-bottom:16px;">Log in met je e-mailadres en wachtwoord</p>
+
+                        <div style="display:flex; gap:8px; margin-bottom:16px;">
+                            <button class="chip ${authMode==='login'?'active':''}" style="flex:1; padding:10px;" onclick="authMode='login'; authError=''; authInfo=''; render();">Inloggen</button>
+                            <button class="chip ${authMode==='register'?'active':''}" style="flex:1; padding:10px;" onclick="authMode='register'; authError=''; authInfo=''; render();">Registreren</button>
+                        </div>
+
+                        ${authMode === 'login' ? `
+                            <input id="emailInput" type="email" placeholder="E-mailadres" class="text-input">
+                            <input id="passwordInput" type="password" placeholder="Wachtwoord" class="text-input">
+                            ${authError ? `<div style="color:#C62828; font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authError)}</div>` : ''}
+                            ${authInfo ? `<div style="color:#2E7D32; font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authInfo)}</div>` : ''}
+                            <button class="btn-primary" ${authBusy ? 'disabled' : ''} onclick="loginWithEmailWeb()">
+                                <span class="material-icons">login</span> ${authBusy ? 'Bezig...' : 'Inloggen'}
+                            </button>
+                            <button class="btn-outlined" style="width:100%; justify-content:center; margin-top:10px; border:none;" ${authBusy ? 'disabled' : ''} onclick="sendPasswordResetWeb()">
+                                Wachtwoord vergeten?
+                            </button>
+                        ` : `
+                            <input id="regNameInput" type="text" placeholder="Voor- en achternaam" class="text-input">
+                            <input id="regEmailInput" type="email" placeholder="E-mailadres" class="text-input">
+                            <select id="regRoleSelect" class="select-input">
+                                ${TEAM_ROLES.map(r => `<option value="${escapeHtml(r)}" ${r==='JuryTeam'?'selected':''}>Gewenste rol: ${escapeHtml(r)}</option>`).join('')}
+                            </select>
+                            <input id="regPasswordInput" type="password" placeholder="Wachtwoord (min. 6 tekens)" class="text-input">
+                            <input id="regConfirmPasswordInput" type="password" placeholder="Bevestig wachtwoord" class="text-input">
+                            ${authError ? `<div style="color:#C62828; font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authError)}</div>` : ''}
+                            ${authInfo ? `<div style="color:#2E7D32; font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authInfo)}</div>` : ''}
+                            <button class="btn-primary" ${authBusy ? 'disabled' : ''} onclick="registerWithEmailWeb()">
+                                <span class="material-icons">person_add</span> ${authBusy ? 'Bezig...' : 'Account aanvragen'}
+                            </button>
+                        `}
                     </div>
                 `;
                 return;
@@ -555,8 +1006,9 @@
             const activeEd = allEditions.find(e => e.id === activeEditionId);
             const titleDiv = document.querySelector('.top-bar .title');
             if (titleDiv) {
-                if (activeEd && activeEd.badgeImageUrl) {
-                    titleDiv.innerHTML = `<img src="${activeEd.badgeImageUrl}" style="width:28px; height:28px; border-radius:6px; object-fit:cover;"><span>GERTIE-PT</span>`;
+                const safeBadgeUrl = activeEd ? sanitizeHttpUrl(activeEd.badgeImageUrl) : '';
+                if (safeBadgeUrl) {
+                    titleDiv.innerHTML = `<img src="${escapeHtml(safeBadgeUrl)}" style="width:28px; height:28px; border-radius:6px; object-fit:cover;"><span>GERTIE-PT</span>`;
                 } else {
                     titleDiv.innerHTML = `<span class="material-icons" style="font-size:26px;">scouting</span><span>GERTIE-PT</span>`;
                 }
@@ -568,8 +1020,8 @@
                     <div class="banner">
                         <div style="display:flex; align-items:center; gap:8px;">
                             <span class="material-icons">schedule</span>
-                            <span><b>DRAAIBOEK HERINNERING (over ${latestReminder.min} min)</b><br>
-                            ${latestReminder.title} (Start: ${latestReminder.start}${latestReminder.loc ? ' @ ' + latestReminder.loc : ''})</span>
+                            <span><b>DRAAIBOEK HERINNERING (over ${escapeHtml(latestReminder.min)} min)</b><br>
+                            ${escapeHtml(latestReminder.title)} (Start: ${escapeHtml(latestReminder.start)}${latestReminder.loc ? ' @ ' + escapeHtml(latestReminder.loc) : ''})</span>
                         </div>
                         <button class="btn-icon" style="color:#1B5E20;" onclick="latestReminder=null; render();"><span class="material-icons">close</span></button>
                     </div>
@@ -629,7 +1081,7 @@
                     optionsHtml += `<optgroup label="⏳ Openstaand (${uncompleted.length})">`;
                     uncompleted.forEach(item => {
                         const sel = item.p.id === selectedPatrolIdWeb ? 'selected' : '';
-                        optionsHtml += `<option value="${item.p.id}" ${sel}>#${item.p.number || ''} ${item.p.name} (${item.openCount} open)</option>`;
+                        optionsHtml += `<option value="${escapeHtml(item.p.id)}" ${sel}>#${escapeHtml(item.p.number || '')} ${escapeHtml(item.p.name)} (${item.openCount} open)</option>`;
                     });
                     optionsHtml += `</optgroup>`;
                 }
@@ -637,7 +1089,7 @@
                     optionsHtml += `<optgroup label="✓ Compleet (${completed.length})">`;
                     completed.forEach(item => {
                         const sel = item.p.id === selectedPatrolIdWeb ? 'selected' : '';
-                        optionsHtml += `<option value="${item.p.id}" ${sel}>#${item.p.number || ''} ${item.p.name} (✓)</option>`;
+                        optionsHtml += `<option value="${escapeHtml(item.p.id)}" ${sel}>#${escapeHtml(item.p.number || '')} ${escapeHtml(item.p.name)} (✓)</option>`;
                     });
                     optionsHtml += `</optgroup>`;
                 }
@@ -646,9 +1098,9 @@
                     <button class="btn-outlined" style="margin-bottom:14px;" onclick="selectedMoment=null; render();">
                         <span class="material-icons">arrow_back</span> Kies ander jurymoment
                     </button>
-                    <h3 style="margin: 0 0 12px 0;">Jurymoment: ${selectedMoment}</h3>
+                    <h3 style="margin: 0 0 12px 0;">Jurymoment: ${escapeHtml(selectedMoment)}</h3>
 
-                    <select id="patrolSelect" class="select-input" onchange="selectedPatrolIdWeb=this.value; renderScoringDetail('${selectedMoment}')">
+                    <select id="patrolSelect" class="select-input" onchange="selectedPatrolIdWeb=this.value; renderScoringDetail(${JSON.stringify(selectedMoment).replace(/"/g, '&quot;')})">
                         ${optionsHtml}
                     </select>
                     <div id="scoringAspectsList"></div>
@@ -663,7 +1115,7 @@
 
             let html = `
                 <div style="margin-bottom:16px;">
-                    <b style="color:#1565C0;">Ingelogd als: ${currentUser.name} (${currentUser.role})</b>
+                    <b style="color:#1565C0;">Ingelogd als: ${escapeHtml(currentUser.name)} (${escapeHtml(currentUser.role)})</b>
                     <h2 style="margin:4px 0 0 0;">Selecteer Jurymoment</h2>
                 </div>
                 <div class="card-grid">
@@ -675,10 +1127,10 @@
                 const openCount = momAspects.filter(a => !scores.some(s => s.aspectId === a.id)).length * patrols.length;
 
                 html += `
-                    <div class="rainbow-card" onclick="selectedMoment='${mom}'; render();">
+                    <div class="rainbow-card" onclick="selectedMoment=${JSON.stringify(mom).replace(/"/g, '&quot;')}; render();">
                         <div class="rainbow-strip" style="background:${color};"></div>
                         <div style="flex:1;">
-                            <div style="font-weight:bold; font-size:16px;">${mom}</div>
+                            <div style="font-weight:bold; font-size:16px;">${escapeHtml(mom)}</div>
                             <div style="font-size:12px; color:#666;">${momAspects.length} onderdelen</div>
                         </div>
                         <span class="badge" style="${openCount === 0 ? 'background:#C8E6C9; color:#1B5E20;' : ''}">
@@ -723,14 +1175,14 @@
                 html += `
                     <div class="card">
                         <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
-                            <b>${aspect.name}</b>
-                            <span style="font-size:12px; color:#666;">Max ${aspect.maxPoints} pt</span>
+                            <b>${escapeHtml(aspect.name)}</b>
+                            <span style="font-size:12px; color:#666;">Max ${escapeHtml(aspect.maxPoints)} pt</span>
                         </div>
                         <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
-                            <input type="range" id="pts_${aspect.id}" min="0" max="${aspect.maxPoints}" value="${pts}" style="flex:1;" oninput="document.getElementById('val_${aspect.id}').innerText=this.value">
-                            <b id="val_${aspect.id}" style="font-size:20px; color:#2E7D32; min-width:32px;">${pts}</b>
+                            <input type="range" id="pts_${escapeHtml(aspect.id)}" min="0" max="${escapeHtml(aspect.maxPoints)}" value="${escapeHtml(pts)}" style="flex:1;" oninput="document.getElementById('val_' + ${JSON.stringify(aspect.id).replace(/"/g, '&quot;')}).innerText=this.value">
+                            <b id="val_${escapeHtml(aspect.id)}" style="font-size:20px; color:#2E7D32; min-width:32px;">${escapeHtml(pts)}</b>
                         </div>
-                        <input id="notes_${aspect.id}" type="text" placeholder="Opmerking / Feedback..." value="${notes}" class="text-input" style="padding:10px; margin-bottom:4px; font-size:14px;">
+                        <input id="notes_${escapeHtml(aspect.id)}" type="text" placeholder="Opmerking / Feedback..." value="${escapeHtml(notes)}" class="text-input" style="padding:10px; margin-bottom:4px; font-size:14px;">
                     </div>
                 `;
             });
@@ -811,9 +1263,9 @@
             if (ranked.length >= 3) {
                 html += `
                     <div class="podium">
-                        <div class="podium-step podium-2">2e<br><b>${ranked[1].patrol.name}</b><br>${ranked[1].points} pt</div>
-                        <div class="podium-step podium-1">1e<br><b>${ranked[0].patrol.name}</b><br>${ranked[0].points} pt</div>
-                        <div class="podium-step podium-3">3e<br><b>${ranked[2].patrol.name}</b><br>${ranked[2].points} pt</div>
+                        <div class="podium-step podium-2">2e<br><b>${escapeHtml(ranked[1].patrol.name)}</b><br>${escapeHtml(ranked[1].points)} pt</div>
+                        <div class="podium-step podium-1">1e<br><b>${escapeHtml(ranked[0].patrol.name)}</b><br>${escapeHtml(ranked[0].points)} pt</div>
+                        <div class="podium-step podium-3">3e<br><b>${escapeHtml(ranked[2].patrol.name)}</b><br>${escapeHtml(ranked[2].points)} pt</div>
                     </div>
                 `;
             }
@@ -821,12 +1273,12 @@
             html += `<div class="card-grid">`;
             ranked.forEach((item, idx) => {
                 html += `
-                    <div class="card card-clickable" onclick="openPatrolModal('${item.patrol.id}')" style="display:flex; justify-content:space-between; align-items:center;">
+                    <div class="card card-clickable" onclick="openPatrolModal(${JSON.stringify(item.patrol.id).replace(/"/g, '&quot;')})" style="display:flex; justify-content:space-between; align-items:center;">
                         <div>
-                            <b style="font-size:16px;">#${idx + 1} ${item.patrol.name}</b>
-                            <div style="font-size:13px; color:#666;">${item.patrol.scoutingGroup || ''}</div>
+                            <b style="font-size:16px;">#${idx + 1} ${escapeHtml(item.patrol.name)}</b>
+                            <div style="font-size:13px; color:#666;">${escapeHtml(item.patrol.scoutingGroup || '')}</div>
                         </div>
-                        <b style="font-size:20px; color:#1565C0;">${item.points} ptn</b>
+                        <b style="font-size:20px; color:#1565C0;">${escapeHtml(item.points)} ptn</b>
                     </div>
                 `;
             });
@@ -868,6 +1320,7 @@
         }
 
         function toggleKeyEditing() {
+            if (!currentUser || !currentUser.isAdmin) return alert("Alleen beheerders kunnen de sleutel aanpassen.");
             isKeyEditing = !isKeyEditing;
             if(isKeyEditing) {
                 const weights = getCompleteCategoryWeights();
@@ -878,6 +1331,7 @@
         }
 
         function saveKeyWeights() {
+            if (!currentUser || !currentUser.isAdmin) return alert("Alleen beheerders kunnen de sleutel opslaan.");
             const weights = getCompleteCategoryWeights();
             const updatedList = weights.map(w => {
                 const newPerc = draftWeights[w.categoryName] !== undefined ? parseFloat(draftWeights[w.categoryName]) : w.percentage;
@@ -895,18 +1349,19 @@
             categoryWeights = updatedList;
             isKeyEditing = false;
             alert("Sleutel opgeslagen!");
-            recalculateTotalScores();
+            if (typeof recalculateTotalScores === 'function') recalculateTotalScores();
         }
 
         function renderKey(wrapper) {
             const perms = getUserPermission();
-            if(!perms.canViewJury) { wrapper.innerHTML += `<div class="card">Geen toegang tot sleutel.</div>`; return; }
+            if(!perms || !perms.canViewJury) { wrapper.innerHTML += `<div class="card">Geen toegang tot sleutel.</div>`; return; }
 
             const weights = getCompleteCategoryWeights();
+            const isAdmin = !!(currentUser && currentUser.isAdmin);
 
             let html = `
                 <h2>🔑 Sleutel & Weging Template</h2>
-                <p style="color:#666; font-size:14px; margin-bottom:16px;">Wegingspercentages per categorie over maximaal 1337 punten</p>
+                <p style="color:#666; font-size:14px; margin-bottom:16px;">Wegingspercentages per categorie over maximaal 1337 punten${isAdmin ? '' : ' (Alleen-lezen)'}</p>
 
                 <div class="card" style="background:#E8F5E9; border:1px solid #C8E6C9; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                     <div style="font-size:13px; color:#1B5E20;">
@@ -916,9 +1371,11 @@
                         <button class="btn-primary" style="padding:8px 12px; width:auto;" onclick="recalculateTotalScores()">
                             <span class="material-icons" style="font-size:18px;">refresh</span>
                         </button>
-                        <button class="btn-outlined" style="padding:8px 12px;" onclick="toggleKeyEditing()">
-                            <span class="material-icons" style="font-size:18px;">${isKeyEditing ? 'lock_open' : 'lock'}</span>
-                        </button>
+                        ${isAdmin ? `
+                            <button class="btn-outlined" style="padding:8px 12px;" onclick="toggleKeyEditing()">
+                                <span class="material-icons" style="font-size:18px;">${isKeyEditing ? 'lock_open' : 'lock'}</span>
+                            </button>
+                        ` : ''}
                     </div>
                 </div>
 
@@ -926,18 +1383,19 @@
                 <div class="card-grid" style="margin-bottom:16px;">
             `;
 
-            if(isKeyEditing) {
+            if(isAdmin && isKeyEditing) {
                 weights.forEach(w => {
                     if(draftWeights[w.categoryName] === undefined) draftWeights[w.categoryName] = w.percentage;
                     const v = draftWeights[w.categoryName];
+                    const safeCat = escapeHtml(w.categoryName);
                     html += `
                         <div class="card">
                             <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
-                                <b>${w.categoryName}</b>
-                                <b style="color:#2E7D32;" id="vw_${w.categoryName}">${v}%</b>
+                                <b>${safeCat}</b>
+                                <b style="color:#2E7D32;" id="vw_${safeCat}">${escapeHtml(v)}%</b>
                             </div>
-                            <input type="range" min="0" max="100" value="${v}" style="width:100%;"
-                                oninput="draftWeights['${w.categoryName}']=this.value; document.getElementById('vw_${w.categoryName}').innerText=this.value+'%';">
+                            <input type="range" min="0" max="100" value="${escapeHtml(v)}" style="width:100%;"
+                                oninput="draftWeights[${JSON.stringify(w.categoryName).replace(/"/g, '&quot;')}]=this.value; document.getElementById('vw_' + ${JSON.stringify(safeCat).replace(/"/g, '&quot;')}).innerText=this.value+'%';">
                         </div>
                     `;
                 });
@@ -946,8 +1404,8 @@
                 weights.forEach(w => {
                     html += `
                         <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
-                            <b>${w.categoryName}</b>
-                            <b style="font-size:18px; color:#2E7D32;">${w.percentage}%</b>
+                            <b>${escapeHtml(w.categoryName)}</b>
+                            <b style="font-size:18px; color:#2E7D32;">${escapeHtml(w.percentage)}%</b>
                         </div>
                     `;
                 });
@@ -968,7 +1426,7 @@
             const filteredPatrols = patrols.filter(p => {
                 const matchesSub = kitchenSubcampFilter === 'Alle' || p.subcamp === kitchenSubcampFilter;
                 const matchesSearch = !kitchenSearchQuery || p.name.toLowerCase().includes(kitchenSearchQuery.toLowerCase()) || (p.number && p.number.includes(kitchenSearchQuery));
-                const hasDiets = (p.members || []).some(m => (m.dietNotes && m.dietNotes.trim().length > 0) || (m.medicalNotes && m.medicalNotes.trim().length > 0));
+                const hasDiets = (p.members || []).some(m => (m.dietNotes && m.dietNotes.trim().length > 0) || (perms.canViewMedicalNotes && m.medicalNotes && m.medicalNotes.trim().length > 0));
                 const matchesDiet = !kitchenOnlyDiets || hasDiets;
                 return matchesSub && matchesSearch && matchesDiet;
             });
@@ -1059,11 +1517,11 @@
             summary += `Totaal Scouts: ${patrols.reduce((sum, p) => sum + ((p.members&&p.members.length)||p.membersCount||6), 0)}\n\n`;
 
             patrols.forEach(p => {
-                const membersWithDiet = (p.members || []).filter(m => (m.dietNotes && m.dietNotes.trim().length > 0) || (m.medicalNotes && m.medicalNotes.trim().length > 0));
+                const membersWithDiet = (p.members || []).filter(m => m.dietNotes && m.dietNotes.trim().length > 0);
                 if (membersWithDiet.length > 0) {
                     summary += `📦 Box ${p.mealBox || 'N.v.t.'} - #${p.number||''} ${p.name} (${p.subcamp||''}):\n`;
                     membersWithDiet.forEach(m => {
-                        summary += `  • ${m.firstName} ${m.lastName}: ${m.dietNotes || m.medicalNotes}\n`;
+                        summary += `  • ${m.firstName} ${m.lastName}: ${m.dietNotes}\n`;
                     });
                     summary += `\n`;
                 }
@@ -1121,13 +1579,13 @@
                 <h2>📅 Draaiboek Programma</h2>
 
                 <div class="chip-group">
-                    ${availableDates.map(d => `<button class="chip ${programDayFilter===d?'active':''}" onclick="programDayFilter='${d}'; render();">${d}</button>`).join('')}
+                    ${availableDates.map(d => `<button class="chip ${programDayFilter===d?'active':''}" onclick="programDayFilter=${JSON.stringify(d).replace(/"/g, '&quot;')}; render();">${escapeHtml(d)}</button>`).join('')}
                 </div>
 
                 ${availableTeams.length > 1 ? `
                     <div class="chip-group" style="margin-bottom:16px;">
                         <button class="chip ${programTeamFilter==='Alle'?'active':''}" onclick="programTeamFilter='Alle'; render();">Alle Teams</button>
-                        <button class="chip ${programTeamFilter==='Mijn Rol'?'active':''}" onclick="programTeamFilter='Mijn Rol'; render();">⭐ Mijn Rol (${currentUser.role})</button>
+                        <button class="chip ${programTeamFilter==='Mijn Rol'?'active':''}" onclick="programTeamFilter='Mijn Rol'; render();">⭐ Mijn Rol (${escapeHtml(currentUser.role)})</button>
                     </div>
                 ` : ''}
 
@@ -1147,20 +1605,20 @@
                             ${formattedD ? `
                                 <div style="display:flex; align-items:center;">
                                     <div style="width:6px; height:24px; border-radius:3px; background:${color}; margin-right:8px;"></div>
-                                    <span style="font-size:12px; font-weight:bold; color:${color};">📅 ${formattedD}</span>
+                                    <span style="font-size:12px; font-weight:bold; color:${color};">📅 ${escapeHtml(formattedD)}</span>
                                 </div>
                             ` : '<span></span>'}
                             <div style="display:flex; align-items:center; gap:6px;">
                                 ${active ? `<span class="badge" style="background:#C8E6C9; color:#1B5E20;">🟢 NU BEZIG</span>` : ''}
-                                <span style="color:#555; font-weight:bold; font-size:13px;">🕒 ${prog.startTime || ''} ${prog.endTime ? '- ' + prog.endTime : ''}</span>
+                                <span style="color:#555; font-weight:bold; font-size:13px;">🕒 ${escapeHtml(prog.startTime || '')} ${prog.endTime ? '- ' + escapeHtml(prog.endTime) : ''}</span>
                             </div>
                         </div>
-                        <h3 style="margin:6px 0;">${prog.title || 'Onderdeel'}</h3>
-                        <div style="font-size:13px; color:#555;">${prog.description || ''}</div>
-                        ${prog.location ? `<div style="font-size:12px; color:#888; margin-top:6px;">📍 ${prog.location}</div>` : ''}
+                        <h3 style="margin:6px 0;">${escapeHtml(prog.title || 'Onderdeel')}</h3>
+                        <div style="font-size:13px; color:#555;">${escapeHtml(prog.description || '')}</div>
+                        ${prog.location ? `<div style="font-size:12px; color:#888; margin-top:6px;">📍 ${escapeHtml(prog.location)}</div>` : ''}
                         ${(prog.requiredTeams && prog.requiredTeams.length > 0) ? `
                             <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:8px;">
-                                ${prog.requiredTeams.map(t => `<span class="badge" style="${isMyTeam ? 'background:#E3F2FD; color:#1565C0; font-weight:bold;' : 'background:#F5F5F5; color:#666;'}">${isMyTeam ? '⭐ ' : ''}${t}</span>`).join('')}
+                                ${prog.requiredTeams.map(t => `<span class="badge" style="${isMyTeam ? 'background:#E3F2FD; color:#1565C0; font-weight:bold;' : 'background:#F5F5F5; color:#666;'}">${isMyTeam ? '⭐ ' : ''}${escapeHtml(t)}</span>`).join('')}
                             </div>
                         ` : ''}
                     </div>
@@ -1185,10 +1643,10 @@
             let html = `
                 <h2>👥 PaRoBa Overzicht (${filtered.length})</h2>
 
-                <input type="text" placeholder="🔍 Zoek PaRoBa, nummer of groep..." value="${patrolSearchQuery}" class="text-input" style="padding:10px; margin-bottom:8px;" oninput="patrolSearchQuery=this.value; render();">
+                <input type="text" placeholder="🔍 Zoek PaRoBa, nummer of groep..." value="${escapeHtml(patrolSearchQuery)}" class="text-input" style="padding:10px; margin-bottom:8px;" oninput="patrolSearchQuery=this.value; render();">
 
                 <div class="chip-group" style="margin-bottom:16px;">
-                    ${subcampOptions.map(sc => `<button class="chip ${patrolSubcampFilter===sc?'active':''}" onclick="patrolSubcampFilter='${sc}'; render();">${sc}</button>`).join('')}
+                    ${subcampOptions.map(sc => `<button class="chip ${patrolSubcampFilter===sc?'active':''}" onclick="patrolSubcampFilter=${JSON.stringify(sc).replace(/"/g, '&quot;')}; render();">${escapeHtml(sc)}</button>`).join('')}
                 </div>
 
                 <div class="card-grid">
@@ -1197,14 +1655,14 @@
             filtered.forEach(p => {
                 const warnings = checkLswWarnings(p);
                 html += `
-                    <div class="card card-clickable" onclick="openPatrolModal('${p.id}')">
+                    <div class="card card-clickable" onclick="openPatrolModal(${JSON.stringify(p.id).replace(/"/g, '&quot;')})">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <b style="font-size:16px;">#${p.number || ''} ${p.name}</b>
-                            <span class="badge">${p.subcamp || 'Geen subkamp'}</span>
+                            <b style="font-size:16px;">#${escapeHtml(p.number || '')} ${escapeHtml(p.name)}</b>
+                            <span class="badge">${escapeHtml(p.subcamp || 'Geen subkamp')}</span>
                         </div>
-                        <div style="font-size:13px; color:#666; margin-top:4px;">${p.scoutingGroup || ''} (${p.city || ''})</div>
+                        <div style="font-size:13px; color:#666; margin-top:4px;">${escapeHtml(p.scoutingGroup || '')} (${escapeHtml(p.city || '')})</div>
                         <div style="display:flex; gap:8px; margin-top:8px;">
-                            <span class="badge badge-orange">📦 Box: ${p.mealBox || 'N.v.t.'}</span>
+                            <span class="badge badge-orange">📦 Box: ${escapeHtml(p.mealBox || 'N.v.t.')}</span>
                             ${warnings.length > 0 ? `<span class="badge badge-warning">⚠️ LSW (${warnings.length})</span>` : ''}
                         </div>
                     </div>
@@ -1272,27 +1730,64 @@
                     </div>
                 `;
             } else if (adminSubTab === 'users') {
+                const pendingUsers = users.filter(u => !u.approved);
+                const approvedUsers = users.filter(u => u.approved);
                 html += `
                     <div class="card" style="margin-bottom:16px;">
                         <h3 style="margin-top:0;">Nieuwe Gebruiker Toevoegen</h3>
                         <input id="newUserName" type="text" placeholder="Naam medewerker..." class="text-input" style="padding:10px; margin-bottom:8px;">
-                        <input id="newUserRole" type="text" placeholder="Rol / Functie (bijv. Spelteam)..." class="text-input" style="padding:10px; margin-bottom:8px;">
-                        <button class="btn-primary" onclick="adminAddUser(document.getElementById('newUserName').value, document.getElementById('newUserRole').value)">+ Gebruiker Toevoegen</button>
+                        <input id="newUserEmail" type="email" placeholder="E-mailadres..." class="text-input" style="padding:10px; margin-bottom:8px;">
+                        <select id="newUserRole" class="select-input" style="padding:10px; margin-bottom:8px;">
+                            ${TEAM_ROLES.map(r => `<option value="${escapeHtml(r)}" ${r==='JuryTeam'?'selected':''}>${escapeHtml(r)}</option>`).join('')}
+                        </select>
+                        <button class="btn-primary" onclick="adminAddUser(document.getElementById('newUserName').value, document.getElementById('newUserEmail').value, document.getElementById('newUserRole').value)">+ Account Aanmaken & Uitnodigen</button>
                     </div>
 
-                    <h3>Gebruikerslijst (${users.length})</h3>
+                    ${pendingUsers.length > 0 ? `
+                        <h3 style="color:#E65100;">⏳ Wachten op goedkeuring (${pendingUsers.length})</h3>
+                        <div class="card-grid" style="margin-bottom:16px;">
+                            ${pendingUsers.map(u => {
+                                const isBootstrap = BOOTSTRAP_ADMIN_EMAILS.includes((u.email || '').trim().toLowerCase());
+                                return `
+                                <div class="card" style="border-left:4px solid #E65100;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                                        <div>
+                                            <b>${escapeHtml(u.name)}</b>
+                                            <div style="font-size:12px; color:#666;">${escapeHtml(u.email || '')}</div>
+                                        </div>
+                                        <span class="badge badge-orange">${escapeHtml(u.role)}</span>
+                                    </div>
+                                    <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+                                        <button class="btn-primary" style="width:auto; padding:6px 12px; font-size:12px;" onclick="adminApproveUser('${escapeHtml(u.id)}', true)">✓ Goedkeuren</button>
+                                        ${!isBootstrap && u.id !== currentUser.id ? `<button class="btn-outlined" style="padding:6px 12px; font-size:12px; border-color:#C62828; color:#C62828;" onclick="adminDeleteUser('${escapeHtml(u.id)}')">Weigeren</button>` : ''}
+                                    </div>
+                                </div>`;
+                            }).join('')}
+                        </div>
+                    ` : ''}
+
+                    <h3>Goedgekeurde Gebruikers (${approvedUsers.length})</h3>
                     <div class="card-grid">
-                        ${users.map(u => `
+                        ${approvedUsers.map(u => {
+                            const isBootstrap = BOOTSTRAP_ADMIN_EMAILS.includes((u.email || '').trim().toLowerCase());
+                            return `
                             <div class="card">
                                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                                    <b>${u.name}</b>
-                                    <span class="badge" style="background:#E3F2FD; color:#1565C0;">${u.role}</span>
+                                    <div>
+                                        <b>${escapeHtml(u.name)}</b>
+                                        ${u.email ? `<div style="font-size:12px; color:#666;">${escapeHtml(u.email)}</div>` : ''}
+                                    </div>
+                                    <div style="display:flex; gap:4px; align-items:center;">
+                                        <span class="badge" style="background:#E3F2FD; color:#1565C0;">${escapeHtml(u.role)}</span>
+                                        ${u.isAdmin ? `<span class="badge badge-warning">${isBootstrap ? 'Hoofd-admin' : 'Admin'}</span>` : ''}
+                                    </div>
                                 </div>
-                                <div style="display:flex; gap:8px; margin-top:12px;">
-                                    <button class="btn-outlined" style="padding:4px 8px; font-size:11px;" onclick="adminResetPin('${u.id}')">Reset PIN naar 0000</button>
+                                <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+                                    ${u.email ? `<button class="btn-outlined" style="padding:4px 8px; font-size:11px;" onclick="adminSendPasswordReset(${JSON.stringify(u.email).replace(/"/g, '&quot;')})">Wachtwoord-resetmail</button>` : ''}
+                                    ${!isBootstrap && u.id !== currentUser.id ? `<button class="btn-outlined" style="padding:4px 8px; font-size:11px; border-color:#C62828; color:#C62828;" onclick="adminDeleteUser('${escapeHtml(u.id)}')">Verwijderen</button>` : ''}
                                 </div>
-                            </div>
-                        `).join('')}
+                            </div>`;
+                        }).join('')}
                     </div>
                 `;
             } else if (adminSubTab === 'subcamps') {
@@ -1307,7 +1802,7 @@
                     <div class="card-grid">
                         ${subcamps.map(s => `
                             <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
-                                <b>${s.name}</b>
+                                <b>${escapeHtml(s.name)}</b>
                                 <span class="badge">⛺ Active</span>
                             </div>
                         `).join('')}
@@ -1326,11 +1821,11 @@
                         html += `
                             <div style="background:#FFEBEE; border:1px solid #FFCDD2; border-radius:10px; padding:12px; margin-bottom:8px;">
                                 <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-                                    <b style="color:#C62828;">⚠️ Wijziging door ${log.judgeName}</b>
+                                    <b style="color:#C62828;">⚠️ Wijziging door ${escapeHtml(log.judgeName)}</b>
                                     <span style="font-size:11px; color:#B71C1C;">${new Date(log.newSavedTimestamp).toLocaleString('nl-NL')}</span>
                                 </div>
-                                <div style="font-size:13px;"><b>PaRoBa:</b> ${log.patrolTitle} | <b>Onderdeel:</b> ${log.aspectName}</div>
-                                <div style="font-size:13px; margin-top:4px;"><b>Score aangepast:</b> ${log.oldPoints} ➔ <b style="color:#C62828;">${log.newPoints} pt</b></div>
+                                <div style="font-size:13px;"><b>PaRoBa:</b> ${escapeHtml(log.patrolTitle)} | <b>Onderdeel:</b> ${escapeHtml(log.aspectName)}</div>
+                                <div style="font-size:13px; margin-top:4px;"><b>Score aangepast:</b> ${escapeHtml(log.oldPoints)} ➔ <b style="color:#C62828;">${escapeHtml(log.newPoints)} pt</b></div>
                             </div>
                         `;
                     });
@@ -1359,27 +1854,71 @@
             wrapper.innerHTML += html;
         }
 
-        function adminAddUser(name, role) {
+        function adminAddUser(name, email, role) {
             if(!name || !name.trim()) return alert("Vul een naam in");
-            const newU = {
-                id: "user_" + Date.now(),
-                name: name.trim(),
-                role: role.trim() || "JuryTeam",
-                isAdmin: false,
-                isJury: true,
-                pin: "0000",
-                mustChangePin: true
-            };
-            db.collection("users").doc(newU.id).set(newU)
-              .then(() => { alert("Gebruiker " + newU.name + " toegevoegd met PIN 0000!"); render(); })
-              .catch(e => alert(e.message));
+            if(!email || !email.trim()) return alert("Vul een geldig e-mailadres in");
+            const cleanName = name.trim();
+            const cleanEmail = email.trim();
+            const cleanRole = (role || "JuryTeam").trim();
+            const isAdminRole = cleanRole.toLowerCase().includes("organisatie");
+            const isJuryRole = cleanRole.toLowerCase().includes("jury") || isAdminRole;
+
+            const appName = "UserCreator_" + Date.now();
+            const secondaryApp = firebase.initializeApp(firebaseConfig, appName);
+            const secondaryAuth = secondaryApp.auth();
+            const tempPass = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) + "Aa1!";
+
+            secondaryAuth.createUserWithEmailAndPassword(cleanEmail, tempPass)
+                .then(res => {
+                    const uid = res.user.uid;
+                    return secondaryAuth.signOut()
+                        .then(() => secondaryApp.delete())
+                        .then(() => db.collection("users").doc(uid).set({
+                            id: uid,
+                            name: cleanName,
+                            email: cleanEmail,
+                            role: cleanRole,
+                            isAdmin: false,
+                            isJury: isJuryRole,
+                            approved: true,
+                            avatarColorHex: getTeamColorHexNumber(cleanRole)
+                        }));
+                })
+                .then(() => auth.sendPasswordResetEmail(cleanEmail))
+                .then(() => {
+                    alert("Gebruiker " + cleanName + " aangemaakt! Wachtwoord-instelmail is verstuurd naar " + cleanEmail);
+                    render();
+                })
+                .catch(e => {
+                    try { secondaryApp.delete(); } catch(_){}
+                    alert(mapAuthErrorWeb(e));
+                });
         }
 
-        function adminResetPin(userId) {
-            if(!confirm("Pincode resetten naar 0000?")) return;
-            db.collection("users").doc(userId).update({ pin: "0000", mustChangePin: true })
-              .then(() => alert("Pincode gereset naar 0000!"))
-              .catch(e => alert(e.message));
+        function adminApproveUser(userId, approved) {
+            db.collection("users").doc(userId).update({ approved: !!approved })
+                .then(() => render())
+                .catch(e => alert(e.message));
+        }
+
+        function adminDeleteUser(userId) {
+            const target = users.find(u => u.id === userId);
+            if (!target) return;
+            if (BOOTSTRAP_ADMIN_EMAILS.includes((target.email || '').trim().toLowerCase())) {
+                return alert("Hoofd-admin kan niet worden verwijderd.");
+            }
+            if (!confirm(`Account van ${target.name} verwijderen uit de gebruikerslijst?`)) return;
+            db.collection("users").doc(userId).delete()
+                .then(() => render())
+                .catch(e => alert(e.message));
+        }
+
+        function adminSendPasswordReset(email) {
+            if(!email) return alert("Geen e-mailadres bekend.");
+            if(!confirm(`Wachtwoord-resetmail sturen naar ${email}?`)) return;
+            auth.sendPasswordResetEmail(email)
+              .then(() => alert(`Resetmail verstuurd naar ${email}!`))
+              .catch(e => alert(mapAuthErrorWeb(e)));
         }
 
         function adminAddSubcamp(name) {
@@ -1417,38 +1956,49 @@
                 <div class="modal-overlay" onclick="closePatrolModal(event)">
                     <div class="modal-body" onclick="event.stopPropagation()">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                            <h2 style="margin:0;">#${p.number || ''} ${p.name}</h2>
+                            <h2 style="margin:0;">#${escapeHtml(p.number || '')} ${escapeHtml(p.name)}</h2>
                             <button class="btn-icon" style="color:#333;" onclick="closePatrolModal()"><span class="material-icons">close</span></button>
                         </div>
 
                         ${warnings.length > 0 ? `
                             <div style="background:#FFEBEE; border-radius:12px; padding:12px; border:1px solid #FFCDD2; margin-bottom:16px;">
                                 <b style="color:#C62828;">⚠️ LSW Deelname-Eisen Waarschuwing:</b>
-                                ${warnings.map(w => `<div style="font-size:12px; color:#B71C1C; margin-top:4px;">• ${w}</div>`).join('')}
+                                ${warnings.map(w => `<div style="font-size:12px; color:#B71C1C; margin-top:4px;">• ${escapeHtml(w)}</div>`).join('')}
                             </div>
                         ` : ''}
 
                         <div class="card" style="background:#F5F5F5; margin-bottom:16px;">
-                            <b>📍 Groep:</b> ${p.scoutingGroup || 'Onbekend'} (${p.city || ''})<br>
-                            <b>⛺ Subkamp:</b> ${p.subcamp || 'Onbekend'}<br>
-                            <b>📦 Maaltijdbox:</b> ${p.mealBox || 'Geen'}<br>
-                            ${contact.name ? `<b>👤 Contactpersoon:</b> ${contact.name} (${contact.phone || 'Geen nr'})<br>` : ''}
+                            <b>📍 Groep:</b> ${escapeHtml(p.scoutingGroup || 'Onbekend')} (${escapeHtml(p.city || '')})<br>
+                            <b>⛺ Subkamp:</b> ${escapeHtml(p.subcamp || 'Onbekend')}<br>
+                            <b>📦 Maaltijdbox:</b> ${escapeHtml(p.mealBox || 'Geen')}<br>
+                            ${(perms.canViewScoutDetailsAndAllergies && contact.name) ? `<b>👤 Contactpersoon:</b> ${escapeHtml(contact.name)} (${escapeHtml(contact.phone || 'Geen nr')})<br>` : ''}
                         </div>
 
                         <h3>👥 Deelnemende Scouts (${(p.members && p.members.length) || 0})</h3>
-                        ${(p.members && p.members.length > 0) ? `
+                        ${(perms.canViewScoutDetailsAndAllergies && p.members && p.members.length > 0) ? `
                             <div style="display:flex; flex-direction:column; gap:8px;">
-                                ${p.members.map(m => `
+                                ${[...(p.members || [])].sort((a, b) => {
+                                    const getPriority = (role) => {
+                                        const r = (role || "").toUpperCase();
+                                        if (r.includes("PL") || r.includes("PLOEGLEIDER")) return 1;
+                                        if (r.includes("APL") || r.includes("ASSISTENT")) return 2;
+                                        return 3;
+                                    };
+                                    const pA = getPriority(a.role);
+                                    const pB = getPriority(b.role);
+                                    if (pA !== pB) return pA - pB;
+                                    return (a.firstName || "").localeCompare(b.firstName || "", 'nl', { sensitivity: 'base' });
+                                }).map(m => `
                                     <div style="background:white; padding:10px; border-radius:10px; border:1px solid #E0E0E0; font-size:13px;">
-                                        <b>${m.firstName} ${m.lastName}</b> (${m.role || 'Lid'})
-                                        ${m.birthDate ? `<span style="color:#666; font-size:12px;"> - Geb: ${m.birthDate}</span>` : ''}
-                                        ${m.phone ? `<div style="color:#2E7D32; font-size:12px; margin-top:2px;">📞 Tel: ${m.phone}</div>` : ''}
-                                        ${(perms.canViewScoutDetailsAndAllergies && m.dietNotes) ? `<div style="color:#E65100; font-size:12px; margin-top:4px;">🥗 Dieet: ${m.dietNotes}</div>` : ''}
-                                        ${(perms.canViewMedicalNotes && m.medicalNotes) ? `<div style="color:#C62828; font-size:12px; margin-top:2px;">💊 Medisch: ${m.medicalNotes}</div>` : ''}
+                                        <b>${escapeHtml(m.firstName)} ${escapeHtml(m.lastName)}</b> (${escapeHtml(m.role || 'Lid')})
+                                        ${m.birthDate ? `<span style="color:#666; font-size:12px;"> - Geb: ${escapeHtml(m.birthDate)}</span>` : ''}
+                                        ${m.phone ? `<div style="color:#2E7D32; font-size:12px; margin-top:2px;">📞 Tel: ${escapeHtml(m.phone)}</div>` : ''}
+                                        ${m.dietNotes ? `<div style="color:#E65100; font-size:12px; margin-top:4px;">🥗 Dieet: ${escapeHtml(m.dietNotes)}</div>` : ''}
+                                        ${(perms.canViewMedicalNotes && m.medicalNotes) ? `<div style="color:#C62828; font-size:12px; margin-top:2px;">💊 Medisch: ${escapeHtml(m.medicalNotes)}</div>` : ''}
                                     </div>
                                 `).join('')}
                             </div>
-                        ` : '<p style="color:#888;">Nog geen individuele leden ingelezen voor deze PaRoBa.</p>'}
+                        ` : `<p style="color:#888;">${perms.canViewScoutDetailsAndAllergies ? 'Nog geen individuele leden ingelezen voor deze PaRoBa.' : 'Scout-details zijn afgeschermd voor jouw rol.'}</p>`}
 
                         <button class="btn-primary" style="margin-top:20px;" onclick="closePatrolModal()">Sluiten</button>
                     </div>

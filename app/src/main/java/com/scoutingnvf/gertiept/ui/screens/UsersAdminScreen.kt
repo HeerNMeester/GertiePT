@@ -33,13 +33,16 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Cabin
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Gite
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.People
@@ -99,6 +102,7 @@ import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.scoutingnvf.gertiept.data.SampleData
@@ -128,6 +132,11 @@ val subcampColorOptions = listOf(
     0xFFFBC02D  // Geel
 )
 
+private val adminProtectedEmails = setOf(
+    "rsw@scoutingnvf.nl",
+    "secretaris@scoutingnvf.nl"
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UsersAdminScreen(
@@ -145,9 +154,12 @@ fun UsersAdminScreen(
     onAddCampEdition: (year: Int, name: String, startDate: String, endDate: String, badgeImageUrl: String) -> Result<Unit> = { _, _, _, _, _ -> Result.success(Unit) },
     onUpdateCampEdition: (CampEdition) -> Unit = {},
     onDeleteCampEdition: (String) -> Boolean = { true },
-    onAddUser: (name: String, role: String, isAdmin: Boolean, isJury: Boolean, initialPin: String) -> Result<Unit>,
+    onAddUser: (name: String, email: String, role: String, isAdmin: Boolean, isJury: Boolean, onResult: (Result<Unit>) -> Unit) -> Unit,
     onUpdateUser: (JuryMember) -> Result<Unit> = { Result.success(Unit) },
-    onResetPin: (userId: String) -> Unit,
+    onApproveUser: (user: JuryMember, approved: Boolean) -> Unit = { _, _ -> },
+    onRefreshUsers: () -> Unit = {},
+    onSendPasswordReset: (email: String, onResult: (Result<Unit>) -> Unit) -> Unit = { _, cb -> cb(Result.success(Unit)) },
+    onVerifyPassword: (password: String, onResult: (Boolean, String?) -> Unit) -> Unit = { _, cb -> cb(true, null) },
     onDeleteUser: (userId: String) -> Boolean,
     onAddSubcamp: (name: String, colorHex: Long) -> Result<Unit> = { _, _ -> Result.success(Unit) },
     onUpdateSubcamp: (Subcamp) -> Unit = {},
@@ -184,7 +196,7 @@ fun UsersAdminScreen(
 
     var showAddUserDialog by remember { mutableStateOf(false) }
     var userToEdit by remember { mutableStateOf<JuryMember?>(null) }
-    var userToResetPin by remember { mutableStateOf<JuryMember?>(null) }
+    var userToSendReset by remember { mutableStateOf<JuryMember?>(null) }
     var userToDelete by remember { mutableStateOf<JuryMember?>(null) }
 
     var showAddSubcampDialog by remember { mutableStateOf(false) }
@@ -252,9 +264,11 @@ fun UsersAdminScreen(
                 }
             }
         }
-    ) { _ ->
+    ) { paddingValues ->
         Column(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
         ) {
             ScrollableTabRow(
                 selectedTabIndex = selectedTabIndex,
@@ -326,6 +340,13 @@ fun UsersAdminScreen(
                 }
 
                 1 -> {
+                    val pendingUsers = users.filter { !it.approved }.sortedBy { it.name }
+                    val approvedUsers = users.filter { it.approved }.sortedWith(
+                        compareBy(
+                            { -listOf(it.isAdmin, it.role.contains("Organisatie", ignoreCase = true), it.role.contains("Jury", ignoreCase = true)).count { bool -> bool } },
+                            { it.name }
+                        )
+                    )
                     Column(modifier = Modifier.fillMaxSize()) {
                         ElevatedCard(
                             modifier = Modifier
@@ -336,17 +357,36 @@ fun UsersAdminScreen(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             )
                         ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(
-                                    text = "Gebruikers- & Medewerkersbeheer",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "${users.size} accounts (${users.count { it.isJury }} juryleden, ${users.count { it.isAdmin }} beheerders)",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Gebruikers- & Medewerkersbeheer",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${approvedUsers.size} goedgekeurd (${approvedUsers.count { it.isJury }} juryleden, ${approvedUsers.count { it.isAdmin }} beheerders)" +
+                                            if (pendingUsers.isNotEmpty()) " • ${pendingUsers.size} in afwachting" else "",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    onRefreshUsers()
+                                    Toast.makeText(context, "Gebruikerslijst vernieuwd", Toast.LENGTH_SHORT).show()
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = "Gebruikers vernieuwen",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
 
@@ -355,13 +395,63 @@ fun UsersAdminScreen(
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 80.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            val sortedUsers = users.sortedWith(compareBy({ -listOf(it.isAdmin, it.role.contains("Organisatie", ignoreCase = true), it.role.contains("Jury", ignoreCase = true)).count { bool -> bool } }, { it.name }))
-                            items(sortedUsers, key = { it.id }) { user ->
+                            if (pendingUsers.isNotEmpty()) {
+                                item(key = "pending_header") {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.HourglassTop,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "Wachten op goedkeuring (${pendingUsers.size})",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                            )
+                                        }
+                                    }
+                                }
+
+                                items(pendingUsers, key = { "pending_${it.id}" }) { user ->
+                                    UserCard(
+                                        user = user,
+                                        isCurrentUser = user.id == currentUserId,
+                                        onApprove = {
+                                            onApproveUser(user, true)
+                                            Toast.makeText(context, "${user.name} goedgekeurd!", Toast.LENGTH_SHORT).show()
+                                        },
+                                        onEdit = { userToEdit = user },
+                                        onSendReset = { userToSendReset = user },
+                                        onDelete = { userToDelete = user }
+                                    )
+                                }
+
+                                item(key = "approved_header") {
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                }
+                            }
+
+                            items(approvedUsers, key = { it.id }) { user ->
                                 UserCard(
                                     user = user,
                                     isCurrentUser = user.id == currentUserId,
+                                    onApprove = {
+                                        onApproveUser(user, true)
+                                        Toast.makeText(context, "${user.name} goedgekeurd!", Toast.LENGTH_SHORT).show()
+                                    },
                                     onEdit = { userToEdit = user },
-                                    onResetPin = { userToResetPin = user },
+                                    onSendReset = { userToSendReset = user },
                                     onDelete = { userToDelete = user }
                                 )
                             }
@@ -458,7 +548,7 @@ fun UsersAdminScreen(
     if (editionToDelete != null) {
         DeleteCampConfirmDialog(
             edition = editionToDelete!!,
-            registeredUsers = users,
+            onVerifyPassword = onVerifyPassword,
             onDismiss = { editionToDelete = null },
             onConfirmDelete = {
                 val edName = editionToDelete!!.displayTitle
@@ -476,14 +566,10 @@ fun UsersAdminScreen(
     if (showAddUserDialog) {
         AddUserDialog(
             onDismiss = { showAddUserDialog = false },
-            onConfirm = { name, role, isAdmin, isJury, pin ->
-                val result = onAddUser(name, role, isAdmin, isJury, pin)
-                result.onSuccess {
-                    Toast.makeText(context, "Gebruiker $name toegevoegd!", Toast.LENGTH_SHORT).show()
-                    showAddUserDialog = false
-                }.onFailure { ex ->
-                    Toast.makeText(context, ex.message, Toast.LENGTH_LONG).show()
-                }
+            onAddUser = onAddUser,
+            onSuccess = { name ->
+                Toast.makeText(context, "Gebruiker $name aangemaakt en wachtwoord-instelmail verstuurd!", Toast.LENGTH_LONG).show()
+                showAddUserDialog = false
             }
         )
     }
@@ -504,22 +590,37 @@ fun UsersAdminScreen(
         )
     }
 
-    if (userToResetPin != null) {
+    if (userToSendReset != null) {
+        val target = userToSendReset!!
         AlertDialog(
-            onDismissRequest = { userToResetPin = null },
-            title = { Text("Pincode resetten") },
-            text = { Text("Weet je zeker dat je de pincode van ${userToResetPin?.name} wilt resetten naar '0000'?") },
+            onDismissRequest = { userToSendReset = null },
+            title = { Text("Wachtwoord-resetmail sturen") },
+            text = {
+                Text(
+                    if (target.email.isNotBlank()) {
+                        "Wil je een wachtwoord-resetmail sturen naar ${target.name} (${target.email})?"
+                    } else {
+                        "Deze gebruiker heeft nog geen e-mailadres gekoppeld."
+                    }
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
-                        userToResetPin?.let { onResetPin(it.id) }
-                        Toast.makeText(context, "Pincode gereset naar 0000", Toast.LENGTH_SHORT).show()
-                        userToResetPin = null
-                    }
-                ) { Text("Resetten") }
+                        onSendPasswordReset(target.email) { res ->
+                            res.onSuccess {
+                                Toast.makeText(context, "Resetmail verstuurd naar ${target.email}", Toast.LENGTH_LONG).show()
+                            }.onFailure { ex ->
+                                Toast.makeText(context, ex.message ?: "Versturen mislukt.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        userToSendReset = null
+                    },
+                    enabled = target.email.isNotBlank()
+                ) { Text("Versturen") }
             },
             dismissButton = {
-                TextButton(onClick = { userToResetPin = null }) { Text("Annuleren") }
+                TextButton(onClick = { userToSendReset = null }) { Text("Annuleren") }
             }
         )
     }
@@ -528,7 +629,7 @@ fun UsersAdminScreen(
         AlertDialog(
             onDismissRequest = { userToDelete = null },
             title = { Text("Gebruiker verwijderen") },
-            text = { Text("Weet je zeker dat je account '${userToDelete?.name}' wilt verwijderen?") },
+            text = { Text("Weet je zeker dat je account '${userToDelete?.name}' uit de lijst wilt verwijderen?") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -537,7 +638,7 @@ fun UsersAdminScreen(
                             if (success) {
                                 Toast.makeText(context, "Gebruiker verwijderd", Toast.LENGTH_SHORT).show()
                             } else {
-                                Toast.makeText(context, "Kan jezelf of de laatste beheerder niet verwijderen! Er moet minimaal 1 beheerder blijven.", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, "Kan jezelf, een hoofd-admin of de laatste beheerder niet verwijderen!", Toast.LENGTH_LONG).show()
                             }
                         }
                         userToDelete = null
@@ -984,15 +1085,16 @@ fun EditCampEditionDialog(
 @Composable
 fun DeleteCampConfirmDialog(
     edition: CampEdition,
-    registeredUsers: List<JuryMember>,
+    onVerifyPassword: (password: String, onResult: (Boolean, String?) -> Unit) -> Unit,
     onDismiss: () -> Unit,
     onConfirmDelete: () -> Unit
 ) {
-    var pin by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var isVerifying by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isVerifying) onDismiss() },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -1001,7 +1103,7 @@ fun DeleteCampConfirmDialog(
                     tint = MaterialTheme.colorScheme.error
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Kamp Verwijderen (Pincode Vereist)")
+                Text("Kamp Verwijderen")
             }
         },
         text = {
@@ -1012,21 +1114,21 @@ fun DeleteCampConfirmDialog(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Voer je beheerder pincode in om de definitieve verwijdering te bevestigen:",
+                    text = "Bevestig met je eigen accountwachtwoord om de verwijdering uit te voeren:",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
-                    value = pin,
+                    value = password,
                     onValueChange = {
-                        if (it.length <= 8) {
-                            pin = it
-                            errorMessage = null
-                        }
+                        password = it
+                        errorMessage = null
                     },
-                    label = { Text("Beheerder Pincode *") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    label = { Text("Beheerder Wachtwoord *") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     singleLine = true,
+                    enabled = !isVerifying,
                     isError = errorMessage != null,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1043,23 +1145,36 @@ fun DeleteCampConfirmDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val adminUser = registeredUsers.find {
-                        (it.isAdmin || it.role.contains("Organisatie", ignoreCase = true)) && it.pin == pin.trim()
-                    }
-                    if (adminUser != null) {
-                        onConfirmDelete()
-                    } else {
-                        errorMessage = "Onjuiste pincode of geen beheerderrechten!"
+                    isVerifying = true
+                    errorMessage = null
+                    onVerifyPassword(password) { ok, err ->
+                        isVerifying = false
+                        if (ok) {
+                            onConfirmDelete()
+                        } else {
+                            errorMessage = err ?: "Onjuist wachtwoord!"
+                        }
                     }
                 },
-                enabled = pin.isNotBlank(),
+                enabled = password.isNotBlank() && !isVerifying,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
             ) {
-                Text("Definitief Verwijderen")
+                if (isVerifying) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = MaterialTheme.colorScheme.onError,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text("Definitief Verwijderen")
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isVerifying
+            ) {
                 Text("Annuleren")
             }
         }
@@ -1238,113 +1353,178 @@ fun PermissionToggleRow(
 fun UserCard(
     user: JuryMember,
     isCurrentUser: Boolean,
+    onApprove: () -> Unit,
     onEdit: () -> Unit,
-    onResetPin: () -> Unit,
+    onSendReset: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val teamColor = Color(getTeamColorHex(user.role))
+    val isBootstrapAdmin = user.email.trim().lowercase() in adminProtectedEmails
 
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+        colors = CardDefaults.cardColors(
+            containerColor = if (!user.approved) {
+                MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer
+            }
+        )
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Color(user.avatarColorHex)),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = user.name.take(1).uppercase(),
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color(user.avatarColorHex)),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
-                        text = user.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        text = user.name.take(1).uppercase(),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium
                     )
-                    if (isCurrentUser) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "(Jij)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.width(14.dp))
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SuggestionChip(
-                        onClick = {},
-                        label = { Text(user.role) },
-                        colors = SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = teamColor.copy(alpha = 0.2f),
-                            labelColor = teamColor
-                        ),
-                        modifier = Modifier.height(24.dp)
-                    )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = user.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (isCurrentUser) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "(Jij)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
 
-                    if (user.isAdmin) {
+                    if (user.email.isNotBlank()) {
+                        Text(
+                            text = user.email,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         SuggestionChip(
                             onClick = {},
-                            label = { Text("Admin") },
+                            label = { Text(user.role) },
                             colors = SuggestionChipDefaults.suggestionChipColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
-                                labelColor = MaterialTheme.colorScheme.onErrorContainer
+                                containerColor = teamColor.copy(alpha = 0.2f),
+                                labelColor = teamColor
                             ),
                             modifier = Modifier.height(24.dp)
                         )
+
+                        if (user.isAdmin) {
+                            SuggestionChip(
+                                onClick = {},
+                                label = { Text(if (isBootstrapAdmin) "Hoofd-admin" else "Admin") },
+                                colors = SuggestionChipDefaults.suggestionChipColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                                    labelColor = MaterialTheme.colorScheme.onErrorContainer
+                                ),
+                                modifier = Modifier.height(24.dp)
+                            )
+                        }
+
+                        if (!user.approved) {
+                            SuggestionChip(
+                                onClick = {},
+                                label = { Text("Wacht op akkoord") },
+                                colors = SuggestionChipDefaults.suggestionChipColors(
+                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    labelColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                ),
+                                modifier = Modifier.height(24.dp)
+                            )
+                        }
+                    }
+                }
+
+                Row {
+                    IconButton(onClick = onEdit) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Gebruiker bewerken",
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+                        )
+                    }
+
+                    if (user.email.isNotBlank()) {
+                        IconButton(onClick = onSendReset) {
+                            Icon(
+                                imageVector = Icons.Default.LockReset,
+                                contentDescription = "Wachtwoord-resetmail sturen",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    if (!isCurrentUser && !isBootstrapAdmin) {
+                        IconButton(onClick = onDelete) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Gebruiker verwijderen",
+                                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
+                            )
+                        }
                     }
                 }
             }
 
-            Row {
-                IconButton(onClick = onEdit) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Gebruiker bewerken",
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
-                    )
-                }
-
-                IconButton(onClick = onResetPin) {
-                    Icon(
-                        imageVector = Icons.Default.LockReset,
-                        contentDescription = "Pincode resetten naar 0000",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                if (!isCurrentUser) {
-                    IconButton(onClick = onDelete) {
+            if (!user.approved) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onApprove,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "Gebruiker verwijderen",
-                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Goedkeuren")
+                    }
+                    if (!isCurrentUser && !isBootstrapAdmin) {
+                        OutlinedButton(
+                            onClick = onDelete,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        ) {
+                            Text("Weigeren")
+                        }
                     }
                 }
             }
@@ -1356,16 +1536,19 @@ fun UserCard(
 @Composable
 fun AddUserDialog(
     onDismiss: () -> Unit,
-    onConfirm: (name: String, role: String, isAdmin: Boolean, isJury: Boolean, initialPin: String) -> Unit
+    onAddUser: (name: String, email: String, role: String, isAdmin: Boolean, isJury: Boolean, onResult: (Result<Unit>) -> Unit) -> Unit,
+    onSuccess: (name: String) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
     var role by remember { mutableStateOf(SampleData.standardTeamRoles[4]) } // Default JuryTeam
-    var initialPin by remember { mutableStateOf("0000") }
     var isAdmin by remember { mutableStateOf(false) }
     var dropdownExpanded by remember { mutableStateOf(false) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
         title = { Text("Gebruiker toevoegen") },
         text = {
             Column(
@@ -1374,17 +1557,36 @@ fun AddUserDialog(
             ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = {
+                        name = it
+                        errorMessage = null
+                    },
                     label = { Text("Naam *") },
                     placeholder = { Text("bijv. Robin") },
                     leadingIcon = { Icon(Icons.Default.AccountCircle, contentDescription = null) },
                     singleLine = true,
+                    enabled = !isSubmitting,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = {
+                        email = it
+                        errorMessage = null
+                    },
+                    label = { Text("E-mailadres *") },
+                    placeholder = { Text("naam@voorbeeld.nl") },
+                    leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    singleLine = true,
+                    enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 ExposedDropdownMenuBox(
                     expanded = dropdownExpanded,
-                    onExpandedChange = { dropdownExpanded = !dropdownExpanded }
+                    onExpandedChange = { if (!isSubmitting) dropdownExpanded = !dropdownExpanded }
                 ) {
                     OutlinedTextField(
                         value = role,
@@ -1428,15 +1630,6 @@ fun AddUserDialog(
                     }
                 }
 
-                OutlinedTextField(
-                    value = initialPin,
-                    onValueChange = { if (it.length <= 8) initialPin = it },
-                    label = { Text("Initiële pincode") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
                 val canBeAdmin = role.contains("Organisatie", ignoreCase = true)
 
                 Row(
@@ -1445,8 +1638,8 @@ fun AddUserDialog(
                 ) {
                     Checkbox(
                         checked = isAdmin && canBeAdmin,
-                        onCheckedChange = { if (canBeAdmin) isAdmin = it },
-                        enabled = canBeAdmin
+                        onCheckedChange = { if (canBeAdmin && !isSubmitting) isAdmin = it },
+                        enabled = canBeAdmin && !isSubmitting
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Column {
@@ -1460,25 +1653,59 @@ fun AddUserDialog(
                         }
                     }
                 }
+
+                Text(
+                    text = "Er wordt een Firebase-account aangemaakt en een e-mail verstuurd zodat deze medewerker zelf een wachtwoord kan instellen.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isNotBlank()) {
-                        val canBeAdmin = role.contains("Organisatie", ignoreCase = true)
-                        val finalIsAdmin = isAdmin && canBeAdmin
-                        val computedIsJury = role.contains("Jury", ignoreCase = true) || canBeAdmin || finalIsAdmin
-                        onConfirm(name.trim(), role.trim(), finalIsAdmin, computedIsJury, initialPin.trim().ifBlank { "0000" })
+                    val canBeAdmin = role.contains("Organisatie", ignoreCase = true)
+                    val finalIsAdmin = isAdmin && canBeAdmin
+                    val computedIsJury = role.contains("Jury", ignoreCase = true) || canBeAdmin || finalIsAdmin
+                    isSubmitting = true
+                    errorMessage = null
+                    val cleanName = name.trim()
+                    onAddUser(cleanName, email.trim(), role.trim(), finalIsAdmin, computedIsJury) { res ->
+                        isSubmitting = false
+                        res.onSuccess {
+                            onSuccess(cleanName)
+                        }.onFailure { ex ->
+                            errorMessage = ex.message ?: "Aanmaken mislukt."
+                        }
                     }
                 },
-                enabled = name.isNotBlank()
+                enabled = name.isNotBlank() && email.isNotBlank() && !isSubmitting
             ) {
-                Text("Toevoegen")
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text("Toevoegen")
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isSubmitting
+            ) {
                 Text("Annuleren")
             }
         }
@@ -1492,9 +1719,11 @@ fun EditUserDialog(
     onDismiss: () -> Unit,
     onConfirm: (JuryMember) -> Unit
 ) {
+    val isBootstrapAdmin = user.email.trim().lowercase() in adminProtectedEmails
     var name by remember { mutableStateOf(user.name) }
     var role by remember { mutableStateOf(user.role) }
-    var isAdmin by remember { mutableStateOf(user.isAdmin) }
+    var isAdmin by remember { mutableStateOf(user.isAdmin || isBootstrapAdmin) }
+    var approved by remember { mutableStateOf(user.approved || isBootstrapAdmin) }
     var dropdownExpanded by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -1514,14 +1743,28 @@ fun EditUserDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                if (user.email.isNotBlank()) {
+                    OutlinedTextField(
+                        value = user.email,
+                        onValueChange = {},
+                        readOnly = true,
+                        enabled = false,
+                        label = { Text("E-mailadres") },
+                        leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
                 ExposedDropdownMenuBox(
                     expanded = dropdownExpanded,
-                    onExpandedChange = { dropdownExpanded = !dropdownExpanded }
+                    onExpandedChange = { if (!isBootstrapAdmin) dropdownExpanded = !dropdownExpanded }
                 ) {
                     OutlinedTextField(
                         value = role,
                         onValueChange = {},
                         readOnly = true,
+                        enabled = !isBootstrapAdmin,
                         label = { Text("Functie / Rol *") },
                         leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded) },
@@ -1568,13 +1811,19 @@ fun EditUserDialog(
                 ) {
                     Checkbox(
                         checked = isAdmin && canBeAdmin,
-                        onCheckedChange = { if (canBeAdmin) isAdmin = it },
-                        enabled = canBeAdmin
+                        onCheckedChange = { if (canBeAdmin && !isBootstrapAdmin) isAdmin = it },
+                        enabled = canBeAdmin && !isBootstrapAdmin
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Column {
                         Text("Beheerder (toegang tot Beheer)")
-                        if (!canBeAdmin) {
+                        if (isBootstrapAdmin) {
+                            Text(
+                                text = "Hoofd-admin status is beschermd.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        } else if (!canBeAdmin) {
                             Text(
                                 text = "Alleen leden van het OrganisatieTeam kunnen Beheerder zijn.",
                                 style = MaterialTheme.typography.labelSmall,
@@ -1583,6 +1832,19 @@ fun EditUserDialog(
                         }
                     }
                 }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Checkbox(
+                        checked = approved,
+                        onCheckedChange = { if (!isBootstrapAdmin) approved = it },
+                        enabled = !isBootstrapAdmin
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Account goedgekeurd voor app-toegang")
+                }
             }
         },
         confirmButton = {
@@ -1590,14 +1852,15 @@ fun EditUserDialog(
                 onClick = {
                     if (name.isNotBlank()) {
                         val canBeAdmin = role.contains("Organisatie", ignoreCase = true)
-                        val finalIsAdmin = isAdmin && canBeAdmin
+                        val finalIsAdmin = isBootstrapAdmin || (isAdmin && canBeAdmin)
                         val computedIsJury = role.contains("Jury", ignoreCase = true) || canBeAdmin || finalIsAdmin
                         val updated = user.copy(
                             name = name.trim(),
-                            role = role.trim(),
+                            role = if (isBootstrapAdmin) "OrganisatieTeam" else role.trim(),
                             isAdmin = finalIsAdmin,
                             isJury = computedIsJury,
-                            avatarColorHex = getTeamColorHex(role.trim())
+                            approved = if (isBootstrapAdmin) true else approved,
+                            avatarColorHex = getTeamColorHex(if (isBootstrapAdmin) "OrganisatieTeam" else role.trim())
                         )
                         onConfirm(updated)
                     }
@@ -2489,8 +2752,7 @@ fun UsersAdminScreenPreview() {
             rolePermissions = SampleData.defaultRolePermissions,
             campEditions = SampleData.defaultCampEditions,
             activeEditionId = "2027",
-            onAddUser = { _, _, _, _, _ -> Result.success(Unit) },
-            onResetPin = {},
+            onAddUser = { _, _, _, _, _, cb -> cb(Result.success(Unit)) },
             onDeleteUser = { true }
         )
     }

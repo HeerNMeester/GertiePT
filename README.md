@@ -1,7 +1,7 @@
 # GERTIE-PT 🏕️
 **Scouting Kamp Administratie, Jurering, Kookstaf & Draaiboek Systeem**
 
-**GERTIE-PT** is de overkoepelende, moderne Android- en Web-toepassing voor het beheren van Scoutingkampen (ontwikkeld voor en door vrijwilligers van de Regionale Scouting Wedstrijden - RSW en Landelijke Scouting Wedstrijden - LSW). 
+**GERTIE-PT** is de overkoepelende, moderne Android- en Web-toepassing voor het beheren van Scoutingkampen (ontwikkeld voor en door vrijwilligers van de Regionale Scouting Wedstrijden - RSW van Scouting Regio Noord-Veluwe & Flevoland). 
 
 Het systeem combineert realtime jurering op het terrein, gewogen klassementen, draaiboekbewaking met automatische herinneringen, maaltijdbesturing voor de kookstaf en meervoudig kamp-beheer.
 
@@ -9,10 +9,10 @@ Het systeem combineert realtime jurering op het terrein, gewogen klassementen, d
 
 ## ✨ Belangrijkste Functionaliteiten
 
-* 🗳️ **Regenboog Jurysysteem (2-Stappen Flow):**
-  * **Stap 1:** Jurymomenten-overzicht met unieke regenboog-kleurcodes en live geopende/voltooide status.
+* 🗳️ **Jurysysteem (2-Stappen Flow):**
+  * **Stap 1:** Jurymomenten-overzicht met live geopende/voltooide status.
   * **Stap 2:** Overzichtelijk scoren per PaRoBa en jurymoment met **"✅ Alles Opslaan"** knop.
-  * **⚡ 80% Minder Netwerkverzoeken:** Scores worden per jurymoment gebundeld opgeslagen (`momentScores`).
+  * Scores worden per jurymoment gebundeld opgeslagen (`momentScores`).
 
 * 🏆 **Gewogen Klassement & Sleutel/Weging:**
   * Officiële RSW-berekening geschaald naar **1337 max punten** over aanpasbare categorie-percentages.
@@ -32,7 +32,7 @@ Het systeem combineert realtime jurering op het terrein, gewogen klassementen, d
   * **📋 Kopiëren Knop:** Kopieert de kookstaf-samenvatting met 1 tik naar het klembord om te delen via WhatsApp of e-mail.
 
 * 🛡️ **Beheerderspaneel (Admin Dashboard):**
-  * **Wereldwijd Kamp-Schakelen:** Wissel van actief kamp (bijv. *RSW 2027* / *RSW 2028*), waarna alle telefoons op het kampterrein instant meeschakelen.
+  * **Kamp-Schakelen:** Wissel van actief kamp (bijv. *RSW 2027* / *RSW 2028*), waarna alle telefoons op het kampterrein instant meeschakelen.
   * **Rollen & Rechten:** Fijnmazige bevoegdheidsinstellingen per teamrol.
   * **🔥 Firebase Request Teller:** Live netwerk- en quota-tracking (Reads/Writes) over alle actieve toestellen samen, met automatische middernacht-reset (00:00 uur) en ververs-knop.
 
@@ -82,4 +82,4 @@ Raadpleeg de complete **[HANDLEIDING.md](HANDLEIDING.md)** voor uitgebreide inst
 
 ## 📄 Licentie & Rechten
 
-Ontwikkeld voor en door Scouting Regionale Scouting Wedstrijden Noord-Veluwe Flevoland (#RSW_NVF). Alle rechten voorbehouden.
+Ontwikkeld voor en door Scoutingregio Noord-Veluwe Flevoland (#RSW_NVF). Alle rechten voorbehouden.

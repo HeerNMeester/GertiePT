@@ -88,6 +88,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.scoutingnvf.gertiept.model.Program
+import com.scoutingnvf.gertiept.ui.AuthUiState
 import com.scoutingnvf.gertiept.ui.CampViewModel
 import com.scoutingnvf.gertiept.ui.screens.AspectsScreen
 import com.scoutingnvf.gertiept.ui.screens.JuryLoginScreen
@@ -181,6 +182,7 @@ fun GertieApp(
         true
     }
 
+    val authUiState by viewModel.authUiState.collectAsState()
     val users by viewModel.users.collectAsState()
     val currentJury by viewModel.currentJuryMember.collectAsState()
     val subcamps by viewModel.subcamps.collectAsState()
@@ -254,12 +256,28 @@ fun GertieApp(
         }
     }
 
-    // Als jurylid/gebruiker niet is ingelogd, toon inlogscherm
-    if (currentJury == null) {
+    // Als jurylid/gebruiker niet is ingelogd of nog niet goedgekeurd, toon auth-scherm
+    if (authUiState !is AuthUiState.Authenticated || currentJury == null) {
         JuryLoginScreen(
-            registeredUsers = users,
-            onLogin = { name, pin -> viewModel.login(name, pin) },
-            onPinChanged = { user, newPin -> viewModel.completePinChangeAndLogin(user, newPin) }
+            authUiState = authUiState,
+            onLogin = { email, password, onResult ->
+                viewModel.loginWithEmail(email, password, onResult)
+            },
+            onRegister = { name, email, password, requestedRole, onResult ->
+                viewModel.registerWithEmail(name, email, password, requestedRole, onResult)
+            },
+            onSendPasswordReset = { email, onResult ->
+                viewModel.sendPasswordReset(email, onResult)
+            },
+            onResendVerification = { onResult ->
+                viewModel.resendVerificationEmail(onResult)
+            },
+            onRefreshStatus = { onResult ->
+                viewModel.refreshAuthStatus(onResult)
+            },
+            onLogout = {
+                viewModel.logout()
+            }
         )
         return
     }
@@ -775,9 +793,12 @@ fun GertieApp(
                         SleutelScreen(
                             aspects = aspects,
                             categoryWeights = categoryWeights,
-                            registeredUsers = users,
+                            isAdmin = isAdmin,
                             calculatedSummary = calculatedSummary,
                             isCalculating = isCalculatingScores,
+                            onVerifyPassword = { password, onResult ->
+                                viewModel.verifyCurrentPassword(password, onResult)
+                            },
                             onSaveCategoryWeights = { viewModel.updateAllCategoryWeights(it) },
                             onResetCategoryWeights = { viewModel.resetCategoryWeightsToDefault() },
                             onRecalculateScores = { viewModel.recalculateAllTotalScores() }
@@ -835,11 +856,18 @@ fun GertieApp(
                             onAddCampEdition = { y, n, s, e, b -> viewModel.addCampEdition(y, n, s, e, b) },
                             onUpdateCampEdition = { viewModel.updateCampEdition(it) },
                             onDeleteCampEdition = { viewModel.deleteCampEdition(it) },
-                            onAddUser = { name, role, isAdmin, isJury, pin ->
-                                viewModel.addUser(name, role, isAdmin, isJury, pin)
+                            onAddUser = { name, email, role, isAdm, isJury, onResult ->
+                                viewModel.createUserAccountAsAdmin(context, name, email, role, isAdm, isJury, onResult)
                             },
                             onUpdateUser = { viewModel.updateUser(it) },
-                            onResetPin = { viewModel.resetUserPin(it) },
+                            onApproveUser = { user, approved -> viewModel.approveUser(user, approved) },
+                            onRefreshUsers = { viewModel.refreshUsers() },
+                            onSendPasswordReset = { email, onResult ->
+                                viewModel.sendPasswordReset(email, onResult)
+                            },
+                            onVerifyPassword = { password, onResult ->
+                                viewModel.verifyCurrentPassword(password, onResult)
+                            },
                             onDeleteUser = { viewModel.deleteUser(it) },
                             onAddSubcamp = { name, color -> viewModel.addSubcamp(name, color) },
                             onUpdateSubcamp = { viewModel.updateSubcamp(it) },

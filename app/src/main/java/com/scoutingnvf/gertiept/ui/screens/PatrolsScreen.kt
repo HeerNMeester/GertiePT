@@ -594,6 +594,8 @@ fun ParobaDetailsDialog(
     onEdit: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val sortedMembers = remember(patrol.members) { patrol.sortedMembers }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -756,7 +758,7 @@ fun ParobaDetailsDialog(
                 // Deelnemers
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Deelnemers (${if (patrol.members.isNotEmpty()) patrol.members.size else patrol.membersCount} scouts):",
+                        text = "Deelnemers (${if (sortedMembers.isNotEmpty()) sortedMembers.size else patrol.membersCount} scouts):",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -786,14 +788,14 @@ fun ParobaDetailsDialog(
                                 )
                             }
                         }
-                    } else if (patrol.members.isEmpty()) {
+                    } else if (sortedMembers.isEmpty()) {
                         Text(
                             text = "Geen afzonderlijke deelnemerslijst beschikbaar. (${patrol.membersCount} geregistreerd)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        patrol.members.forEachIndexed { index, member ->
+                        sortedMembers.forEachIndexed { index, member ->
                             ParobaMemberItem(
                                 index = index + 1,
                                 member = member,

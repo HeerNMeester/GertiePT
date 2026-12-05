@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.ListenerRegistration
@@ -27,6 +31,7 @@ import com.scoutingnvf.gertiept.model.ScoringAspect
 import com.scoutingnvf.gertiept.model.Subcamp
 import com.scoutingnvf.gertiept.model.SubcampsBundle
 import com.scoutingnvf.gertiept.model.WeightsBundle
+import com.scoutingnvf.gertiept.model.getTeamColorHex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,23 +44,34 @@ import kotlinx.coroutines.launch
 import kotlin.getValue
 import kotlin.math.roundToInt
 
-sealed interface LoginResult {
-    data class Success(val user: JuryMember) : LoginResult
-    data class MustChangePin(val user: JuryMember) : LoginResult
-    data class Error(val message: String) : LoginResult
+sealed interface AuthUiState {
+    data object Loading : AuthUiState
+    data object SignedOut : AuthUiState
+    data class NeedsEmailVerification(val email: String) : AuthUiState
+    data class PendingApproval(val user: JuryMember) : AuthUiState
+    data class Authenticated(val user: JuryMember) : AuthUiState
 }
 
 class CampViewModel : ViewModel() {
 
     private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
+    private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
     private var prefs: SharedPreferences? = null
     private var userSelectedEditionId: String? = null
 
-    // Geregistreerde gebruikers (juryleden & beheerder)
-    private val _users = MutableStateFlow<List<JuryMember>>(SampleData.defaultJuryMembers)
+    private val bootstrapAdminEmails = setOf(
+        "rsw@scoutingnvf.nl",
+        "secretaris@scoutingnvf.nl"
+    )
+
+    private val _authUiState = MutableStateFlow<AuthUiState>(AuthUiState.Loading)
+    val authUiState: StateFlow<AuthUiState> = _authUiState.asStateFlow()
+
+    // Geregistreerde gebruikers (alleen voor admins gevuld)
+    private val _users = MutableStateFlow<List<JuryMember>>(emptyList())
     val users: StateFlow<List<JuryMember>> = _users.asStateFlow()
 
-    // Huidig ingelogde jurylid
+    // Huidig ingelogde medewerker
     private val _currentJuryMember = MutableStateFlow<JuryMember?>(null)
     val currentJuryMember: StateFlow<JuryMember?> = _currentJuryMember.asStateFlow()
 
@@ -276,6 +292,13 @@ class CampViewModel : ViewModel() {
     }
 
     private var activeEditionListeners = mutableListOf<ListenerRegistration>()
+    private var globalListeners = mutableListOf<ListenerRegistration>()
+    private var currentUserDocListener: ListenerRegistration? = null
+    private var realtimeSyncStartedForAdmin: Boolean? = null
+
+    private val authStateListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+        handleFirebaseUser(firebaseAuth.currentUser)
+    }
 
     init {
         try {
@@ -288,17 +311,25 @@ class CampViewModel : ViewModel() {
         }
 
         try {
-            startRealtimeSync()
+            auth.addAuthStateListener(authStateListener)
+            handleFirebaseUser(auth.currentUser)
         } catch (_: Exception) {
-            // Fallback naar SampleData indien Firestore niet bereikbaar is
+            _authUiState.value = AuthUiState.SignedOut
         }
     }
 
     fun initSessionPersistence(context: Context) {
         prefs = context.getSharedPreferences("gertie_session", Context.MODE_PRIVATE)
-        val savedUserId = prefs?.getString("logged_in_user_id", null)
-        val savedEditionId = prefs?.getString("active_edition_id", null)
+        // Verwijder verouderde sessiesleutels uit SharedPreferences (voorkomt lokale privilege-escalatie)
+        prefs?.edit()?.apply {
+            remove("logged_in_user_id")
+            remove("logged_in_user_name")
+            remove("logged_in_user_role")
+            remove("logged_in_user_is_admin")
+            apply()
+        }
 
+        val savedEditionId = prefs?.getString("active_edition_id", null)
         if (!savedEditionId.isNullOrBlank()) {
             userSelectedEditionId = savedEditionId
             _activeEditionId.value = savedEditionId
@@ -310,125 +341,289 @@ class CampViewModel : ViewModel() {
         checkAndResetDailyCounters()
         _firestoreReadsCount.value = prefs?.getLong("firestore_reads_count", 0L) ?: 0L
         _firestoreWritesCount.value = prefs?.getLong("firestore_writes_count", 0L) ?: 0L
-
-        if (!savedUserId.isNullOrBlank()) {
-            val user = _users.value.find { it.id == savedUserId }
-            if (user != null) {
-                _currentJuryMember.value = user
-            } else {
-                val temporaryUser = JuryMember(
-                    id = savedUserId,
-                    name = prefs?.getString("logged_in_user_name", "Beheerder") ?: "Beheerder",
-                    role = prefs?.getString("logged_in_user_role", "OrganisatieTeam") ?: "OrganisatieTeam",
-                    isAdmin = prefs?.getBoolean("logged_in_user_is_admin", true) ?: true,
-                    mustChangePin = false
-                )
-                _currentJuryMember.value = temporaryUser
-            }
-            if (_activeEditionId.value.isNotBlank()) {
-                listenToActiveEditionSubcollections(_activeEditionId.value)
-            }
-        }
     }
 
-    // --- Firestore Realtime Sync Startup ---
-    private fun startRealtimeSync() {
-        // 1. Luister naar Gebruikers
-        db.collection("users").addSnapshotListener { snapshot, error ->
-            if (error != null) return@addSnapshotListener
-            try {
-                if (snapshot != null && !snapshot.isEmpty) {
-                    processSnapshotReads(snapshot)
-                    val list: List<JuryMember> = snapshot.toObjects(JuryMember::class.java)
-                    if (list.isNotEmpty()) {
-                        _users.value = list
-                        val savedUserId = prefs?.getString("logged_in_user_id", null)
-                        if (!savedUserId.isNullOrBlank() && _currentJuryMember.value == null) {
-                            val savedUser = list.find { it.id == savedUserId }
-                            if (savedUser != null) {
-                                _currentJuryMember.value = savedUser
+    private fun clearAllDataAndListeners() {
+        currentUserDocListener?.remove()
+        currentUserDocListener = null
+
+        globalListeners.forEach { it.remove() }
+        globalListeners.clear()
+        realtimeSyncStartedForAdmin = null
+
+        activeEditionListeners.forEach { it.remove() }
+        activeEditionListeners.clear()
+        lastSubcollectionEditionId = null
+        lastSubcollectionUserId = null
+
+        _currentJuryMember.value = null
+        _users.value = emptyList()
+        _campEditions.value = emptyList()
+        _subcamps.value = emptyList()
+        _aspects.value = emptyList()
+        _programs.value = emptyList()
+        _patrols.value = emptyList()
+        _scores.value = emptyList()
+        _categoryWeights.value = emptyList()
+        _scoreAuditLogs.value = emptyList()
+        _allDeviceStats.value = emptyList()
+        _calculatedSummary.value = CalculatedSummary()
+    }
+
+    private fun handleFirebaseUser(firebaseUser: FirebaseUser?) {
+        if (firebaseUser == null) {
+            clearAllDataAndListeners()
+            _authUiState.value = AuthUiState.SignedOut
+            return
+        }
+
+        val email = firebaseUser.email?.trim().orEmpty()
+        val isBootstrap = email.lowercase() in bootstrapAdminEmails
+
+        // Bootstrap-admins MOETEN geverifieerd e-mailadres hebben voor firestore.rules
+        if (isBootstrap && !firebaseUser.isEmailVerified) {
+            clearEditionAndGlobalListenersOnly()
+            _authUiState.value = AuthUiState.NeedsEmailVerification(email)
+            return
+        }
+
+        attachUserProfileListener(firebaseUser, isBootstrap)
+    }
+
+    private fun clearEditionAndGlobalListenersOnly() {
+        globalListeners.forEach { it.remove() }
+        globalListeners.clear()
+        realtimeSyncStartedForAdmin = null
+
+        activeEditionListeners.forEach { it.remove() }
+        activeEditionListeners.clear()
+        lastSubcollectionEditionId = null
+        lastSubcollectionUserId = null
+    }
+
+    private fun attachUserProfileListener(firebaseUser: FirebaseUser, isBootstrap: Boolean) {
+        currentUserDocListener?.remove()
+        val uid = firebaseUser.uid
+        val email = firebaseUser.email?.trim().orEmpty()
+
+        currentUserDocListener = db.collection("users").document(uid)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    if (!firebaseUser.isEmailVerified) {
+                        _authUiState.value = AuthUiState.NeedsEmailVerification(email)
+                    } else {
+                        val fallbackProfile = JuryMember(
+                            id = uid,
+                            name = firebaseUser.displayName?.takeIf { it.isNotBlank() } ?: email.substringBefore("@"),
+                            email = email,
+                            role = if (isBootstrap) "OrganisatieTeam" else "Handjes",
+                            isAdmin = isBootstrap,
+                            isJury = isBootstrap,
+                            approved = isBootstrap,
+                            avatarColorHex = getTeamColorHex(if (isBootstrap) "OrganisatieTeam" else "Handjes")
+                        )
+                        if (isBootstrap) {
+                            _currentJuryMember.value = fallbackProfile
+                            _authUiState.value = AuthUiState.Authenticated(fallbackProfile)
+                            startRealtimeSync(isAdmin = true)
+                            if (_activeEditionId.value.isNotBlank()) {
+                                listenToActiveEditionSubcollections(_activeEditionId.value)
                             }
+                        } else {
+                            _authUiState.value = AuthUiState.PendingApproval(fallbackProfile)
                         }
                     }
-                } else if (snapshot != null && snapshot.isEmpty) {
-                    SampleData.defaultJuryMembers.forEach { user ->
-                        db.collection("users").document(user.id).set(user)
-                        incrementWrites(1)
-                    }
+                    return@addSnapshotListener
                 }
-            } catch (_: Exception) {}
+
+                if (snapshot == null || !snapshot.exists()) {
+                    if (isBootstrap && firebaseUser.isEmailVerified) {
+                        val bootstrapProfile = JuryMember(
+                            id = uid,
+                            name = firebaseUser.displayName?.takeIf { it.isNotBlank() } ?: "OrganisatieTeam",
+                            email = email,
+                            role = "OrganisatieTeam",
+                            isAdmin = true,
+                            isJury = true,
+                            approved = true,
+                            avatarColorHex = getTeamColorHex("OrganisatieTeam")
+                        )
+                        db.collection("users").document(uid).set(bootstrapProfile)
+                        _currentJuryMember.value = bootstrapProfile
+                        _authUiState.value = AuthUiState.Authenticated(bootstrapProfile)
+                        startRealtimeSync(isAdmin = true)
+                        if (_activeEditionId.value.isNotBlank()) {
+                            listenToActiveEditionSubcollections(_activeEditionId.value)
+                        }
+                        return@addSnapshotListener
+                    }
+
+                    if (!firebaseUser.isEmailVerified) {
+                        _authUiState.value = AuthUiState.NeedsEmailVerification(email)
+                    } else {
+                        val pendingProfile = JuryMember(
+                            id = uid,
+                            name = firebaseUser.displayName?.takeIf { it.isNotBlank() } ?: email.substringBefore("@"),
+                            email = email,
+                            role = "Handjes",
+                            isAdmin = false,
+                            isJury = false,
+                            approved = false,
+                            avatarColorHex = getTeamColorHex("Handjes")
+                        )
+                        db.collection("users").document(uid).set(pendingProfile)
+                        _authUiState.value = AuthUiState.PendingApproval(pendingProfile)
+                    }
+                    return@addSnapshotListener
+                }
+
+                val profile = snapshot.toObject(JuryMember::class.java)?.copy(id = uid) ?: return@addSnapshotListener
+
+                // Zorg dat geverifieerde bootstrap-admins altijd admin & approved blijven
+                if (isBootstrap && firebaseUser.isEmailVerified && (!profile.isAdmin || !profile.approved)) {
+                    val upgraded = profile.copy(
+                        email = email,
+                        role = "OrganisatieTeam",
+                        isAdmin = true,
+                        isJury = true,
+                        approved = true,
+                        avatarColorHex = getTeamColorHex("OrganisatieTeam")
+                    )
+                    db.collection("users").document(uid).set(upgraded)
+                    _currentJuryMember.value = upgraded
+                    _authUiState.value = AuthUiState.Authenticated(upgraded)
+                    startRealtimeSync(isAdmin = true)
+                    if (_activeEditionId.value.isNotBlank()) {
+                        listenToActiveEditionSubcollections(_activeEditionId.value)
+                    }
+                    return@addSnapshotListener
+                }
+
+                if (!firebaseUser.isEmailVerified && !profile.approved) {
+                    clearEditionAndGlobalListenersOnly()
+                    _currentJuryMember.value = null
+                    _authUiState.value = AuthUiState.NeedsEmailVerification(email)
+                    return@addSnapshotListener
+                }
+
+                if (!profile.approved && !(isBootstrap && firebaseUser.isEmailVerified)) {
+                    clearEditionAndGlobalListenersOnly()
+                    _currentJuryMember.value = null
+                    _authUiState.value = AuthUiState.PendingApproval(profile)
+                    return@addSnapshotListener
+                }
+
+                _currentJuryMember.value = profile
+                _authUiState.value = AuthUiState.Authenticated(profile)
+                startRealtimeSync(isAdmin = profile.isAdmin)
+                if (_activeEditionId.value.isNotBlank()) {
+                    listenToActiveEditionSubcollections(_activeEditionId.value)
+                }
+            }
+    }
+
+    // --- Firestore Realtime Sync Startup (alleen na succesvolle authenticatie + goedkeuring) ---
+    private fun startRealtimeSync(isAdmin: Boolean) {
+        if (realtimeSyncStartedForAdmin == isAdmin && globalListeners.isNotEmpty()) {
+            return
+        }
+        globalListeners.forEach { it.remove() }
+        globalListeners.clear()
+        realtimeSyncStartedForAdmin = isAdmin
+
+        // 1. Luister naar alle gebruikers ALLEEN voor beheerders (privacy + firestore.rules)
+        if (isAdmin) {
+            globalListeners.add(
+                db.collection("users").addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    try {
+                        processSnapshotReads(snapshot)
+                        val list: List<JuryMember> = snapshot.toObjects(JuryMember::class.java)
+                        _users.value = list
+                    } catch (_: Exception) {}
+                }
+            )
+        } else {
+            val me = _currentJuryMember.value
+            _users.value = if (me != null) listOf(me) else emptyList()
         }
 
         // 2. Luister naar Rollen & Rechten
-        db.collection("rolePermissions").addSnapshotListener { snapshot, error ->
-            if (error != null) return@addSnapshotListener
-            try {
-                if (snapshot != null && !snapshot.isEmpty) {
-                    processSnapshotReads(snapshot)
-                    val list = snapshot.toObjects(RolePermission::class.java)
-                    if (list.isNotEmpty()) _rolePermissions.value = list
-                } else if (snapshot != null && snapshot.isEmpty) {
-                    SampleData.defaultRolePermissions.forEach { perm ->
-                        db.collection("rolePermissions").document(perm.roleName).set(perm)
-                        incrementWrites(1)
+        globalListeners.add(
+            db.collection("rolePermissions").addSnapshotListener { snapshot, error ->
+                if (error != null) return@addSnapshotListener
+                try {
+                    if (snapshot != null && !snapshot.isEmpty) {
+                        processSnapshotReads(snapshot)
+                        val list = snapshot.toObjects(RolePermission::class.java)
+                        if (list.isNotEmpty()) _rolePermissions.value = list
+                    } else if (snapshot != null && snapshot.isEmpty && isAdmin) {
+                        SampleData.defaultRolePermissions.forEach { perm ->
+                            db.collection("rolePermissions").document(perm.roleName).set(perm)
+                            incrementWrites(1)
+                        }
                     }
-                }
-            } catch (_: Exception) {}
-        }
+                } catch (_: Exception) {}
+            }
+        )
 
         // 3. Luister naar Kamp-Edities
-        db.collection("editions").addSnapshotListener { snapshot, error ->
-            if (error != null) return@addSnapshotListener
-            try {
-                if (snapshot != null && !snapshot.isEmpty) {
-                    processSnapshotReads(snapshot)
-                    val list = snapshot.toObjects(CampEdition::class.java)
-                    if (list.isNotEmpty()) {
-                        _campEditions.value = list
+        globalListeners.add(
+            db.collection("editions").addSnapshotListener { snapshot, error ->
+                if (error != null) return@addSnapshotListener
+                try {
+                    if (snapshot != null && !snapshot.isEmpty) {
+                        processSnapshotReads(snapshot)
+                        val list = snapshot.toObjects(CampEdition::class.java)
+                        if (list.isNotEmpty()) {
+                            _campEditions.value = list
 
-                        val preferredId = userSelectedEditionId ?: prefs?.getString("active_edition_id", null) ?: _activeEditionId.value
-                        val targetId = if (list.any { it.id == preferredId }) preferredId else list.first().id
+                            val preferredId = userSelectedEditionId ?: prefs?.getString("active_edition_id", null) ?: _activeEditionId.value
+                            val targetId = if (list.any { it.id == preferredId }) preferredId else list.first().id
 
-                        if (_activeEditionId.value != targetId || activeEditionListeners.isEmpty()) {
-                            _activeEditionId.value = targetId
-                            val ed = list.find { it.id == targetId } ?: list.first()
-                            syncActiveEditionState(ed)
-                            listenToActiveEditionSubcollections(targetId)
+                            if (_activeEditionId.value != targetId || activeEditionListeners.isEmpty()) {
+                                _activeEditionId.value = targetId
+                                val ed = list.find { it.id == targetId } ?: list.first()
+                                syncActiveEditionState(ed)
+                                listenToActiveEditionSubcollections(targetId)
+                            }
                         }
+                    } else if (snapshot != null && snapshot.isEmpty) {
+                        _campEditions.value = emptyList()
+                        _activeEditionId.value = ""
+                        _subcamps.value = emptyList()
+                        _aspects.value = emptyList()
+                        _programs.value = emptyList()
+                        _patrols.value = emptyList()
+                        _scores.value = emptyList()
+                        _categoryWeights.value = emptyList()
                     }
-                } else if (snapshot != null && snapshot.isEmpty) {
-                    _campEditions.value = emptyList()
-                    _activeEditionId.value = ""
-                    _subcamps.value = emptyList()
-                    _aspects.value = emptyList()
-                    _programs.value = emptyList()
-                    _patrols.value = emptyList()
-                    _scores.value = emptyList()
-                    _categoryWeights.value = emptyList()
-                }
-            } catch (_: Exception) {}
-        }
+                } catch (_: Exception) {}
+            }
+        )
 
         // 4. Luister naar Wereldwijd Actief Kamp (systemConfig/activeEdition)
-        db.collection("systemConfig").document("activeEdition").addSnapshotListener { snapshot, error ->
-            if (error != null || snapshot == null) return@addSnapshotListener
-            try {
-                if (!snapshot.metadata.isFromCache) incrementReads(1)
-                val globalActiveId = snapshot.getString("activeEditionId")
-                if (!globalActiveId.isNullOrBlank() && globalActiveId != _activeEditionId.value) {
-                    val list = _campEditions.value
-                    if (list.any { it.id == globalActiveId }) {
-                        _activeEditionId.value = globalActiveId
-                        prefs?.edit()?.putString("active_edition_id", globalActiveId)?.apply()
-                        val ed = list.find { it.id == globalActiveId }
-                        if (ed != null) {
-                            syncActiveEditionState(ed)
+        globalListeners.add(
+            db.collection("systemConfig").document("activeEdition").addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                try {
+                    if (!snapshot.metadata.isFromCache) incrementReads(1)
+                    val globalActiveId = snapshot.getString("activeEditionId")
+                    if (!globalActiveId.isNullOrBlank() && globalActiveId != _activeEditionId.value) {
+                        val list = _campEditions.value
+                        if (list.any { it.id == globalActiveId }) {
+                            _activeEditionId.value = globalActiveId
+                            prefs?.edit()?.putString("active_edition_id", globalActiveId)?.apply()
+                            val ed = list.find { it.id == globalActiveId }
+                            if (ed != null) {
+                                syncActiveEditionState(ed)
+                            }
+                            listenToActiveEditionSubcollections(globalActiveId)
                         }
-                        listenToActiveEditionSubcollections(globalActiveId)
                     }
-                }
-            } catch (_: Exception) {}
-        }
+                } catch (_: Exception) {}
+            }
+        )
     }
 
     private var lastSubcollectionEditionId: String? = null
@@ -640,17 +835,21 @@ class CampViewModel : ViewModel() {
             _scoreAuditLogs.value = emptyList()
         }
 
-        // 6. Device Stats (Centraal Totaal over alle telefoons op het kamp)
-        activeEditionListeners.add(
-            edRef.collection("deviceStats").addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                try {
-                    processSnapshotReads(snapshot)
-                    val list = snapshot.toObjects(DeviceStats::class.java)
-                    _allDeviceStats.value = list
-                } catch (_: Exception) {}
-            }
-        )
+        // 6. Device Stats (Alleen inladen voor beheerders)
+        if (permission.canViewAdmin) {
+            activeEditionListeners.add(
+                edRef.collection("deviceStats").addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    try {
+                        processSnapshotReads(snapshot)
+                        val list = snapshot.toObjects(DeviceStats::class.java)
+                        _allDeviceStats.value = list
+                    } catch (_: Exception) {}
+                }
+            )
+        } else {
+            _allDeviceStats.value = emptyList()
+        }
     }
 
     private fun saveEditionToFirestore(edition: CampEdition) {
@@ -826,70 +1025,171 @@ class CampViewModel : ViewModel() {
         }
     }
 
-    // --- Authenticatie & Gebruikersbeheer ---
-    fun login(name: String, pin: String): LoginResult {
-        val trimmedName = name.trim()
-        val user = _users.value.find { it.name.equals(trimmedName, ignoreCase = true) }
-            ?: return LoginResult.Error("Gebruiker '$trimmedName' niet gevonden.\nVraag een beheerder om je toe te voegen.")
-
-        if (user.pin != pin.trim()) {
-            return LoginResult.Error("Onjuiste pincode voor ${user.name}.")
+    // --- Authenticatie & Gebruikersbeheer (Firebase Auth) ---
+    fun loginWithEmail(
+        email: String,
+        password: String,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank() || password.isBlank()) {
+            onResult(Result.failure(IllegalArgumentException("Vul je e-mailadres en wachtwoord in.")))
+            return
         }
-
-        if (user.mustChangePin) {
-            return LoginResult.MustChangePin(user)
-        }
-
-        _currentJuryMember.value = user
-        prefs?.edit()?.apply {
-            putString("logged_in_user_id", user.id)
-            putString("logged_in_user_name", user.name)
-            putString("logged_in_user_role", user.role)
-            putBoolean("logged_in_user_is_admin", user.isAdmin)
-            apply()
-        }
-        if (_activeEditionId.value.isNotBlank()) {
-            listenToActiveEditionSubcollections(_activeEditionId.value)
-        }
-        return LoginResult.Success(user)
+        auth.signInWithEmailAndPassword(cleanEmail, password)
+            .addOnSuccessListener { result ->
+                result.user?.reload()?.addOnCompleteListener {
+                    handleFirebaseUser(auth.currentUser)
+                    onResult(Result.success(Unit))
+                } ?: run {
+                    handleFirebaseUser(auth.currentUser)
+                    onResult(Result.success(Unit))
+                }
+            }
+            .addOnFailureListener { ex ->
+                onResult(Result.failure(IllegalArgumentException(mapAuthError(ex))))
+            }
     }
 
-    fun completePinChangeAndLogin(user: JuryMember, newPin: String): Boolean {
-        if (newPin.isBlank() || newPin.trim() == "0000") {
-            return false
+    fun registerWithEmail(
+        name: String,
+        email: String,
+        password: String,
+        requestedRole: String,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        val cleanName = name.trim()
+        val cleanEmail = email.trim()
+        if (cleanName.isBlank()) {
+            onResult(Result.failure(IllegalArgumentException("Vul je naam in.")))
+            return
         }
-        val updatedUser = user.copy(pin = newPin.trim(), mustChangePin = false)
-        _users.update { list ->
-            list.map { if (it.id == user.id) updatedUser else it }
+        if (cleanEmail.isBlank()) {
+            onResult(Result.failure(IllegalArgumentException("Vul een geldig e-mailadres in.")))
+            return
         }
-        try {
-            db.collection("users").document(updatedUser.id).set(updatedUser)
-        } catch (_: Exception) {}
-        _currentJuryMember.value = updatedUser
-        prefs?.edit()?.apply {
-            putString("logged_in_user_id", updatedUser.id)
-            putString("logged_in_user_name", updatedUser.name)
-            putString("logged_in_user_role", updatedUser.role)
-            putBoolean("logged_in_user_is_admin", updatedUser.isAdmin)
-            apply()
+        if (password.length < 6) {
+            onResult(Result.failure(IllegalArgumentException("Wachtwoord moet minimaal 6 tekens bevatten.")))
+            return
         }
-        if (_activeEditionId.value.isNotBlank()) {
-            listenToActiveEditionSubcollections(_activeEditionId.value)
+
+        auth.createUserWithEmailAndPassword(cleanEmail, password)
+            .addOnSuccessListener { authResult ->
+                val fbUser = authResult.user
+                if (fbUser == null) {
+                    onResult(Result.failure(IllegalStateException("Account aanmaken mislukt.")))
+                    return@addOnSuccessListener
+                }
+
+                fbUser.sendEmailVerification()
+
+                val safeRole = requestedRole.trim().ifBlank { "Handjes" }
+                val isBootstrap = cleanEmail.lowercase() in bootstrapAdminEmails
+
+                // Altijd aanmaken zonder rechten; beheerder kent definitieve rol & goedkeuring toe
+                val newUser = JuryMember(
+                    id = fbUser.uid,
+                    name = cleanName,
+                    email = cleanEmail,
+                    role = safeRole,
+                    isAdmin = false,
+                    isJury = false,
+                    approved = false,
+                    avatarColorHex = getTeamColorHex(safeRole)
+                )
+
+                if (!isBootstrap) {
+                    db.collection("users").document(fbUser.uid).set(newUser)
+                }
+
+                handleFirebaseUser(fbUser)
+                onResult(Result.success(Unit))
+            }
+            .addOnFailureListener { ex ->
+                onResult(Result.failure(IllegalArgumentException(mapAuthError(ex))))
+            }
+    }
+
+    fun resendVerificationEmail(onResult: (Result<Unit>) -> Unit) {
+        val fbUser = auth.currentUser
+        if (fbUser == null) {
+            onResult(Result.failure(IllegalStateException("Niet ingelogd.")))
+            return
         }
-        return true
+        fbUser.sendEmailVerification()
+            .addOnSuccessListener { onResult(Result.success(Unit)) }
+            .addOnFailureListener { ex -> onResult(Result.failure(IllegalArgumentException(mapAuthError(ex)))) }
+    }
+
+    fun refreshAuthStatus(onResult: (Result<Unit>) -> Unit = {}) {
+        val fbUser = auth.currentUser
+        if (fbUser == null) {
+            _authUiState.value = AuthUiState.SignedOut
+            onResult(Result.failure(IllegalStateException("Niet ingelogd.")))
+            return
+        }
+        fbUser.reload()
+            .addOnSuccessListener {
+                handleFirebaseUser(auth.currentUser)
+                onResult(Result.success(Unit))
+            }
+            .addOnFailureListener { ex ->
+                onResult(Result.failure(IllegalArgumentException(mapAuthError(ex))))
+            }
+    }
+
+    fun sendPasswordReset(email: String, onResult: (Result<Unit>) -> Unit) {
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank()) {
+            onResult(Result.failure(IllegalArgumentException("Vul eerst een e-mailadres in.")))
+            return
+        }
+        auth.sendPasswordResetEmail(cleanEmail)
+            .addOnSuccessListener { onResult(Result.success(Unit)) }
+            .addOnFailureListener { ex -> onResult(Result.failure(IllegalArgumentException(mapAuthError(ex)))) }
+    }
+
+    fun verifyCurrentPassword(password: String, onResult: (Boolean, String?) -> Unit) {
+        val fbUser = auth.currentUser
+        val email = fbUser?.email
+        if (fbUser == null || email.isNullOrBlank()) {
+            onResult(false, "Geen actieve inlogsessie gevonden.")
+            return
+        }
+        if (password.isBlank()) {
+            onResult(false, "Vul je wachtwoord in.")
+            return
+        }
+        val credential = EmailAuthProvider.getCredential(email, password)
+        fbUser.reauthenticate(credential)
+            .addOnSuccessListener { onResult(true, null) }
+            .addOnFailureListener { onResult(false, "Onjuist wachtwoord.") }
     }
 
     fun logout() {
-        prefs?.edit()?.apply {
-            remove("logged_in_user_id")
-            remove("logged_in_user_name")
-            remove("logged_in_user_role")
-            remove("logged_in_user_is_admin")
-            apply()
-        }
-        _currentJuryMember.value = null
-        if (_activeEditionId.value.isNotBlank()) {
-            listenToActiveEditionSubcollections(_activeEditionId.value)
+        try {
+            auth.signOut()
+        } catch (_: Exception) {}
+        clearAllDataAndListeners()
+        _authUiState.value = AuthUiState.SignedOut
+    }
+
+    private fun mapAuthError(ex: Exception): String {
+        val msg = ex.message.orEmpty()
+        return when {
+            msg.contains("password is invalid", ignoreCase = true) ||
+            msg.contains("INVALID_LOGIN_CREDENTIALS", ignoreCase = true) ||
+            msg.contains("supplied auth credential is incorrect", ignoreCase = true) ->
+                "E-mailadres of wachtwoord is onjuist."
+            msg.contains("no user record", ignoreCase = true) ->
+                "Geen account gevonden voor dit e-mailadres."
+            msg.contains("already in use", ignoreCase = true) ->
+                "Er bestaat al een account met dit e-mailadres."
+            msg.contains("badly formatted", ignoreCase = true) ->
+                "Ongeldig e-mailadres."
+            msg.contains("too many", ignoreCase = true) ->
+                "Te veel mislukte pogingen. Probeer het later opnieuw."
+            else -> ex.localizedMessage ?: "Authenticatie mislukt."
         }
     }
 
@@ -913,10 +1213,10 @@ class CampViewModel : ViewModel() {
     }
 
     fun getPermissionForUser(user: JuryMember?): RolePermission {
-        if (user == null) {
+        if (user == null || !user.approved) {
             return RolePermission(
                 roleName = "Gast",
-                canViewProgram = true,
+                canViewProgram = false,
                 canViewPatrols = false,
                 canViewScoutDetailsAndAllergies = false,
                 canViewMedicalNotes = false,
@@ -959,47 +1259,106 @@ class CampViewModel : ViewModel() {
         }
     }
 
-    // --- Gebruikers Beheer ---
-    fun addUser(
+    // --- Gebruikers Beheer (alleen Beheerders) ---
+    fun createUserAccountAsAdmin(
+        context: Context,
         name: String,
+        email: String,
         role: String,
-        isAdmin: Boolean = false,
-        isJury: Boolean = role.contains("Jury", ignoreCase = true) || role.contains("Organisatie", ignoreCase = true) || isAdmin,
-        initialPin: String = "0000"
-    ): Result<Unit> {
+        isAdmin: Boolean,
+        isJury: Boolean,
+        onResult: (Result<Unit>) -> Unit
+    ) {
         val trimmedName = name.trim()
-        if (trimmedName.isBlank()) {
-            return Result.failure(IllegalArgumentException("Naam mag niet leeg zijn"))
-        }
-        val exists = _users.value.any { it.name.equals(trimmedName, ignoreCase = true) }
-        if (exists) {
-            return Result.failure(IllegalArgumentException("Er bestaat al een gebruiker met de naam '$trimmedName'"))
+        val trimmedEmail = email.trim()
+        if (trimmedName.isBlank() || trimmedEmail.isBlank()) {
+            onResult(Result.failure(IllegalArgumentException("Naam en e-mailadres zijn verplicht.")))
+            return
         }
 
         val userRole = role.trim().ifBlank { if (isAdmin) "OrganisatieTeam" else "JuryTeam" }
-        val colorHex = com.scoutingnvf.gertiept.model.getTeamColorHex(userRole)
-        val computedIsAdmin = if (userRole.contains("Organisatie", ignoreCase = true)) isAdmin else false
-        val computedIsJury = userRole.contains("Jury", ignoreCase = true) || userRole.contains("Organisatie", ignoreCase = true) || computedIsAdmin
+        val computedIsAdmin = userRole.contains("Organisatie", ignoreCase = true) && isAdmin
+        val computedIsJury = userRole.contains("Jury", ignoreCase = true) || userRole.contains("Organisatie", ignoreCase = true) || computedIsAdmin || isJury
 
-        val newUser = JuryMember(
-            name = trimmedName,
-            role = userRole,
-            pin = initialPin.trim().ifBlank { "0000" },
-            isAdmin = computedIsAdmin,
-            isJury = computedIsJury,
-            mustChangePin = true,
-            avatarColorHex = colorHex
-        )
-        _users.update { it + newUser }
+        val secondaryName = "UserCreator_${System.currentTimeMillis()}"
+        val secondaryApp = FirebaseApp.initializeApp(context, FirebaseApp.getInstance().options, secondaryName)
+        val secondaryAuth = FirebaseAuth.getInstance(secondaryApp)
+        val tempPassword = java.util.UUID.randomUUID().toString() + "Aa1!"
+
+        secondaryAuth.createUserWithEmailAndPassword(trimmedEmail, tempPassword)
+            .addOnSuccessListener { res ->
+                val newUid = res.user?.uid
+                secondaryAuth.signOut()
+                secondaryApp.delete()
+
+                if (newUid.isNullOrBlank()) {
+                    onResult(Result.failure(IllegalStateException("Aanmaken van account mislukt.")))
+                    return@addOnSuccessListener
+                }
+
+                val newUser = JuryMember(
+                    id = newUid,
+                    name = trimmedName,
+                    email = trimmedEmail,
+                    role = userRole,
+                    isAdmin = computedIsAdmin,
+                    isJury = computedIsJury,
+                    approved = true,
+                    avatarColorHex = getTeamColorHex(userRole)
+                )
+
+                db.collection("users").document(newUid).set(newUser)
+                    .addOnSuccessListener {
+                        auth.sendPasswordResetEmail(trimmedEmail)
+                        onResult(Result.success(Unit))
+                    }
+                    .addOnFailureListener { ex ->
+                        onResult(Result.failure(ex))
+                    }
+            }
+            .addOnFailureListener { ex ->
+                secondaryAuth.signOut()
+                secondaryApp.delete()
+                onResult(Result.failure(IllegalArgumentException(mapAuthError(ex))))
+            }
+    }
+
+    fun approveUser(user: JuryMember, approved: Boolean = true) {
+        val isBootstrap = user.email.trim().lowercase() in bootstrapAdminEmails
+        if (isBootstrap && !approved) return
+
+        val updated = user.copy(approved = approved)
+        _users.update { list -> list.map { if (it.id == updated.id) updated else it } }
         try {
-            db.collection("users").document(newUser.id).set(newUser)
+            db.collection("users").document(updated.id).set(updated)
         } catch (_: Exception) {}
-        return Result.success(Unit)
+    }
+
+    fun refreshUsers() {
+        val current = _currentJuryMember.value
+        if (current?.isAdmin != true) return
+
+        try {
+            db.collection("users").get()
+                .addOnSuccessListener { snapshot ->
+                    if (snapshot != null) {
+                        processSnapshotReads(snapshot)
+                        val list: List<JuryMember> = snapshot.toObjects(JuryMember::class.java)
+                        _users.value = list
+                    }
+                }
+        } catch (_: Exception) {}
+
+        realtimeSyncStartedForAdmin = null
+        startRealtimeSync(isAdmin = true)
     }
 
     fun updateUser(updatedUser: JuryMember): Result<Unit> {
         val existing = _users.value.find { it.id == updatedUser.id }
         if (existing != null && existing.isAdmin && !updatedUser.isAdmin) {
+            if (existing.email.trim().lowercase() in bootstrapAdminEmails) {
+                return Result.failure(IllegalArgumentException("De beheerderstatus van een hoofd-admin (${existing.email}) kan niet ingetrokken worden."))
+            }
             val adminCount = _users.value.count { it.isAdmin }
             if (adminCount <= 1) {
                 return Result.failure(IllegalArgumentException("Kan de beheerderstatus van de laatste beheerder niet intrekken! Er moet minimaal 1 beheerder blijven."))
@@ -1019,23 +1378,15 @@ class CampViewModel : ViewModel() {
         return Result.success(Unit)
     }
 
-    fun resetUserPin(userId: String) {
-        val user = _users.value.find { it.id == userId } ?: return
-        val updated = user.copy(pin = "0000", mustChangePin = true)
-        _users.update { list ->
-            list.map { if (it.id == userId) updated else it }
-        }
-        try {
-            db.collection("users").document(userId).set(updated)
-        } catch (_: Exception) {}
-    }
-
     fun deleteUser(userId: String): Boolean {
         val current = _currentJuryMember.value
         if (current?.id == userId) {
             return false
         }
         val targetUser = _users.value.find { it.id == userId } ?: return false
+        if (targetUser.email.trim().lowercase() in bootstrapAdminEmails) {
+            return false
+        }
         if (targetUser.isAdmin && _users.value.count { it.isAdmin } <= 1) {
             return false
         }
@@ -1563,7 +1914,9 @@ class CampViewModel : ViewModel() {
 
     override fun onCleared() {
         super.onCleared()
-        activeEditionListeners.forEach { it.remove() }
-        activeEditionListeners.clear()
+        try {
+            auth.removeAuthStateListener(authStateListener)
+        } catch (_: Exception) {}
+        clearAllDataAndListeners()
     }
 }

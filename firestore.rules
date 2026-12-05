@@ -2,13 +2,28 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // GERTIE-PT gebruikt een intern, op maat gemaakt inlogsysteem (namenlijst + 4-cijferige PIN)
-    // in plaats van officiële Firebase Authentication (E-mail/Wachtwoord accounts).
-    // Hierdoor is request.auth altijd null. Om de app te laten functioneren,
-    // stellen we de regels in op permanente toegang in plaats van een 30-dagen testperiode.
+    // Gebruikers mogen altijd hun eigen profiel lezen en aanmaken/bijwerken
+    match /users/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null && request.auth.uid == userId;
+      allow update: if isAdmin() || (request.auth != null && request.auth.uid == userId);
+    }
 
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if isAdmin();
+    }
+
+    function isBootstrapAdmin() {
+      return request.auth != null
+        && (request.auth.token.email == "rsw@scoutingnvf.nl" || request.auth.token.email == "secretaris@scoutingnvf.nl")
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin()
+        || (exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approved == true
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true);
     }
   }
 }

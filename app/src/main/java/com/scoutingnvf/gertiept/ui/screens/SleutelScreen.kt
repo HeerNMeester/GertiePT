@@ -55,13 +55,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.scoutingnvf.gertiept.data.SampleData
 import com.scoutingnvf.gertiept.model.CalculatedSummary
 import com.scoutingnvf.gertiept.model.CategoryWeight
-import com.scoutingnvf.gertiept.model.JuryMember
 import com.scoutingnvf.gertiept.model.ScoringAspect
 import com.scoutingnvf.gertiept.model.getOnderdeelColorHex
 import com.scoutingnvf.gertiept.ui.theme.GertieTheme
@@ -86,16 +86,17 @@ val defaultRawMaxMap = mapOf(
 fun SleutelScreen(
     aspects: List<ScoringAspect>,
     categoryWeights: List<CategoryWeight>,
-    registeredUsers: List<JuryMember> = emptyList(),
+    isAdmin: Boolean = false,
     calculatedSummary: CalculatedSummary = CalculatedSummary(),
     isCalculating: Boolean = false,
+    onVerifyPassword: (password: String, onResult: (Boolean, String?) -> Unit) -> Unit = { _, cb -> cb(true, null) },
     onSaveCategoryWeights: (List<CategoryWeight>) -> Unit,
     onResetCategoryWeights: () -> Unit = {},
     onRecalculateScores: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var showOtPinDialog by remember { mutableStateOf(false) }
+    var showOtPasswordDialog by remember { mutableStateOf(false) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
     var isEditingEnabled by remember { mutableStateOf(false) }
 
@@ -196,38 +197,40 @@ fun SleutelScreen(
                             }
                         }
 
-                        IconButton(
-                            onClick = {
-                                isEditingEnabled = !isEditingEnabled
-                                val msg = if (isEditingEnabled) "Sleutel bewerken vrijgegeven" else "Sleutel bewerken vergrendeld"
-                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isEditingEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
-                        ) {
-                            Icon(
-                                imageVector = if (isEditingEnabled) Icons.Default.LockOpen else Icons.Default.Lock,
-                                contentDescription = if (isEditingEnabled) "Bewerken vergrendelen" else "Bewerken vrijgeven",
-                                tint = if (isEditingEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        if (isAdmin) {
+                            IconButton(
+                                onClick = {
+                                    isEditingEnabled = !isEditingEnabled
+                                    val msg = if (isEditingEnabled) "Sleutel bewerken vrijgegeven" else "Sleutel bewerken vergrendeld"
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isEditingEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
+                            ) {
+                                Icon(
+                                    imageVector = if (isEditingEnabled) Icons.Default.LockOpen else Icons.Default.Lock,
+                                    contentDescription = if (isEditingEnabled) "Bewerken vergrendelen" else "Bewerken vrijgeven",
+                                    tint = if (isEditingEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
 
-                        IconButton(
-                            onClick = { showResetConfirmDialog = true },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.RestartAlt,
-                                contentDescription = "Standaard herstellen",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            IconButton(
+                                onClick = { showResetConfirmDialog = true },
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.RestartAlt,
+                                    contentDescription = "Standaard herstellen",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -380,7 +383,7 @@ fun SleutelScreen(
                             onValueChange = { draftWeights[category] = it },
                             valueRange = 0f..50f,
                             steps = 99,
-                            enabled = isEditingEnabled,
+                            enabled = isAdmin && isEditingEnabled,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(28.dp)
@@ -444,7 +447,7 @@ fun SleutelScreen(
             }
         }
 
-        // Bottom Opslaanknop (opent OT PIN bevestiging)
+        // Bottom Opslaanknop (opent wachtwoordbevestiging voor beheerders)
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 8.dp
@@ -464,44 +467,50 @@ fun SleutelScreen(
                         color = if (isTotalValid) Color(0xFF1B5E20) else MaterialTheme.colorScheme.error
                     )
                     Text(
-                        text = "Vaste eindscore: 1337 punten",
+                        text = if (isAdmin) {
+                            "Vaste eindscore: 1337 punten"
+                        } else {
+                            "Alleen-lezen weergave (wijzigen is voorbehouden aan beheerders)"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                Button(
-                    onClick = { showOtPinDialog = true },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isTotalValid) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Sleutel Opslaan", fontWeight = FontWeight.Bold)
+                if (isAdmin) {
+                    Button(
+                        onClick = { showOtPasswordDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isTotalValid) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Sleutel Opslaan", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
     }
 
-    // Dialoogvenster ter bevestiging met OT PIN
-    if (showOtPinDialog) {
-        OtPinConfirmDialog(
-            registeredUsers = registeredUsers,
-            onDismiss = { showOtPinDialog = false },
-            onConfirmSave = { otMemberName ->
+    // Dialoogvenster ter bevestiging met beheerderswachtwoord
+    if (showOtPasswordDialog) {
+        OtPasswordConfirmDialog(
+            onDismiss = { showOtPasswordDialog = false },
+            onVerifyPassword = onVerifyPassword,
+            onConfirmSave = {
                 val updatedList = allCategories.map { cat ->
                     CategoryWeight(categoryName = cat, percentage = draftWeights[cat] ?: 0f)
                 }
                 onSaveCategoryWeights(updatedList)
                 Toast.makeText(
                     context,
-                    "Sleutel geautoriseerd door $otMemberName en opgeslagen!",
+                    "Sleutel geautoriseerd en opgeslagen!",
                     Toast.LENGTH_LONG
                 ).show()
-                showOtPinDialog = false
+                showOtPasswordDialog = false
             }
         )
     }
@@ -532,16 +541,17 @@ fun SleutelScreen(
 }
 
 @Composable
-fun OtPinConfirmDialog(
-    registeredUsers: List<JuryMember>,
+fun OtPasswordConfirmDialog(
     onDismiss: () -> Unit,
-    onConfirmSave: (otMemberName: String) -> Unit
+    onVerifyPassword: (password: String, onResult: (Boolean, String?) -> Unit) -> Unit,
+    onConfirmSave: () -> Unit
 ) {
-    var pin by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var isVerifying by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isVerifying) onDismiss() },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -550,29 +560,29 @@ fun OtPinConfirmDialog(
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("OT Autorisatie Vereist")
+                Text("Beheerder Autorisatie Vereist")
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Het opslaan van een nieuwe sleutel herbereken direct de uitslag van het gehele kamp. Voer de pincode in van een OrganisatieTeam (OT) lid ter autorisatie:",
+                    text = "Het opslaan van een nieuwe sleutel herberekent direct de uitslag van het gehele kamp. Bevestig met je eigen accountwachtwoord:",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 OutlinedTextField(
-                    value = pin,
+                    value = password,
                     onValueChange = {
-                        if (it.length <= 8) {
-                            pin = it
-                            errorMessage = null
-                        }
+                        password = it
+                        errorMessage = null
                     },
-                    label = { Text("OT Pincode *") },
-                    placeholder = { Text("Pincode van OT-lid") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    label = { Text("Wachtwoord *") },
+                    placeholder = { Text("Je accountwachtwoord") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     singleLine = true,
+                    enabled = !isVerifying,
                     isError = errorMessage != null,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -590,29 +600,40 @@ fun OtPinConfirmDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val otUser = registeredUsers.find {
-                        (it.isAdmin || it.role.contains("Organisatie", ignoreCase = true)) && it.pin == pin.trim()
-                    }
-                    if (otUser != null) {
-                        onConfirmSave(otUser.name)
-                    } else {
-                        errorMessage = "Onjuiste pincode of geen OrganisatieTeam-rechten!"
+                    isVerifying = true
+                    errorMessage = null
+                    onVerifyPassword(password) { ok, err ->
+                        isVerifying = false
+                        if (ok) {
+                            onConfirmSave()
+                        } else {
+                            errorMessage = err ?: "Onjuist wachtwoord!"
+                        }
                     }
                 },
-                enabled = pin.isNotBlank()
+                enabled = password.isNotBlank() && !isVerifying
             ) {
-                Text("Autoriseren & Opslaan")
+                if (isVerifying) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text("Autoriseren & Opslaan")
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isVerifying
+            ) {
                 Text("Annuleren")
             }
         }
     )
 }
-
-
 
 @Preview(showBackground = true)
 @Composable
@@ -621,7 +642,7 @@ fun SleutelScreenPreview() {
         SleutelScreen(
             aspects = SampleData.defaultAspects,
             categoryWeights = SampleData.defaultCategoryWeights,
-            registeredUsers = SampleData.defaultJuryMembers,
+            isAdmin = true,
             onSaveCategoryWeights = {},
             onResetCategoryWeights = {}
         )

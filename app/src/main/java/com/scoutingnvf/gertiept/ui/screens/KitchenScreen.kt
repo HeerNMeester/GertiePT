@@ -78,11 +78,11 @@ fun KitchenScreen(
 
     // Statistieken berekenen (Exclusief voor Kookstaf: alleen dieetwensen/allergieën, GEEN medicijnen)
     val totalEters = remember(patrols) {
-        patrols.sumOf { if (it.members.isNotEmpty()) it.members.size else it.membersCount }
+        patrols.sumOf { if (it.sortedMembers.isNotEmpty()) it.sortedMembers.size else it.membersCount }
     }
 
     val totalScoutsWithDiets = remember(patrols) {
-        patrols.sumOf { patrol -> patrol.members.count { it.effectiveDietNotes.isNotBlank() } }
+        patrols.sumOf { patrol -> patrol.sortedMembers.count { it.effectiveDietNotes.isNotBlank() } }
     }
 
     val mealBoxCounts = remember(patrols) {
@@ -104,7 +104,7 @@ fun KitchenScreen(
                 patrol.subcamp.contains(selectedSubcampFilter, ignoreCase = true)
             }
 
-            val hasDietNotes = patrol.members.any { it.effectiveDietNotes.isNotBlank() }
+            val hasDietNotes = patrol.sortedMembers.any { it.effectiveDietNotes.isNotBlank() }
             val matchesDietFilter = if (showOnlyDiets) hasDietNotes else true
 
             val query = searchQuery.trim().lowercase()
@@ -116,7 +116,7 @@ fun KitchenScreen(
                         patrol.subcamp.lowercase().contains(query) ||
                         patrol.mealBox.lowercase().contains(query) ||
                         patrol.scoutingGroup.lowercase().contains(query) ||
-                        patrol.members.any { m ->
+                        patrol.sortedMembers.any { m ->
                             m.fullName.lowercase().contains(query) || m.effectiveDietNotes.lowercase().contains(query)
                         }
             }
@@ -363,8 +363,9 @@ fun KitchenPatrolCard(
     patrol: Patrol,
     modifier: Modifier = Modifier
 ) {
-    val etersCount = if (patrol.members.isNotEmpty()) patrol.members.size else patrol.membersCount
-    val membersWithDiets = patrol.members.filter { it.effectiveDietNotes.isNotBlank() }
+    val sortedMembers = remember(patrol.members) { patrol.sortedMembers }
+    val etersCount = if (sortedMembers.isNotEmpty()) sortedMembers.size else patrol.membersCount
+    val membersWithDiets = remember(sortedMembers) { sortedMembers.filter { it.effectiveDietNotes.isNotBlank() } }
 
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
@@ -539,12 +540,12 @@ fun KitchenPatrolCard(
 private fun buildKitchenSummaryText(patrols: List<Patrol>): String {
     val sb = StringBuilder()
     sb.appendLine("=== KOOKSTAF OVERZICHT - RSW NVF ===")
-    sb.appendLine("Totaal eters: ${patrols.sumOf { if (it.members.isNotEmpty()) it.members.size else it.membersCount }}")
+    sb.appendLine("Totaal eters: ${patrols.sumOf { if (it.sortedMembers.isNotEmpty()) it.sortedMembers.size else it.membersCount }}")
     sb.appendLine("Totaal PaRoBa's: ${patrols.size}")
     sb.appendLine()
 
     patrols.forEach { patrol ->
-        val eters = if (patrol.members.isNotEmpty()) patrol.members.size else patrol.membersCount
+        val eters = if (patrol.sortedMembers.isNotEmpty()) patrol.sortedMembers.size else patrol.membersCount
         val title = if (patrol.number.isNotBlank()) "#${patrol.number} ${patrol.name}" else patrol.name
         sb.appendLine("----------------------------------------")
         sb.appendLine("PaRoBa: $title")
@@ -554,7 +555,7 @@ private fun buildKitchenSummaryText(patrols: List<Patrol>): String {
             sb.appendLine("Maaltijdbox: ${patrol.mealBox}")
         }
 
-        val diets = patrol.members.filter { it.effectiveDietNotes.isNotBlank() }
+        val diets = patrol.sortedMembers.filter { it.effectiveDietNotes.isNotBlank() }
         if (diets.isNotEmpty()) {
             sb.appendLine("DIEETWENSEN & ALLERGIEËN (${diets.size} scouts):")
             diets.forEach { m ->

@@ -39,11 +39,11 @@ fun getTeamColorHex(teamName: String): Long {
 data class JuryMember(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "",
+    val email: String = "",
     val role: String = "JuryTeam",
-    val pin: String = "0000",
     @field:JvmField val isAdmin: Boolean = false,
     @field:JvmField val isJury: Boolean = true,
-    @field:JvmField val mustChangePin: Boolean = true,
+    @field:JvmField val approved: Boolean = false,
     val avatarColorHex: Long = 0xFF1565C0
 )
 
@@ -294,6 +294,9 @@ data class Patrol(
 ) {
     val displayTitle: String
         get() = if (number.isNotBlank()) "#$number $name" else name
+
+    val sortedMembers: List<ParobaMember>
+        get() = sortParobaMembers(members)
 }
 
 /**
@@ -588,4 +591,23 @@ fun checkLswCompliance(patrol: Patrol, rswYear: Int = 2027): List<String> {
     }
 
     return warnings
+}
+
+/**
+ * Sorteert de leden van een PaRoBa op basis van hun rol (PL > APL > Lid)
+ * en daarna alfabetisch op voornaam en achternaam.
+ */
+fun sortParobaMembers(members: List<ParobaMember>): List<ParobaMember> {
+    if (members.size <= 1) return members
+    return members.sortedWith(
+        compareBy<ParobaMember> { member ->
+            val role = member.role
+            when {
+                role.contains("PL", ignoreCase = true) || role.contains("Ploegleider", ignoreCase = true) -> 1
+                role.contains("APL", ignoreCase = true) || role.contains("Assistent", ignoreCase = true) -> 2
+                else -> 3
+            }
+        }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.firstName.trim() }
+         .thenBy(String.CASE_INSENSITIVE_ORDER) { it.lastName.trim() }
+    )
 }

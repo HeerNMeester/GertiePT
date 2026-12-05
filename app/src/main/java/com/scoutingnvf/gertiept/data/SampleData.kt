@@ -160,48 +160,53 @@ object SampleData {
 
     val defaultJuryMembers = listOf(
         JuryMember(
-            name = "Admin",
+            id = "preview-admin",
+            name = "Organisatie",
+            email = "rsw@scoutingnvf.nl",
             role = "OrganisatieTeam",
-            pin = "0000",
             isAdmin = true,
             isJury = true,
-            mustChangePin = false,
+            approved = true,
             avatarColorHex = getTeamColorHex("OrganisatieTeam")
         ),
         JuryMember(
+            id = "preview-jury",
             name = "Akela",
+            email = "akela@scoutingnvf.nl",
             role = "JuryTeam",
-            pin = "0000",
             isAdmin = false,
             isJury = true,
-            mustChangePin = true,
+            approved = true,
             avatarColorHex = getTeamColorHex("JuryTeam")
         ),
         JuryMember(
+            id = "preview-spel",
             name = "Baloo",
+            email = "baloo@scoutingnvf.nl",
             role = "Spelteam",
-            pin = "0000",
             isAdmin = false,
             isJury = false,
-            mustChangePin = true,
+            approved = true,
             avatarColorHex = getTeamColorHex("Spelteam")
         ),
         JuryMember(
+            id = "preview-hike",
             name = "Bagheera",
+            email = "bagheera@scoutingnvf.nl",
             role = "Hiketeam",
-            pin = "0000",
             isAdmin = false,
             isJury = false,
-            mustChangePin = true,
+            approved = true,
             avatarColorHex = getTeamColorHex("Hiketeam")
         ),
         JuryMember(
+            id = "preview-kook",
             name = "Kaa",
+            email = "kaa@scoutingnvf.nl",
             role = "Kookstaf",
-            pin = "0000",
             isAdmin = false,
             isJury = false,
-            mustChangePin = true,
+            approved = true,
             avatarColorHex = getTeamColorHex("Kookstaf")
         )
     )
