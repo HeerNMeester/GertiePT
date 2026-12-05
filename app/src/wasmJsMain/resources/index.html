@@ -331,6 +331,111 @@
             render();
         }
 
+        function getRainbowColor(index, total) {
+            if (total <= 1) return '#E53935';
+            const hue = (index / (total - 1)) * 285;
+            return `hsl(${hue}, 80%, 45%)`;
+        }
+
+        function checkLswWarnings(patrol) {
+            const warnings = [];
+            if (!patrol) return warnings;
+            const count = (patrol.members && patrol.members.length) || patrol.membersCount || 0;
+            if (count < 5) warnings.push(`Ploeg telt te weinig leden (${count}, min. 5 voor LSW)`);
+            if (count > 7) warnings.push(`Ploeg telt te veel leden (${count}, max. 7 voor LSW)`);
+            return warnings;
+        }
+
+        function calculateProgramDiffMinutes(dateStr, timeStr, now) {
+            if (!timeStr) return null;
+            const timeMatch = timeStr.trim().match(/(\d{1,2}):(\d{2})/);
+            if (!timeMatch) return null;
+            const hour = parseInt(timeMatch[1]);
+            const min = parseInt(timeMatch[2]);
+
+            let targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, min, 0, 0);
+
+            if (dateStr && dateStr.trim() !== "") {
+                const cleanDate = dateStr.trim();
+                const yyyymmdd = cleanDate.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+                if (yyyymmdd) {
+                    targetDate = new Date(parseInt(yyyymmdd[1]), parseInt(yyyymmdd[2])-1, parseInt(yyyymmdd[3]), hour, min, 0, 0);
+                } else {
+                    const ddmmyyyy = cleanDate.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+                    if (ddmmyyyy) {
+                        targetDate = new Date(parseInt(ddmmyyyy[3]), parseInt(ddmmyyyy[2])-1, parseInt(ddmmyyyy[1]), hour, min, 0, 0);
+                    } else {
+                        return null;
+                    }
+                }
+            }
+
+            const diffMs = targetDate.getTime() - now.getTime();
+            return diffMs / (1000 * 60);
+        }
+
+        function isProgramActiveNow(prog) {
+            if (!prog || !prog.startTime) return false;
+            const now = new Date();
+            const diffMin = calculateProgramDiffMinutes(prog.date, prog.startTime, now);
+            if (diffMin === null) return false;
+
+            let durationMin = 60;
+            if (prog.endTime) {
+                const endDiff = calculateProgramDiffMinutes(prog.date, prog.endTime, now);
+                if (endDiff !== null && endDiff < diffMin) {
+                    durationMin = diffMin - endDiff;
+                }
+            }
+            return diffMin <= 0 && diffMin >= -durationMin;
+        }
+
+        function checkNotifications() {
+            if (!currentUser || !programs || !programs.length) return;
+            const userRole = currentUser.role || "";
+            const now = new Date();
+
+            programs.forEach(prog => {
+                let isRequired = false;
+                if (!prog.requiredTeams || prog.requiredTeams.length === 0) {
+                    isRequired = true;
+                } else {
+                    isRequired = prog.requiredTeams.some(t => {
+                        const team = (t || "").toLowerCase();
+                        const r = userRole.toLowerCase();
+                        if (r.includes(team) || team.includes(r)) return true;
+                        if (team === "ot" && r.includes("organisatie")) return true;
+                        if (team.includes("organisatie") && r.includes("ot")) return true;
+                        return false;
+                    });
+                }
+
+                if (isRequired && prog.startTime) {
+                    const diffMin = calculateProgramDiffMinutes(prog.date, prog.startTime, now);
+                    if (diffMin !== null && diffMin >= 0 && diffMin <= 15 && !notifiedProgramIds.includes(prog.id)) {
+                        notifiedProgramIds.push(prog.id);
+                        latestReminder = { title: prog.title, start: prog.startTime, loc: prog.location, min: Math.round(diffMin) };
+
+                        if ("Notification" in window && Notification.permission === "granted") {
+                            try {
+                                new Notification("⏰ Draaiboek Herinnering", {
+                                    body: `${prog.title} begint om ${prog.startTime}${prog.location ? ' bij ' + prog.location : ''}!`,
+                                    icon: '/favicon.ico'
+                                });
+                            } catch(e){}
+                        }
+                        render();
+                    }
+                }
+            });
+        }
+
+        function startNotificationChecker() {
+            if (notifInterval) clearInterval(notifInterval);
+            checkNotifications();
+            notifInterval = setInterval(checkNotifications, 30000);
+        }
+
         let authState = 'loading'; // 'loading' | 'signedOut' | 'needsVerification' | 'pendingApproval' | 'authenticated'
         let firebaseUser = null;
         let authMode = 'login'; // 'login' | 'register'
