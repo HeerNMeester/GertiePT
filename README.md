@@ -1,75 +1,85 @@
 # GERTIE-PT 🏕️
-**Scout Camp Administration, Scoring & Program Management System**
+**Scouting Kamp Administratie, Jurering, Kookstaf & Draaiboek Systeem**
 
-**GERTIE-PT** is a modern Android application built for Scouting camp administration, live jury scoring, weighted leaderboards, program scheduling with automated reminders, mealbox management, and multi-camp edition administration (Based on the Regional Scouting Competitions / RSW from the Dutch Scout region Noord-Veluwe & Flevoland).
+**GERTIE-PT** is de overkoepelende, moderne Android- en Web-toepassing voor het beheren van Scoutingkampen (ontwikkeld voor en door vrijwilligers van de Regionale Scouting Wedstrijden - RSW en Landelijke Scouting Wedstrijden - LSW). 
 
----
-
-## ✨ Features
-
-* 🗳️ **2-Stage Jury Scoring System:**
-  * **Stage 1 (Jurymomenten):** Overview cards per jury moment with live progress badges.
-  * **Stage 2 (Scoring View):** Focused scoring view displaying only the aspects for the selected jury moment.
-  * **Batch & Single Saving:** Supports individual patrol saving or bulk saving per moment.
-
-* 🏆 **Weighted Leaderboard & RSW Key (`Sleutel`):**
-  * Official RSW weighted score calculation scaled to **1337 max points** across customizable category percentage weights.
-  * **Manual Recalculation:** High-performance background calculation thread (`Dispatchers.Default`) with progress indicator.
-  * **Transparent Timestamps:** Displays exact timestamp of the last calculated leaderboard state.
-
-* 📅 **Program Schedule & 15-Minute Reminders:**
-  * Interactive schedule with team filtering (*Spelteam*, *Kookstaf*, *Subkampleiding*, etc.).
-  * **Dual Reminders:**
-    1. **In-App Banners:** Live notification cards appearing at the top of the screen when a program item is starting within 15 minutes.
-    2. **Android Push Notifications:** High-priority system notification channel with vibration and sound.
-
-* 👥 **Patrols & Deelnemers Management:**
-  * **Multi-File CSV Importer:** Upload one or multiple RSW `.csv` registration forms simultaneously to parse patrols, mealboxes, contact persons, and scout participants.
-  * **Medical & Diet Notes:** Quick access to allergies, medical notes, diet preferences, and subcamp groupings.
-
-* 🍳 **Kitchen Staff Dashboard:**
-  * Subcamp mealbox pairing and aggregated overview of diet requirements (vegetarian, gluten, lactose, halal).
-
-* 🛡️ **Multi-Edition Admin Panel:**
-  * **Multiple Camp Editions:** Manage multiple camp years/editions (e.g. *RSW 2027*, *RSW 2028*) with deep edition deletion via atomic write batches.
-  * **Role-Based Access Control:** Fine-grained permission toggles per team role.
-  * **CSV Importers:** Program schedule and patrol batch importing.
-
-* ⚡ **Offline-First Realtime Sync:**
-  * Powered by Firebase Firestore with persistent local cache.
-  * Instant offline loading on cold starts with automatic background delta synchronization.
+Het systeem combineert realtime jurering op het terrein, gewogen klassementen, draaiboekbewaking met automatische herinneringen, maaltijdbesturing voor de kookstaf en meervoudig kamp-beheer.
 
 ---
 
-## 🛠️ Architecture & Tech Stack
+## ✨ Belangrijkste Functionaliteiten
 
-* **Language:** 100% Kotlin
-* **UI Framework:** Jetpack Compose with Material 3 Design
-* **Architecture:** MVVM (Model-View-ViewModel) + StateFlow & Coroutines
-* **Database & Sync:** Firebase Firestore with persistent offline caching
-* **Build System:** Gradle with Version Catalogs (`libs.versions.toml`) & AGP 9.5.1
-* **Compatibility:** Android 8.0 (API level 26) and higher
+* 🗳️ **Regenboog Jurysysteem (2-Stappen Flow):**
+  * **Stap 1:** Jurymomenten-overzicht met unieke regenboog-kleurcodes en live geopende/voltooide status.
+  * **Stap 2:** Overzichtelijk scoren per PaRoBa en jurymoment met **"✅ Alles Opslaan"** knop.
+  * **⚡ 80% Minder Netwerkverzoeken:** Scores worden per jurymoment gebundeld opgeslagen (`momentScores`).
+
+* 🏆 **Gewogen Klassement & Sleutel/Weging:**
+  * Officiële RSW-berekening geschaald naar **1337 max punten** over aanpasbare categorie-percentages.
+  * **Afschermschakelaar:** Beheerders kunnen het klassement via een schakelaar verbergen voor juryleden tot de officiële prijsuitreiking.
+  * **Top-3 Kamppodium & Transparante Tijdstempel:** Direct zichtbaar wanneer de stand voor het laatst is doorberekened.
+
+* 📅 **Draaiboek & 15-Minuten Herinneringen:**
+  * Chronologisch programma gesorteerd op datum en tijd met opvallende **dag-badges** en team-filtering (*Spelteam*, *Kookstaf*, *OT*, *Subkampleiding*).
+  * **Dubbele Herinneringen:** In-app blauwe herinneringsbanners én Android Push-Notificaties in de statusbalk (inclusief datum- en tijd-check).
+
+* 👥 **PaRoBa's & LSW Deelname-Eisen:**
+  * Geordend PaRoBa-overzicht met snelle zoekbalk en subkamp-filters.
+  * **⚠️ Automatische LSW-Controle:** Controleert landelijke LSW-regels op ploeggrootte (5-7 scouts), leeftijden op Pinksterzaterdag (11-15 jaar) en het maximum aantal 15-jarigen.
+
+* 🍳 **Kookstaf & Maaltijdboxen Dashboard:**
+  * Totaaloverzicht van alle scouts, vegetariërs, glutenvrij, lactosevrij, halal en medische allergieën per maaltijdbox.
+  * **📋 Kopiëren Knop:** Kopieert de kookstaf-samenvatting met 1 tik naar het klembord om te delen via WhatsApp of e-mail.
+
+* 🛡️ **Beheerderspaneel (Admin Dashboard):**
+  * **Wereldwijd Kamp-Schakelen:** Wissel van actief kamp (bijv. *RSW 2027* / *RSW 2028*), waarna alle telefoons op het kampterrein instant meeschakelen.
+  * **Rollen & Rechten:** Fijnmazige bevoegdheidsinstellingen per teamrol.
+  * **🔥 Firebase Request Teller:** Live netwerk- en quota-tracking (Reads/Writes) over alle actieve toestellen samen, met automatische middernacht-reset (00:00 uur) en ververs-knop.
+
+* 🌐 **Cross-Platform Web-App (PWA):**
+  * Werkt live in de browser op iPhone, iPad, Android of PC via 👉 **`https://gertie-rswnvf.web.app`**.
 
 ---
 
-## 🚀 Getting Started
+## 🛠️ Architectuur & Tech Stack
 
-### Prerequisites
-* Android Studio (Ladybug 2024.2.1 or newer recommended)
-* JDK 17 or higher
+* **Taal:** 100% Kotlin
+* **UI Framework:** Jetpack Compose met Material 3 & Material You (Dynamic Color)
+* **Architectuur:** MVVM (Model-View-ViewModel) + StateFlow & Coroutines
+* **Database & Sync:** Firebase Firestore met lokaal persistent SQLite-geheugen (*Offline-First*)
+* **Afbeeldingen:** Coil Image Loader (`coil-compose`)
+* **Build Systeem:** Gradle met Version Catalogs (`libs.versions.toml`) & AGP 9.5.1
+* **Compatibiliteit:** Android 8.0 (API level 26) en hoger
+
+---
+
+## 🚀 Aan de Slag
+
+### Vereisten
+* Android Studio (Ladybug 2024.2.1 of nieuwer aanbevolen)
+* JDK 17 of hoger
 * Android SDK 35+
 
-### Setup
-1. Clone the repository:
+### Installatie & Bouwen
+1. Kloon de repository:
    ```bash
-   git clone https://github.com/your-username/Gertie.git
+   git clone https://github.com/HeerNMeester/GertiePT.git
    ```
-2. Place your `google-services.json` configuration file into the `app/` directory.
-3. Open the project in Android Studio.
-4. Sync Gradle and run the `:app:assembleDebug` task or launch directly onto an emulator/device.
+2. Plaats het `google-services.json` configuratiebestand in de `app/` map.
+3. Open het project in Android Studio.
+4. Voer de Gradle taak uit of start de app rechtstreeks op een emulator/telefoon:
+   ```bash
+   ./gradlew assembleDebug
+   ```
 
 ---
 
-## 📄 License & Attribution
+## 📖 Documentatie
 
-Developed for Scouting Regionale Scouting Wedstrijden Noord-Veluwe Flevoland (#RSW_NVF). All rights reserved.
+Raadpleeg de complete **[HANDLEIDING.md](HANDLEIDING.md)** voor uitgebreide instructies over het gebruik van de app, de beheerdersmodules en de **exacte CSV-bestandsstructuren** voor het importeren van het draaiboek, PaRoBa's en juryonderdelen.
+
+---
+
+## 📄 Licentie & Rechten
+
+Ontwikkeld voor en door Scouting Regionale Scouting Wedstrijden Noord-Veluwe Flevoland (#RSW_NVF). Alle rechten voorbehouden.
