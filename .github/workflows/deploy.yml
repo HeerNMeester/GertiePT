@@ -2,7 +2,7 @@ name: Deploy GERTIE-PT Web App to GitHub Pages
 
 on:
   push:
-    branches: [ web-versie, main ]
+    branches: [ web-versie, main, master ]
 
 permissions:
   contents: read
