@@ -2368,9 +2368,19 @@ fun FirebaseRequestCounterCard(
     val maxDailyReads = 50000L
     val maxDailyWrites = 20000L
 
-    val projectTotalReads = allDeviceStats.sumOf { it.readsCount }.coerceAtLeast(readsCount)
-    val projectTotalWrites = allDeviceStats.sumOf { it.writesCount }.coerceAtLeast(writesCount)
-    val activeDevicesCount = allDeviceStats.size.coerceAtLeast(1)
+    val todayDeviceStats = remember(allDeviceStats) {
+        val nowCal = java.util.Calendar.getInstance()
+        allDeviceStats.filter { stats ->
+            if (stats.lastUpdatedTimestamp <= 0) return@filter false
+            val statsCal = java.util.Calendar.getInstance().apply { timeInMillis = stats.lastUpdatedTimestamp }
+            statsCal.get(java.util.Calendar.YEAR) == nowCal.get(java.util.Calendar.YEAR) &&
+            statsCal.get(java.util.Calendar.DAY_OF_YEAR) == nowCal.get(java.util.Calendar.DAY_OF_YEAR)
+        }
+    }
+
+    val projectTotalReads = todayDeviceStats.sumOf { it.readsCount }.coerceAtLeast(readsCount)
+    val projectTotalWrites = todayDeviceStats.sumOf { it.writesCount }.coerceAtLeast(writesCount)
+    val activeDevicesCount = todayDeviceStats.size.coerceAtLeast(1)
 
     val readsProgress = (projectTotalReads.toFloat() / maxDailyReads.toFloat()).coerceIn(0f, 1f)
     val writesProgress = (projectTotalWrites.toFloat() / maxDailyWrites.toFloat()).coerceIn(0f, 1f)

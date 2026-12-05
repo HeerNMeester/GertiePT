@@ -1205,9 +1205,16 @@
             if(!perms.canViewAdmin) { wrapper.innerHTML += `<div class="card">Geen beheerdersrechten.</div>`; return; }
 
             const activeEd = allEditions.find(e => e.id === activeEditionId);
-            let totalWebReads = allDeviceStats.reduce((sum, d) => sum + (d.readsCount || 0), 0);
-            let totalWebWrites = allDeviceStats.reduce((sum, d) => sum + (d.writesCount || 0), 0);
-            let activeDevices = allDeviceStats.length || 1;
+            const todayStr = new Date().toISOString().slice(0, 10);
+            const todayDeviceStats = allDeviceStats.filter(d => {
+                if (!d.lastUpdatedTimestamp) return false;
+                const dDateStr = new Date(d.lastUpdatedTimestamp).toISOString().slice(0, 10);
+                return dDateStr === todayStr;
+            });
+
+            let totalWebReads = todayDeviceStats.reduce((sum, d) => sum + (d.readsCount || 0), 0);
+            let totalWebWrites = todayDeviceStats.reduce((sum, d) => sum + (d.writesCount || 0), 0);
+            let activeDevices = todayDeviceStats.length || 1;
 
             let html = `
                 <h2>🛡️ Beheerderspaneel</h2>

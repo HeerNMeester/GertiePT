@@ -215,6 +215,14 @@ class CampViewModel : ViewModel() {
                 putLong("firestore_writes_count", 0L)
                 apply()
             }
+            val edId = _activeEditionId.value
+            if (edId.isNotBlank()) {
+                try {
+                    db.collection("editions").document(edId)
+                        .collection("deviceStats").document(getDeviceId())
+                        .set(DeviceStats(id = getDeviceId(), deviceName = _currentJuryMember.value?.name ?: "Toestel", readsCount = 0L, writesCount = 0L, lastUpdatedTimestamp = System.currentTimeMillis()))
+                } catch (_: Exception) {}
+            }
         }
     }
 
