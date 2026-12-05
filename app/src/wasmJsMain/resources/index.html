@@ -223,6 +223,69 @@
             "Rust": 28
         };
 
+        const DEFAULT_SAMPLE_PROGRAMS = [
+            { id: "prog_1", date: "2027-04-09", startTime: "19:00", endTime: "20:00", title: "Aankomst & Tenten Opbouwen", location: "Subkampen", description: "Alle patrouilles bouwen hun kampement op.", requiredTeams: ["OrganisatieTeam", "Subkampleiding"] },
+            { id: "prog_2", date: "2027-04-09", startTime: "20:30", endTime: "21:30", title: "Thema Opening", location: "Hoofdterrein", description: "Spectaculaire opening van de RSW 2027!", requiredTeams: ["Spelteam", "Theaterteam"] },
+            { id: "prog_3", date: "2027-04-10", startTime: "08:00", endTime: "09:00", title: "Ochtendoverleg PL/APL", location: "Staftent", description: "Briefing over de hike en logboekopdrachten.", requiredTeams: ["Hiketeam", "JuryTeam"] },
+            { id: "prog_4", date: "2027-04-10", startTime: "09:15", endTime: "16:00", title: "RSW Hike & Posten", location: "Route", description: "Hike met uitdagende routetechnieken en posten.", requiredTeams: ["Hiketeam", "Spelteam"] },
+            { id: "prog_5", date: "2027-04-10", startTime: "17:30", endTime: "19:30", title: "Koken uit de Maaltijdbox", location: "Subkampen", description: "Bereiden van de warme maaltijd volgens het kampthema.", requiredTeams: ["Kookstaf", "JuryTeam"] },
+            { id: "prog_6", date: "2027-04-11", startTime: "14:00", endTime: "15:00", title: "Prijsuitreiking & Sluiting", location: "Hoofdterrein", description: "Bekendmaking van het gewogen totaalklassement!", requiredTeams: ["OrganisatieTeam", "JuryTeam"] }
+        ];
+
+        const DEFAULT_SAMPLE_PATROLS = [
+            {
+                id: "patrol_01", number: "01", name: "De Bosuilen", scoutingGroup: "Scouting Zeewolde", city: "Zeewolde",
+                subcamp: "Subkamp Oranje", subcampColorHex: 0xFFE65100, mealBox: "Box 1", membersCount: 6,
+                members: [
+                    { id: "m1", memberNumber: "101", firstName: "Hannah", lastName: "Wessels", role: "Ploegleider (PL)", birthDate: "29-09-2012", phone: "0612345678" },
+                    { id: "m2", memberNumber: "102", firstName: "Casper", lastName: "Vermeulen", role: "Assistent ploegleider (APL)", birthDate: "14-09-2011", dietNotes: "Glutenvrij" },
+                    { id: "m3", memberNumber: "103", firstName: "Erik", lastName: "Zwiers", role: "Lid", birthDate: "19-05-2013" },
+                    { id: "m4", memberNumber: "104", firstName: "Gijs", lastName: "Maatman", role: "Lid", birthDate: "18-02-2014" },
+                    { id: "m5", memberNumber: "105", firstName: "Skyler", lastName: "den Braver", role: "Lid", birthDate: "11-03-2011" },
+                    { id: "m6", memberNumber: "106", firstName: "Erwin", lastName: "Adamus", role: "Lid", birthDate: "11-01-2013" }
+                ]
+            },
+            {
+                id: "patrol_02", number: "02", name: "Wolven", scoutingGroup: "Scouting Flevo", city: "Almere",
+                subcamp: "Subkamp Rood", subcampColorHex: 0xFFD32F2F, mealBox: "Box 2", membersCount: 6,
+                members: [
+                    { id: "m7", memberNumber: "201", firstName: "Lars", lastName: "Jansen", role: "Ploegleider (PL)", birthDate: "05-04-2012" },
+                    { id: "m8", memberNumber: "202", firstName: "Sanne", lastName: "Bakker", role: "Assistent ploegleider (APL)", birthDate: "12-10-2012", dietNotes: "Vegetarisch" },
+                    { id: "m9", memberNumber: "203", firstName: "Daan", lastName: "Visser", role: "Lid", birthDate: "22-01-2013" }
+                ]
+            },
+            {
+                id: "patrol_03", number: "03", name: "Valken", scoutingGroup: "De Zwervers", city: "Dronten",
+                subcamp: "Subkamp Blauw", subcampColorHex: 0xFF1976D2, mealBox: "Box 3", membersCount: 6,
+                members: [
+                    { id: "m10", memberNumber: "301", firstName: "Milan", lastName: "de Boer", role: "Ploegleider (PL)", birthDate: "18-08-2011" },
+                    { id: "m11", memberNumber: "302", firstName: "Emma", lastName: "Smit", role: "Assistent ploegleider (APL)", birthDate: "30-03-2012" }
+                ]
+            }
+        ];
+
+        const DEFAULT_SAMPLE_ASPECTS = [
+            { id: "asp_1", juryMoment: "Vrijdagavond", category: "Op/Afbouw", name: "Materiaalzorg & Tentopbouw", maxPoints: 8, description: "Wordt er zorgvuldig en veilig omgegaan met tenten en pionierhout?" },
+            { id: "asp_2", juryMoment: "Vrijdagavond", category: "Op/Afbouw", name: "Aanmelden & Complete Ploeg", maxPoints: 8, description: "Zijn alle patrouilleleden tijdig en compleet aangemeld bij de organisatie?" },
+            { id: "asp_3", juryMoment: "Vrijdagavond", category: "Tijd", name: "Op Tijd bij Opening", maxPoints: 8, description: "Is de patrouille op tijd en compleet opgesteld bij de vrijdagavondopening?" },
+            { id: "asp_4", juryMoment: "Zaterdagochtend", category: "Logboek", name: "Omslag & Creativiteit Logboek", maxPoints: 16, description: "Is de omslag creatief en passend binnen het kampthema?" },
+            { id: "asp_5", juryMoment: "Zaterdagochtend", category: "Kampement", name: "Keuken & Blusmiddelen Aanwezig", maxPoints: 8, description: "Is de kookplek veilig en zijn er goedgekeurde blusmiddelen grijpbaar?" },
+            { id: "asp_6", juryMoment: "Zaterdagmiddag", category: "Maaltijd", name: "Hygiëne & Handen Wassen", maxPoints: 8, description: "Wassen alle patrouilleleden hun handen met zeep voor de maaltijdbereiding?" },
+            { id: "asp_7", juryMoment: "Zaterdagmiddag", category: "Maaltijd", name: "Smaak, Gaarheid & Presentatie", maxPoints: 16, description: "Zijn de gerechten goed gegaard, smakelijk en origineel gepresenteerd?" }
+        ];
+
+        function getActivePatrols() {
+            return (patrols && patrols.length > 0) ? patrols : DEFAULT_SAMPLE_PATROLS;
+        }
+
+        function getActivePrograms() {
+            return (programs && programs.length > 0) ? programs : DEFAULT_SAMPLE_PROGRAMS;
+        }
+
+        function getActiveAspects() {
+            return (aspects && aspects.length > 0) ? aspects : DEFAULT_SAMPLE_ASPECTS;
+        }
+
         let authState = 'loading'; // 'loading' | 'signedOut' | 'needsVerification' | 'pendingApproval' | 'authenticated'
         let firebaseUser = null;
         let authMode = 'login'; // 'login' | 'register'
@@ -1001,14 +1064,16 @@
         // --- Render Sub-functions ---
 
         function renderScoring(wrapper) {
-            const moments = [...new Set(aspects.map(a => (a.juryMoment || "Algemeen").trim()))].sort();
+            const currentAspects = getActiveAspects();
+            const currentPatrols = getActivePatrols();
+            const moments = [...new Set(currentAspects.map(a => (a.juryMoment || "Algemeen").trim()))].sort();
             const perms = getUserPermission();
-            if(!perms.canViewJury) { wrapper.innerHTML += `<div class="card">Geen toegang tot scoren.</div>`; return; }
+            if(!perms || !perms.canViewJury) { wrapper.innerHTML += `<div class="card">Geen toegang tot scoren.</div>`; return; }
 
             if (selectedMoment) {
-                const momentAspects = aspects.filter(a => (a.juryMoment || "Algemeen").trim() === selectedMoment);
+                const momentAspects = currentAspects.filter(a => (a.juryMoment || "Algemeen").trim() === selectedMoment);
 
-                const sortedPatrols = [...patrols].sort((a, b) => {
+                const sortedPatrols = [...currentPatrols].sort((a, b) => {
                     const numA = (a.number || "").replace(/\D/g, "");
                     const numB = (b.number || "").replace(/\D/g, "");
                     const valA = numA ? parseInt(numA, 10) : Infinity;
@@ -1183,8 +1248,9 @@
 
         function renderLeaderboard(wrapper) {
             const perms = getUserPermission();
-            if(!perms.canViewJury) { wrapper.innerHTML += `<div class="card">Geen toegang tot klassement.</div>`; return; }
+            if(!perms || !perms.canViewJury) { wrapper.innerHTML += `<div class="card">Geen toegang tot klassement.</div>`; return; }
 
+            const currentPatrols = getActivePatrols();
             const activeEd = allEditions.find(e => e.id === activeEditionId);
             const isVisible = activeEd ? (activeEd.isLeaderboardVisible !== false) : true;
             const isAdmin = currentUser && currentUser.isAdmin;
@@ -1200,7 +1266,7 @@
                 return;
             }
 
-            const ranked = patrols.map(p => {
+            const ranked = currentPatrols.map(p => {
                 let total = 0;
                 if (calculatedSummary.timestamp > 0 && calculatedSummary.scoresMap && calculatedSummary.scoresMap[p.id]) {
                     total = calculatedSummary.scoresMap[p.id];
@@ -1579,13 +1645,14 @@
         }
 
         function renderProgram(wrapper) {
-            const availableDates = ['Alle', ...new Set(programs.map(p => formatProgramDate(p.date)).filter(Boolean))].sort();
+            const currentPrograms = getActivePrograms();
+            const availableDates = ['Alle', ...new Set(currentPrograms.map(p => formatProgramDate(p.date)).filter(Boolean))].sort();
             const dateColors = {};
             availableDates.forEach((d, idx) => dateColors[d] = getRainbowColor(idx, availableDates.length));
 
             const availableTeams = currentUser && currentUser.role ? ['Alle', 'Mijn Rol'] : ['Alle'];
 
-            const filtered = programs.filter(prog => {
+            const filtered = currentPrograms.filter(prog => {
                 const formattedD = formatProgramDate(prog.date);
                 const matchesDay = programDayFilter === 'Alle' || formattedD === programDayFilter;
                 let matchesTeam = true;
@@ -1655,11 +1722,12 @@
 
         function renderPatrols(wrapper) {
             const perms = getUserPermission();
-            if(!perms.canViewPatrols) { wrapper.innerHTML += `<div class="card">Geen toegang tot PaRoBa's.</div>`; return; }
+            if(!perms || !perms.canViewPatrols) { wrapper.innerHTML += `<div class="card">Geen toegang tot PaRoBa's.</div>`; return; }
 
-            const subcampOptions = ['Alle', ...new Set(patrols.map(p => p.subcamp).filter(Boolean))];
+            const currentPatrols = getActivePatrols();
+            const subcampOptions = ['Alle', ...new Set(currentPatrols.map(p => p.subcamp).filter(Boolean))];
 
-            const filtered = patrols.filter(p => {
+            const filtered = currentPatrols.filter(p => {
                 const matchesSub = patrolSubcampFilter === 'Alle' || p.subcamp === patrolSubcampFilter;
                 const matchesSearch = !patrolSearchQuery || p.name.toLowerCase().includes(patrolSearchQuery.toLowerCase()) || (p.number && p.number.includes(patrolSearchQuery)) || (p.scoutingGroup && p.scoutingGroup.toLowerCase().includes(patrolSearchQuery.toLowerCase()));
                 return matchesSub && matchesSearch;
