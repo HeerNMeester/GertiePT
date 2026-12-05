@@ -26,13 +26,29 @@
             font-family: 'Roboto', -apple-system, BlinkMacSystemFont, sans-serif;
         }
         #app { display: flex; flex-direction: column; height: 100vh; width: 100vw; overflow: hidden; }
+
         .top-bar {
             height: 60px; background: #2E7D32; color: white;
             display: flex; align-items: center; justify-content: space-between;
             padding: 0 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.15); z-index: 10;
         }
-        .top-bar .title { font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+        .top-bar .title { font-size: 19px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
         .top-bar .btn-icon { background: none; border: none; color: white; cursor: pointer; padding: 8px; border-radius: 50%; display: flex; align-items: center; gap: 6px; }
+
+        /* Top Navigation Menu (Vast bovenaan, direct onder de topbar) */
+        .top-nav {
+            background: #1B5E20; color: white; border-bottom: 2px solid #124115;
+            display: flex; flex-wrap: wrap; justify-content: space-around; align-items: center; z-index: 100;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2); position: sticky; top: 0;
+        }
+        .nav-item {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: rgba(255,255,255,0.8); font-size: 11px; text-decoration: none; cursor: pointer;
+            padding: 8px 6px; min-width: 60px; flex: 1; transition: background 0.15s, color 0.15s;
+        }
+        .nav-item:hover { background: rgba(255,255,255,0.1); color: #FFFFFF; }
+        .nav-item.active { color: #FFFFFF; font-weight: bold; border-bottom: 3px solid #FFD700; background: rgba(255,255,255,0.15); }
+        .nav-item .material-icons { font-size: 20px; margin-bottom: 2px; }
 
         .main-content { flex: 1; overflow-y: auto; padding: 16px; max-width: 600px; margin: 0 auto; width: 100%; transition: max-width 0.3s; position: relative; }
 
@@ -72,21 +88,10 @@
         }
         .chip.active { background: #2E7D32; color: white; }
 
-        .bottom-nav {
-            background: white; border-top: 1px solid #E0E0E0;
-            display: flex; flex-wrap: wrap; justify-content: space-around; align-items: center; z-index: 10;
-        }
-        .nav-item {
-            display: flex; flex-direction: column; align-items: center; justify-content: center;
-            color: #757575; font-size: 10px; text-decoration: none; cursor: pointer; padding: 8px 4px; min-width: 60px; flex: 1;
-        }
-        .nav-item.active { color: #2E7D32; font-weight: bold; }
-        .nav-item .material-icons { font-size: 22px; margin-bottom: 2px; }
-
         .login-box { text-align: center; margin-top: 40px; max-width: 420px; margin-left: auto; margin-right: auto; }
-        .select-input, .text-input {
-            width: 100%; padding: 14px; border-radius: 12px; border: 1.5px solid #CCCCCC;
-            font-size: 16px; margin-bottom: 16px; background: white; outline: none;
+        .select-input, .text-input, .textarea-input {
+            width: 100%; padding: 12px 14px; border-radius: 12px; border: 1.5px solid #CCCCCC;
+            font-size: 15px; margin-bottom: 12px; background: white; outline: none; font-family: inherit;
         }
 
         .rainbow-card {
@@ -119,6 +124,12 @@
             max-height: 85vh; overflow-y: auto; padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);
         }
 
+        /* Sleutel Tabel */
+        .sleutel-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+        .sleutel-table th, .sleutel-table td { padding: 8px 10px; text-align: right; border-bottom: 1px solid #E0E0E0; }
+        .sleutel-table th:first-child, .sleutel-table td:first-child { text-align: left; }
+        .sleutel-table th { font-weight: bold; background: #F5F5F5; color: #333; }
+
         #loader { text-align: center; padding: 60px; color: #2E7D32; }
         .spinner { border: 4px solid #E0E0E0; border-top: 4px solid #2E7D32; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 0 auto 16px; }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
@@ -133,15 +144,17 @@
         @media (prefers-color-scheme: dark) {
             html, body { background-color: #101411; color: #F0F4F0; }
             .top-bar { background: #1B5E20; }
+            .top-nav { background: #144417; border-bottom-color: #0A2B0C; }
             .card, .rainbow-card { background: #1C221D; border-color: #4C5D4F; color: #F0F4F0; }
             .card-active { background: #1B5E20; border-color: #90DB96; }
-            .bottom-nav { background: #1C221D; border-top-color: #39463B; }
-            .nav-item { color: #A0AAB0; }
-            .nav-item.active { color: #90DB96; }
-            .select-input, .text-input { background: #273129; border-color: #4C5D4F; color: #F0F4F0; }
+            .nav-item { color: rgba(255,255,255,0.7); }
+            .nav-item.active { color: #FFFFFF; }
+            .select-input, .text-input, .textarea-input { background: #273129; border-color: #4C5D4F; color: #F0F4F0; }
             .chip { background: #273129; color: #E1E5E2; }
             .chip.active { background: #2E7D32; color: #FFFFFF; }
             .modal-body { background: #1C221D; color: #F0F4F0; }
+            .sleutel-table th { background: #273129; color: #F0F4F0; }
+            .sleutel-table td { border-bottom-color: #333; }
         }
     </style>
 </head>
@@ -149,7 +162,7 @@
     <div id="app">
         <!-- Top Bar -->
         <div class="top-bar">
-            <div class="title">
+            <div class="title" id="topTitle">
                 <span class="material-icons" style="font-size:26px;">scouting</span>
                 <span>GERTIE-PT</span>
             </div>
@@ -159,6 +172,9 @@
             </button>
         </div>
 
+        <!-- Top Navigation Menu (Vast bovenaan, altijd direct zichtbaar) -->
+        <div id="topNav" class="top-nav" style="display:none;"></div>
+
         <!-- Main View Area -->
         <div id="mainContent" class="main-content">
             <div id="loader">
@@ -166,9 +182,6 @@
                 <b>GERTIE-PT Inladen...</b>
             </div>
         </div>
-
-        <!-- Bottom Navigation -->
-        <div id="bottomNav" class="bottom-nav" style="display:none;"></div>
     </div>
 
     <!-- Modal Container -->
@@ -196,6 +209,19 @@
             'Kookstaf',
             'Handjes'
         ];
+
+        const DEFAULT_RAW_MAX_MAP = {
+            "Kampement": 237,
+            "Hike": 510,
+            "Maaltijd": 104,
+            "Op/Afbouw": 76,
+            "Thema": 68,
+            "Spellen": 387,
+            "Logboek": 84,
+            "Uniform": 18,
+            "Tijd": 64,
+            "Rust": 28
+        };
 
         let authState = 'loading'; // 'loading' | 'signedOut' | 'needsVerification' | 'pendingApproval' | 'authenticated'
         let firebaseUser = null;
@@ -261,6 +287,7 @@
         function sanitizeHttpUrl(url) {
             if (!url || typeof url !== 'string') return '';
             const trimmed = url.trim();
+            if (/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(trimmed)) return trimmed;
             return /^https?:\/\//i.test(trimmed) ? trimmed : '';
         }
 
@@ -309,11 +336,21 @@
         }
 
         window.addEventListener('DOMContentLoaded', () => {
-            // Verwijder verouderde onveilige lokale sessie-opslag
             localStorage.removeItem('gertie_user');
+
+            // Fallback timer zodat de site nooit vast blijft hangen op "Inladen..."
+            let authSafetyTimer = setTimeout(() => {
+                if (authState === 'loading') {
+                    authState = 'signedOut';
+                    render();
+                }
+            }, 3000);
+
             auth.onAuthStateChanged(fbUser => {
+                if (authSafetyTimer) { clearTimeout(authSafetyTimer); authSafetyTimer = null; }
                 handleFirebaseAuthChange(fbUser);
             });
+
             if ("Notification" in window && Notification.permission !== "granted" && Notification.permission !== "denied") {
                 Notification.requestPermission();
             }
@@ -423,10 +460,11 @@
                 startNotificationChecker();
                 render();
             }, err => {
-                if (!fbUser.emailVerified) {
+                if (!fbUser || !fbUser.emailVerified) {
                     authState = 'needsVerification';
                 } else {
                     authError = 'Kan profiel niet laden: ' + err.message;
+                    authState = 'signedOut';
                 }
                 render();
             });
@@ -754,110 +792,8 @@
             render();
         }
 
-        function getRainbowColor(index, total) {
-            if (total <= 1) return '#E53935';
-            const hue = (index / (total - 1)) * 285;
-            return `hsl(${hue}, 80%, 45%)`;
-        }
-
-        function checkLswWarnings(patrol) {
-            const warnings = [];
-            const count = (patrol.members && patrol.members.length) || patrol.membersCount || 0;
-            if (count < 5) warnings.push(`Ploeg telt te weinig leden (${count}, min. 5 voor LSW)`);
-            if (count > 7) warnings.push(`Ploeg telt te veel leden (${count}, max. 7 voor LSW)`);
-            return warnings;
-        }
-
-        function isProgramActiveNow(prog) {
-            if (!prog.startTime) return false;
-            const now = new Date();
-            const diffMin = calculateProgramDiffMinutes(prog.date, prog.startTime, now);
-            if (diffMin === null) return false;
-
-            let durationMin = 60;
-            if (prog.endTime) {
-                const endDiff = calculateProgramDiffMinutes(prog.date, prog.endTime, now);
-                if (endDiff !== null && endDiff < diffMin) {
-                    durationMin = diffMin - endDiff;
-                }
-            }
-            return diffMin <= 0 && diffMin >= -durationMin;
-        }
-
-        function calculateProgramDiffMinutes(dateStr, timeStr, now) {
-            if (!timeStr) return null;
-            const timeMatch = timeStr.trim().match(/(\d{1,2}):(\d{2})/);
-            if (!timeMatch) return null;
-            const hour = parseInt(timeMatch[1]);
-            const min = parseInt(timeMatch[2]);
-
-            let targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, min, 0, 0);
-
-            if (dateStr && dateStr.trim() !== "") {
-                const cleanDate = dateStr.trim();
-                const yyyymmdd = cleanDate.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
-                if (yyyymmdd) {
-                    targetDate = new Date(parseInt(yyyymmdd[1]), parseInt(yyyymmdd[2])-1, parseInt(yyyymmdd[3]), hour, min, 0, 0);
-                } else {
-                    const ddmmyyyy = cleanDate.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
-                    if (ddmmyyyy) {
-                        targetDate = new Date(parseInt(ddmmyyyy[3]), parseInt(ddmmyyyy[2])-1, parseInt(ddmmyyyy[1]), hour, min, 0, 0);
-                    } else {
-                        return null;
-                    }
-                }
-            }
-
-            const diffMs = targetDate.getTime() - now.getTime();
-            return diffMs / (1000 * 60);
-        }
-
-        function startNotificationChecker() {
-            if(notifInterval) clearInterval(notifInterval);
-            checkNotifications();
-            notifInterval = setInterval(checkNotifications, 30000);
-        }
-
-        function checkNotifications() {
-            if (!currentUser || !programs.length) return;
-            const userRole = currentUser.role || "";
-            const now = new Date();
-
-            programs.forEach(prog => {
-                let isRequired = false;
-                if (!prog.requiredTeams || prog.requiredTeams.length === 0) {
-                    isRequired = true;
-                } else {
-                    isRequired = prog.requiredTeams.some(t => {
-                        const team = t.toLowerCase();
-                        const r = userRole.toLowerCase();
-                        if (r.includes(team) || team.includes(r)) return true;
-                        if (team === "ot" && r.includes("organisatie")) return true;
-                        if (team.includes("organisatie") && r.includes("ot")) return true;
-                        return false;
-                    });
-                }
-
-                if (isRequired && prog.startTime) {
-                    const diffMin = calculateProgramDiffMinutes(prog.date, prog.startTime, now);
-                    if (diffMin !== null && diffMin >= 0 && diffMin <= 15 && !notifiedProgramIds.includes(prog.id)) {
-                        notifiedProgramIds.push(prog.id);
-                        latestReminder = { title: prog.title, start: prog.startTime, loc: prog.location, min: Math.round(diffMin) };
-
-                        if ("Notification" in window && Notification.permission === "granted") {
-                            new Notification("⏰ Draaiboek Herinnering", {
-                                body: `${prog.title} begint om ${prog.startTime}${prog.location ? ' bij ' + prog.location : ''}!`,
-                                icon: '/favicon.ico'
-                            });
-                        }
-                        render();
-                    }
-                }
-            });
-        }
-
-        function renderBottomNav() {
-            const nav = document.getElementById('bottomNav');
+        function renderTopNav() {
+            const nav = document.getElementById('topNav');
             const perms = getUserPermission();
             if (!perms || !currentUser) {
                 nav.style.display = 'none';
@@ -878,7 +814,7 @@
             if (perms.canViewPatrols) {
                 html += `<div class="nav-item ${currentTab==='patrols'?'active':''}" onclick="navigate('patrols')"><span class="material-icons">groups</span>PaRoBa's</div>`;
             }
-            if (perms.canViewScoutDetailsAndAllergies || currentUser.role.toLowerCase().includes("kook")) {
+            if (perms.canViewScoutDetailsAndAllergies || (currentUser.role || '').toLowerCase().includes("kook")) {
                 html += `<div class="nav-item ${currentTab==='kitchen'?'active':''}" onclick="navigate('kitchen')"><span class="material-icons">soup_kitchen</span>Kookstaf</div>`;
             }
             if (perms.canViewAdmin) {
@@ -894,7 +830,7 @@
 
             if (authState === 'loading') {
                 logoutBtn.style.display = 'none';
-                renderBottomNav();
+                renderTopNav();
                 container.innerHTML = `
                     <div id="loader">
                         <div class="spinner"></div>
@@ -906,7 +842,7 @@
 
             if (authState === 'needsVerification') {
                 logoutBtn.style.display = 'none';
-                renderBottomNav();
+                renderTopNav();
                 const emailText = escapeHtml(firebaseUser && firebaseUser.email ? firebaseUser.email : '');
                 container.innerHTML = `
                     <div class="login-box card">
@@ -933,7 +869,7 @@
 
             if (authState === 'pendingApproval') {
                 logoutBtn.style.display = 'none';
-                renderBottomNav();
+                renderTopNav();
                 const uName = escapeHtml(currentUser ? currentUser.name : '');
                 const uEmail = escapeHtml(currentUser ? currentUser.email : (firebaseUser ? firebaseUser.email : ''));
                 container.innerHTML = `
@@ -957,7 +893,7 @@
 
             if (authState !== 'authenticated' || !currentUser) {
                 logoutBtn.style.display = 'none';
-                renderBottomNav();
+                renderTopNav();
                 container.innerHTML = `
                     <div class="login-box card">
                         <span class="material-icons" style="font-size:48px; color:#2E7D32;">scouting</span>
@@ -1001,16 +937,16 @@
 
             logoutBtn.style.display = 'flex';
             userNameSpan.innerText = currentUser.name;
-            renderBottomNav();
+            renderTopNav();
 
             const activeEd = allEditions.find(e => e.id === activeEditionId);
-            const titleDiv = document.querySelector('.top-bar .title');
+            const titleDiv = document.getElementById('topTitle');
             if (titleDiv) {
                 const safeBadgeUrl = activeEd ? sanitizeHttpUrl(activeEd.badgeImageUrl) : '';
                 if (safeBadgeUrl) {
-                    titleDiv.innerHTML = `<img src="${escapeHtml(safeBadgeUrl)}" style="width:28px; height:28px; border-radius:6px; object-fit:cover;"><span>GERTIE-PT</span>`;
+                    titleDiv.innerHTML = `<img src="${escapeHtml(safeBadgeUrl)}" style="width:28px; height:28px; border-radius:6px; object-fit:cover;"><span>GERTIE-PT</span> <span style="font-size:11px; opacity:0.85; font-weight:normal; background:rgba(255,255,255,0.2); padding:2px 6px; border-radius:4px;">${escapeHtml(activeEd.name || '')}</span>`;
                 } else {
-                    titleDiv.innerHTML = `<span class="material-icons" style="font-size:26px;">scouting</span><span>GERTIE-PT</span>`;
+                    titleDiv.innerHTML = `<span class="material-icons" style="font-size:26px;">scouting</span><span>GERTIE-PT</span> ${activeEd ? `<span style="font-size:11px; opacity:0.85; font-weight:normal; background:rgba(255,255,255,0.2); padding:2px 6px; border-radius:4px;">${escapeHtml(activeEd.name || '')}</span>` : ''}`;
                 }
             }
 
@@ -1287,18 +1223,6 @@
         }
 
         function getCompleteCategoryWeights() {
-            const defaultMap = {
-                "Kampement": 15,
-                "Hike": 20,
-                "Maaltijd": 15,
-                "Op/Afbouw": 10,
-                "Thema": 10,
-                "Spel": 10,
-                "Logboek": 10,
-                "Uniform": 5,
-                "Tijd & Discipline": 5
-            };
-
             const existingMap = {};
             categoryWeights.forEach(w => {
                 if (w && w.categoryName) {
@@ -1307,12 +1231,12 @@
             });
 
             const aspectCategories = [...new Set(aspects.map(a => a.category).filter(Boolean))];
-            const allCatNames = [...new Set([...Object.keys(defaultMap), ...aspectCategories])];
+            const allCatNames = [...new Set([...Object.keys(DEFAULT_RAW_MAX_MAP), ...aspectCategories])];
 
             const result = [];
             allCatNames.forEach(cat => {
                 const norm = cat.trim();
-                const perc = existingMap[norm.toLowerCase()] !== undefined ? existingMap[norm.toLowerCase()] : (defaultMap[norm] || 10);
+                const perc = existingMap[norm.toLowerCase()] !== undefined ? existingMap[norm.toLowerCase()] : (DEFAULT_RAW_MAX_MAP[norm] !== undefined ? (norm === "Hike" ? 20 : 10) : 10);
                 result.push({ categoryName: norm, percentage: perc });
             });
 
@@ -1328,6 +1252,27 @@
                 weights.forEach(w => draftWeights[w.categoryName] = w.percentage);
             }
             render();
+        }
+
+        function resetKeyWeightsToDefault() {
+            if (!currentUser || !currentUser.isAdmin) return alert("Alleen beheerders kunnen de sleutel herstellen.");
+            if (!confirm("Weet je zeker dat je de sleutel-weging wilt herstellen naar de standaardwaarden?")) return;
+
+            const defaults = [
+                { categoryName: "Kampement", percentage: 15 },
+                { categoryName: "Hike", percentage: 20 },
+                { categoryName: "Maaltijd", percentage: 15 },
+                { categoryName: "Op/Afbouw", percentage: 10 },
+                { categoryName: "Thema", percentage: 10 },
+                { categoryName: "Spel", percentage: 10 },
+                { categoryName: "Logboek", percentage: 10 },
+                { categoryName: "Uniform", percentage: 5 },
+                { categoryName: "Tijd", percentage: 5 }
+            ];
+
+            draftWeights = {};
+            defaults.forEach(w => draftWeights[w.categoryName] = w.percentage);
+            saveKeyWeights();
         }
 
         function saveKeyWeights() {
@@ -1349,7 +1294,29 @@
             categoryWeights = updatedList;
             isKeyEditing = false;
             alert("Sleutel opgeslagen!");
-            if (typeof recalculateTotalScores === 'function') recalculateTotalScores();
+            recalculateTotalScores();
+        }
+
+        function recalculateTotalScores(silent = false) {
+            if (!activeEditionId) return;
+            const scoresMap = {};
+            patrols.forEach(p => {
+                const pScores = scores.filter(s => s.patrolId === p.id);
+                scoresMap[p.id] = pScores.reduce((sum, s) => sum + (s.points || 0), 0);
+            });
+
+            const summaryObj = {
+                scoresMap: scoresMap,
+                timestamp: Date.now()
+            };
+
+            db.collection("editions").doc(activeEditionId).collection("calculatedState").doc("summary").set(summaryObj)
+                .then(() => {
+                    calculatedSummary = summaryObj;
+                    if (!silent) alert("Totaalscores herberekend voor alle PaRoBa's!");
+                    render();
+                })
+                .catch(err => { if (!silent) alert("Fout bij herberekenen: " + err.message); });
         }
 
         function renderKey(wrapper) {
@@ -1358,6 +1325,43 @@
 
             const weights = getCompleteCategoryWeights();
             const isAdmin = !!(currentUser && currentUser.isAdmin);
+
+            let totalRawPoints = 0;
+            let totalPct = 0;
+
+            const tableRowsHtml = weights.map(w => {
+                const catName = w.categoryName;
+                const catPct = isKeyEditing && draftWeights[catName] !== undefined ? parseFloat(draftWeights[catName]) : w.percentage;
+                totalPct += catPct;
+
+                const catAspects = aspects.filter(a => (a.category || "").toLowerCase() === catName.toLowerCase());
+                const aspectMax = catAspects.reduce((sum, a) => sum + (a.maxPoints || 0), 0);
+                const rawMax = aspectMax > 0 ? aspectMax : (DEFAULT_RAW_MAX_MAP[catName] || 100);
+                totalRawPoints += rawMax;
+
+                const maxInclSleutel = (catPct / 100.0) * 1337.0;
+                const sleutelFactor = rawMax > 0 ? (maxInclSleutel / rawMax) : 0;
+
+                return `
+                    <tr>
+                        <td style="text-align:left; font-weight:bold;">${escapeHtml(catName)}</td>
+                        <td>${rawMax}</td>
+                        <td style="font-weight:bold; color:#1565C0;">${sleutelFactor.toFixed(2)}</td>
+                        <td style="font-weight:bold;">${maxInclSleutel.toFixed(1)}</td>
+                        <td style="font-weight:bold; color:#2E7D32;">${catPct.toFixed(1)}%</td>
+                    </tr>
+                    ${isAdmin && isKeyEditing ? `
+                        <tr>
+                            <td colspan="5" style="padding:4px 10px 12px 10px; border-bottom:1px solid #E0E0E0;">
+                                <input type="range" min="0" max="50" step="0.5" value="${catPct}" style="width:100%;"
+                                    oninput="draftWeights[${JSON.stringify(catName).replace(/"/g, '&quot;')}] = parseFloat(this.value); render();">
+                            </td>
+                        </tr>
+                    ` : ''}
+                `;
+            }).join('');
+
+            const isTotalValid = Math.round(totalPct) === 100;
 
             let html = `
                 <h2>🔑 Sleutel & Weging Template</h2>
@@ -1369,48 +1373,50 @@
                     </div>
                     <div style="display:flex; gap:8px;">
                         <button class="btn-primary" style="padding:8px 12px; width:auto;" onclick="recalculateTotalScores()">
-                            <span class="material-icons" style="font-size:18px;">refresh</span>
+                            <span class="material-icons" style="font-size:18px;">refresh</span> Herberekenen
                         </button>
                         ${isAdmin ? `
                             <button class="btn-outlined" style="padding:8px 12px;" onclick="toggleKeyEditing()">
-                                <span class="material-icons" style="font-size:18px;">${isKeyEditing ? 'lock_open' : 'lock'}</span>
+                                <span class="material-icons" style="font-size:18px;">${isKeyEditing ? 'lock_open' : 'lock'}</span> ${isKeyEditing ? 'Vergrendelen' : 'Bewerken'}
+                            </button>
+                            <button class="btn-outlined" style="padding:8px 12px;" onclick="resetKeyWeightsToDefault()">
+                                <span class="material-icons" style="font-size:18px;">restart_alt</span> Herstellen
                             </button>
                         ` : ''}
                     </div>
                 </div>
 
-                <h3>Categorie Wegingen (${weights.length})</h3>
-                <div class="card-grid" style="margin-bottom:16px;">
-            `;
+                <div class="card" style="overflow-x:auto;">
+                    <h3>Sleutel Tabel (${weights.length} Categorieën)</h3>
+                    <table class="sleutel-table">
+                        <thead>
+                            <tr>
+                                <th style="text-align:left;">Onderdeel</th>
+                                <th>Max Zonder</th>
+                                <th>Sleutel</th>
+                                <th>Max Incl</th>
+                                <th>%Max</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${tableRowsHtml}
+                            <tr style="background:#F5F5F5; font-weight:bold;">
+                                <td style="text-align:left;">Totaal</td>
+                                <td>${totalRawPoints}</td>
+                                <td>—</td>
+                                <td style="color:#2E7D32;">1337</td>
+                                <td style="color:${isTotalValid ? '#2E7D32' : '#C62828'};">${totalPct.toFixed(0)}%</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
 
-            if(isAdmin && isKeyEditing) {
-                weights.forEach(w => {
-                    if(draftWeights[w.categoryName] === undefined) draftWeights[w.categoryName] = w.percentage;
-                    const v = draftWeights[w.categoryName];
-                    const safeCat = escapeHtml(w.categoryName);
-                    html += `
-                        <div class="card">
-                            <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
-                                <b>${safeCat}</b>
-                                <b style="color:#2E7D32;" id="vw_${safeCat}">${escapeHtml(v)}%</b>
-                            </div>
-                            <input type="range" min="0" max="100" value="${escapeHtml(v)}" style="width:100%;"
-                                oninput="draftWeights[${JSON.stringify(w.categoryName).replace(/"/g, '&quot;')}]=this.value; document.getElementById('vw_' + ${JSON.stringify(safeCat).replace(/"/g, '&quot;')}).innerText=this.value+'%';">
-                        </div>
-                    `;
-                });
-                html += `</div><button class="btn-primary btn-success" onclick="saveKeyWeights()">Opslaan & Herberekenen</button>`;
-            } else {
-                weights.forEach(w => {
-                    html += `
-                        <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
-                            <b>${escapeHtml(w.categoryName)}</b>
-                            <b style="font-size:18px; color:#2E7D32;">${escapeHtml(w.percentage)}%</b>
-                        </div>
-                    `;
-                });
-                html += `</div>`;
-            }
+                ${isAdmin && isKeyEditing ? `
+                    <button class="btn-primary btn-success" style="margin-top:16px;" onclick="saveKeyWeights()">
+                        <span class="material-icons">save</span> Opslaan & Herberekenen
+                    </button>
+                ` : ''}
+            `;
             wrapper.innerHTML += html;
         }
 
@@ -1695,6 +1701,8 @@
                     <button class="chip ${adminSubTab==='editions'?'active':''}" onclick="adminSubTab='editions'; render();">Kampen</button>
                     <button class="chip ${adminSubTab==='users'?'active':''}" onclick="adminSubTab='users'; render();">Gebruikers</button>
                     <button class="chip ${adminSubTab==='subcamps'?'active':''}" onclick="adminSubTab='subcamps'; render();">Subkampen</button>
+                    <button class="chip ${adminSubTab==='program'?'active':''}" onclick="adminSubTab='program'; render();">Draaiboek Beheer</button>
+                    <button class="chip ${adminSubTab==='permissions'?'active':''}" onclick="adminSubTab='permissions'; render();">Rollen & Rechten</button>
                     <button class="chip ${adminSubTab==='audit'?'active':''}" onclick="adminSubTab='audit'; render();">Score Logboek</button>
                     <button class="chip ${adminSubTab==='firebase'?'active':''}" onclick="adminSubTab='firebase'; render();">🔥 Firebase Teller</button>
                 </div>
@@ -1702,6 +1710,8 @@
 
             if (adminSubTab === 'editions') {
                 const isLeaderboardVisible = activeEd ? (activeEd.isLeaderboardVisible !== false) : true;
+                const safeBadgeUrl = activeEd ? (activeEd.badgeImageUrl || '') : '';
+
                 html += `
                     <div class="card" style="margin-bottom:16px;">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -1717,9 +1727,9 @@
 
                     <div class="card" style="margin-bottom:16px;">
                         <h3 style="margin-top:0;">Actieve Kamp Editie</h3>
-                        <p style="font-size:13px; color:#666; margin-bottom:12px;">Wissel van actief kamp. Dit schakelt direct alle app-gebruikers wereldwijd over naar de gekozen editie.</p>
+                        <p style="font-size:13px; color:#666; margin-bottom:12px;">Wissel van actief kamp of bewerk de gegevens/kampbadge.</p>
 
-                        <div style="display:flex; gap:10px; align-items:center;">
+                        <div style="display:flex; gap:10px; align-items:center; margin-bottom:12px;">
                             <select id="adminEditionSelect" class="select-input" style="margin:0; flex:1;">
                                 ${allEditions.map(e => `<option value="${e.id}" ${e.id === activeEditionId ? 'selected' : ''}>🏆 ${e.name} (${e.year})</option>`).join('')}
                             </select>
@@ -1727,6 +1737,15 @@
                                 Schakelen
                             </button>
                         </div>
+
+                        ${activeEd ? `
+                            <hr style="border:none; border-top:1px solid #E0E0E0; margin:12px 0;">
+                            <b>🏷️ Kampbadge / Embleem URL voor ${escapeHtml(activeEd.name)}:</b>
+                            <div style="display:flex; gap:8px; margin-top:6px; align-items:center;">
+                                <input id="badgeUrlInput" type="text" placeholder="Afbeeldings URL of data:image..." value="${escapeHtml(safeBadgeUrl)}" class="text-input" style="margin:0; flex:1;">
+                                <button class="btn-primary" style="width:auto;" onclick="adminSaveBadgeUrl(document.getElementById('badgeUrlInput').value)">Opslaan</button>
+                            </div>
+                        ` : ''}
                     </div>
                 `;
             } else if (adminSubTab === 'users') {
@@ -1808,6 +1827,70 @@
                         `).join('')}
                     </div>
                 `;
+            } else if (adminSubTab === 'program') {
+                html += `
+                    <div class="card" style="margin-bottom:16px;">
+                        <h3 style="margin-top:0;">📋 Draaiboek Item Toevoegen</h3>
+                        <input id="progTitle" type="text" placeholder="Titel programma-onderdeel..." class="text-input">
+                        <div style="display:flex; gap:8px;">
+                            <input id="progDate" type="date" class="text-input" style="flex:1;">
+                            <input id="progStartTime" type="text" placeholder="Start (10:00)" class="text-input" style="flex:1;">
+                            <input id="progEndTime" type="text" placeholder="Eind (11:30)" class="text-input" style="flex:1;">
+                        </div>
+                        <input id="progLocation" type="text" placeholder="Locatie (bijv. Staftent)..." class="text-input">
+                        <textarea id="progDesc" placeholder="Omschrijving..." class="textarea-input" rows="2"></textarea>
+                        <button class="btn-primary" onclick="adminAddProgramItem()">+ Programma Item Toevoegen</button>
+                    </div>
+
+                    <div class="card" style="margin-bottom:16px;">
+                        <h3 style="margin-top:0;">📥 Draaiboek CSV Importeren</h3>
+                        <textarea id="progCsvInput" placeholder="Plak hier CSV data (Datum;Starttijd;Eindtijd;Titel;Omschrijving;Locatie;Teams...)" class="textarea-input" rows="4"></textarea>
+                        <button class="btn-primary" onclick="adminImportProgramCsv(document.getElementById('progCsvInput').value)">CSV Verwerken & Opslaan</button>
+                    </div>
+
+                    <h3>Draaiboek Items (${programs.length})</h3>
+                    <div class="card-grid">
+                        ${programs.map(p => `
+                            <div class="card">
+                                <div style="display:flex; justify-content:space-between; align-items:center;">
+                                    <b>${escapeHtml(p.title)}</b>
+                                    <span style="font-size:12px; font-weight:bold; color:#1565C0;">${escapeHtml(p.startTime || '')} - ${escapeHtml(p.endTime || '')}</span>
+                                </div>
+                                <div style="font-size:12px; color:#666; margin-top:4px;">${escapeHtml(p.date || '')} ${p.location ? '📍 ' + escapeHtml(p.location) : ''}</div>
+                                <div style="font-size:13px; margin-top:6px;">${escapeHtml(p.description || '')}</div>
+                                <button class="btn-outlined" style="margin-top:10px; padding:4px 8px; font-size:11px; border-color:#C62828; color:#C62828;" onclick="adminDeleteProgramItem('${escapeHtml(p.id)}')">Verwijderen</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            } else if (adminSubTab === 'permissions') {
+                html += `
+                    <h3>🔐 Rollen & Rechten Matrix</h3>
+                    <p style="font-size:13px; color:#666; margin-bottom:16px;">Stel per rol in welke schermen toegankelijk zijn.</p>
+                    <div class="card-grid">
+                        ${TEAM_ROLES.map(role => {
+                            const p = rolePermissions.find(r => r.roleName === role) || {
+                                roleName: role, canViewProgram: true, canViewPatrols: false,
+                                canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false,
+                                canViewJury: false, canViewAdmin: false
+                            };
+                            return `
+                                <div class="card">
+                                    <b style="font-size:16px; color:#1565C0;">${escapeHtml(role)}</b>
+                                    <div style="margin-top:10px; display:flex; flex-direction:column; gap:8px; font-size:13px;">
+                                        <label><input type="checkbox" id="perm_prog_${escapeHtml(role)}" ${p.canViewProgram ? 'checked' : ''}> Draaiboek inzien</label>
+                                        <label><input type="checkbox" id="perm_pat_${escapeHtml(role)}" ${p.canViewPatrols ? 'checked' : ''}> PaRoBa's inzien</label>
+                                        <label><input type="checkbox" id="perm_scout_${escapeHtml(role)}" ${p.canViewScoutDetailsAndAllergies ? 'checked' : ''}> Scout details & allergieën</label>
+                                        <label><input type="checkbox" id="perm_med_${escapeHtml(role)}" ${p.canViewMedicalNotes ? 'checked' : ''}> Medische bijzonderheden</label>
+                                        <label><input type="checkbox" id="perm_jury_${escapeHtml(role)}" ${p.canViewJury ? 'checked' : ''}> Scoren & Klassement</label>
+                                        <label><input type="checkbox" id="perm_adm_${escapeHtml(role)}" ${p.canViewAdmin ? 'checked' : ''}> Beheerderspaneel</label>
+                                    </div>
+                                    <button class="btn-primary" style="margin-top:12px; padding:6px 12px; font-size:12px;" onclick="adminSaveRolePermission('${escapeHtml(role)}')">Opslaan</button>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                `;
             } else if (adminSubTab === 'audit') {
                 html += `
                     <div class="card">
@@ -1852,6 +1935,91 @@
             }
 
             wrapper.innerHTML += html;
+        }
+
+        function adminSaveBadgeUrl(url) {
+            if (!activeEditionId) return;
+            const cleanUrl = (url || '').trim();
+            db.collection("editions").doc(activeEditionId).update({ badgeImageUrl: cleanUrl })
+                .then(() => { alert("Kampbadge afbeeldings-URL opgeslagen!"); render(); })
+                .catch(e => alert("Fout bij opslaan: " + e.message));
+        }
+
+        function adminAddProgramItem() {
+            if (!activeEditionId) return;
+            const title = (document.getElementById('progTitle')?.value || '').trim();
+            const date = document.getElementById('progDate')?.value || '';
+            const startTime = document.getElementById('progStartTime')?.value || '';
+            const endTime = document.getElementById('progEndTime')?.value || '';
+            const location = document.getElementById('progLocation')?.value || '';
+            const description = document.getElementById('progDesc')?.value || '';
+
+            if (!title) return alert("Vul een titel in voor het programma-onderdeel.");
+
+            const newItem = {
+                id: "prog_" + Date.now(),
+                title: title,
+                date: date,
+                startTime: startTime,
+                endTime: endTime,
+                location: location,
+                description: description,
+                requiredTeams: []
+            };
+
+            db.collection("editions").doc(activeEditionId).collection("programs").doc(newItem.id).set(newItem)
+                .then(() => { alert("Programma item toegevoegd!"); render(); })
+                .catch(e => alert("Fout bij toevoegen: " + e.message));
+        }
+
+        function adminDeleteProgramItem(itemId) {
+            if (!activeEditionId || !confirm("Programma-item verwijderen?")) return;
+            db.collection("editions").doc(activeEditionId).collection("programs").doc(itemId).delete()
+                .then(() => render())
+                .catch(e => alert(e.message));
+        }
+
+        function adminImportProgramCsv(csvContent) {
+            if (!activeEditionId || !csvContent || !csvContent.trim()) return alert("Plak eerst CSV-data.");
+            const lines = csvContent.split('\n').filter(l => l.trim().length > 0);
+            let importedCount = 0;
+
+            lines.forEach((line, idx) => {
+                const tokens = line.split(';').map(t => t.trim().replace(/^"|"$/g, ''));
+                if (tokens.length >= 4 && !tokens[0].toLowerCase().includes("datum")) {
+                    const prog = {
+                        id: "prog_csv_" + Date.now() + "_" + idx,
+                        date: tokens[0] || "",
+                        startTime: tokens[1] || "",
+                        endTime: tokens[2] || "",
+                        title: tokens[3] || "Programma Item",
+                        description: tokens[4] || "",
+                        location: tokens[5] || "",
+                        requiredTeams: tokens.slice(6).filter(Boolean)
+                    };
+                    db.collection("editions").doc(activeEditionId).collection("programs").doc(prog.id).set(prog);
+                    importedCount++;
+                }
+            });
+
+            alert(`${importedCount} programma-items succesvol geïmporteerd!`);
+            render();
+        }
+
+        function adminSaveRolePermission(role) {
+            const p = {
+                roleName: role,
+                canViewProgram: !!document.getElementById('perm_prog_' + role)?.checked,
+                canViewPatrols: !!document.getElementById('perm_pat_' + role)?.checked,
+                canViewScoutDetailsAndAllergies: !!document.getElementById('perm_scout_' + role)?.checked,
+                canViewMedicalNotes: !!document.getElementById('perm_med_' + role)?.checked,
+                canViewJury: !!document.getElementById('perm_jury_' + role)?.checked,
+                canViewAdmin: !!document.getElementById('perm_adm_' + role)?.checked
+            };
+
+            db.collection("rolePermissions").doc(role).set(p)
+                .then(() => { alert(`Rechten voor ${role} opgeslagen!`); render(); })
+                .catch(e => alert(e.message));
         }
 
         function adminAddUser(name, email, role) {
