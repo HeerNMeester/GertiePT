@@ -603,8 +603,8 @@ fun sortParobaMembers(members: List<ParobaMember>): List<ParobaMember> {
         compareBy<ParobaMember> { member ->
             val role = member.role
             when {
-                role.contains("PL", ignoreCase = true) || role.contains("Ploegleider", ignoreCase = true) -> 1
                 role.contains("APL", ignoreCase = true) || role.contains("Assistent", ignoreCase = true) -> 2
+                role.contains("PL", ignoreCase = true) || role.contains("Ploegleider", ignoreCase = true) -> 1
                 else -> 3
             }
         }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.firstName.trim() }

@@ -1980,8 +1980,8 @@
                                 ${[...(p.members || [])].sort((a, b) => {
                                     const getPriority = (role) => {
                                         const r = (role || "").toUpperCase();
-                                        if (r.includes("PL") || r.includes("PLOEGLEIDER")) return 1;
                                         if (r.includes("APL") || r.includes("ASSISTENT")) return 2;
+                                        if (r.includes("PL") || r.includes("PLOEGLEIDER")) return 1;
                                         return 3;
                                     };
                                     const pA = getPriority(a.role);
