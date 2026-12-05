@@ -286,6 +286,51 @@
             return (aspects && aspects.length > 0) ? aspects : DEFAULT_SAMPLE_ASPECTS;
         }
 
+        function escapeJsString(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/\\/g, '\\\\')
+                .replace(/'/g, "\\'")
+                .replace(/"/g, '&quot;')
+                .replace(/\n/g, '\\n')
+                .replace(/\r/g, '\\r');
+        }
+
+        function selectMoment(mom) {
+            selectedMoment = mom;
+            render();
+        }
+
+        function selectPatrol(patrolId, mom) {
+            selectedPatrolIdWeb = patrolId;
+            renderScoringDetail(mom);
+        }
+
+        function updateAspectValue(aspectId, val) {
+            const el = document.getElementById('val_' + aspectId);
+            if (el) el.innerText = val;
+        }
+
+        function filterProgramDay(day) {
+            programDayFilter = day;
+            render();
+        }
+
+        function filterProgramTeam(team) {
+            programTeamFilter = team;
+            render();
+        }
+
+        function filterPatrolSubcamp(sc) {
+            patrolSubcampFilter = sc;
+            render();
+        }
+
+        function filterKitchenSubcamp(sc) {
+            kitchenSubcampFilter = sc;
+            render();
+        }
+
         let authState = 'loading'; // 'loading' | 'signedOut' | 'needsVerification' | 'pendingApproval' | 'authenticated'
         let firebaseUser = null;
         let authMode = 'login'; // 'login' | 'register'
@@ -676,15 +721,15 @@
                 );
 
                 editionUnsubs.push(
-                    edRef.collection("calculatedState").doc("summary").onSnapshot(doc => {
-                        if (doc.exists) calculatedSummary = doc.data();
-                        render();
-                    })
-                );
-            } else { aspects = []; scores = []; categoryWeights = []; calculatedSummary = { scoresMap: {}, timestamp: 0 }; }
+                edRef.collection("calculatedState").doc("summary").onSnapshot(doc => {
+                    if (doc.exists) calculatedSummary = doc.data();
+                    render();
+                })
+            );
 
             // Audit Logs & Device Stats ALLEEN voor admins
-            if (perms.canViewAdmin) {
+            const perms = getUserPermission();
+            if (perms && perms.canViewAdmin) {
                 editionUnsubs.push(
                     edRef.collection("auditLogs").onSnapshot(snap => {
                         auditLogs = []; snap.forEach(doc => auditLogs.push(doc.data()));
@@ -1121,7 +1166,7 @@
                     </button>
                     <h3 style="margin: 0 0 12px 0;">Jurymoment: ${escapeHtml(selectedMoment)}</h3>
 
-                    <select id="patrolSelect" class="select-input" onchange="selectedPatrolIdWeb=this.value; renderScoringDetail(${JSON.stringify(selectedMoment).replace(/"/g, '&quot;')})">
+                    <select id="patrolSelect" class="select-input" onchange="selectPatrol(this.value, '${escapeJsString(selectedMoment)}')">
                         ${optionsHtml}
                     </select>
                     <div id="scoringAspectsList"></div>
@@ -1148,7 +1193,7 @@
                 const openCount = momAspects.filter(a => !scores.some(s => s.aspectId === a.id)).length * currentPatrols.length;
 
                 html += `
-                    <div class="rainbow-card" onclick="selectedMoment=${JSON.stringify(mom).replace(/"/g, '&quot;')}; render();">
+                    <div class="rainbow-card" onclick="selectMoment('${escapeJsString(mom)}')">
                         <div class="rainbow-strip" style="background:${color};"></div>
                         <div style="flex:1;">
                             <div style="font-weight:bold; font-size:16px;">${escapeHtml(mom)}</div>
@@ -1202,7 +1247,7 @@
                             <span style="font-size:12px; color:#666;">Max ${escapeHtml(aspect.maxPoints)} pt</span>
                         </div>
                         <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
-                            <input type="range" id="pts_${escapeHtml(aspect.id)}" min="0" max="${escapeHtml(aspect.maxPoints)}" value="${escapeHtml(pts)}" style="flex:1;" oninput="document.getElementById('val_' + ${JSON.stringify(aspect.id).replace(/"/g, '&quot;')}).innerText=this.value">
+                            <input type="range" id="pts_${escapeHtml(aspect.id)}" min="0" max="${escapeHtml(aspect.maxPoints)}" value="${escapeHtml(pts)}" style="flex:1;" oninput="updateAspectValue('${escapeJsString(aspect.id)}', this.value)">
                             <b id="val_${escapeHtml(aspect.id)}" style="font-size:20px; color:#2E7D32; min-width:32px;">${escapeHtml(pts)}</b>
                         </div>
                         <input id="notes_${escapeHtml(aspect.id)}" type="text" placeholder="Opmerking / Feedback..." value="${escapeHtml(notes)}" class="text-input" style="padding:10px; margin-bottom:4px; font-size:14px;">
@@ -2020,9 +2065,14 @@
                     <div class="card" style="background:#E3F2FD; border:1px solid #BBDEFB; margin-bottom:16px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                             <h3 style="margin:0; color:#1565C0;">🔥 Firebase Request Teller (${activeDevices} toestellen)</h3>
-                            <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="refreshFirebaseStatsWeb()">
-                                <span class="material-icons" style="font-size:16px;">refresh</span> Verversen
-                            </button>
+                            <div style="display:flex; gap:8px;">
+                                <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="refreshFirebaseStatsWeb()">
+                                    <span class="material-icons" style="font-size:16px;">refresh</span> Verversen
+                                </button>
+                                <button class="btn-outlined" style="padding:4px 10px; font-size:12px; border-color:#C62828; color:#C62828;" onclick="adminResetFirebaseCounters()">
+                                    <span class="material-icons" style="font-size:16px;">restart_alt</span> Tellers Resetten
+                                </button>
+                            </div>
                         </div>
                         <p style="font-size:12px; color:#555; margin-bottom:10px;">Livetelling van alle leesoopdrachten (Reads) en schrijfopdrachten (Writes) over álle actieve telefoons/webgebruikers samen.</p>
                         <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:13px;">
@@ -2207,14 +2257,40 @@
         }
 
         function refreshFirebaseStatsWeb() {
-            if (!activeEditionId) return;
-            db.collection("editions").doc(activeEditionId).collection("deviceStats").get()
+            const edId = activeEditionId || (allEditions[0] && allEditions[0].id);
+            if (!edId) {
+                render();
+                return;
+            }
+            db.collection("editions").doc(edId).collection("deviceStats").get()
                 .then(snap => {
                     allDeviceStats = [];
                     snap.forEach(doc => allDeviceStats.push(doc.data()));
                     render();
                 })
-                .catch(e => alert("Fout bij verversen: " + e.message));
+                .catch(e => {
+                    render();
+                });
+        }
+
+        function adminResetFirebaseCounters() {
+            const edId = activeEditionId || (allEditions[0] && allEditions[0].id);
+            if (!edId || !currentUser || !currentUser.isAdmin) return alert("Alleen beheerders kunnen de tellers resetten.");
+            if (!confirm("Weet je zeker dat je de Firebase verzoeken-tellers wilt resetten naar 0 voor alle toestellen?")) return;
+
+            db.collection("editions").doc(edId).collection("deviceStats").get()
+                .then(snap => {
+                    const batch = db.batch();
+                    snap.forEach(doc => {
+                        batch.update(doc.ref, { readsCount: 0, writesCount: 0, lastUpdatedTimestamp: Date.now() });
+                    });
+                    return batch.commit();
+                })
+                .then(() => {
+                    alert("Firebase tellers gereset naar 0!");
+                    refreshFirebaseStatsWeb();
+                })
+                .catch(err => alert("Fout bij resetten: " + err.message));
         }
 
         function toggleLeaderboardWeb(visible) {
