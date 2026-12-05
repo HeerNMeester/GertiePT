@@ -44,6 +44,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.scoutingnvf.gertiept.data.SampleData
@@ -318,7 +320,7 @@ fun PodiumStep(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(96.dp)
+        modifier = Modifier.width(104.dp)
     ) {
         Box(
             modifier = Modifier
@@ -338,10 +340,16 @@ fun PodiumStep(
 
         Text(
             text = item.patrol.name,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Bold,
-            maxLines = 1
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            minLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
         )
+
+        Spacer(modifier = Modifier.height(2.dp))
 
         Text(
             text = "${item.totalPoints} ptn",
@@ -354,7 +362,7 @@ fun PodiumStep(
 
         Box(
             modifier = Modifier
-                .width(72.dp)
+                .width(76.dp)
                 .height(height.dp)
                 .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
                 .background(podiumColor),
@@ -381,6 +389,7 @@ fun RankedPatrolCard(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val progress = (item.totalPoints.toFloat() / maxPossiblePoints).coerceIn(0f, 1f)
+    val subcampColor = Color(item.patrol.subcampColorHex)
 
     // Unieke categorieën / hoofdonderdelen
     val categories = remember(aspects) {
@@ -425,25 +434,17 @@ fun RankedPatrolCard(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(Color(item.patrol.subcampColorHex))
-                )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
                 Column(modifier = Modifier.weight(1f)) {
                     val displayName = if (item.patrol.number.isNotBlank()) "#${item.patrol.number} ${item.patrol.name}" else item.patrol.name
                     Text(
                         text = displayName,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
 
-                    val groupText = listOf(item.patrol.scoutingGroup, item.patrol.city)
+                    val groupText = listOf(item.patrol.subcamp, item.patrol.scoutingGroup, item.patrol.city)
                         .filter { it.isNotBlank() }
                         .joinToString(" • ")
 
@@ -453,10 +454,13 @@ fun RankedPatrolCard(
                             text = groupText,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
@@ -488,7 +492,9 @@ fun RankedPatrolCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(RoundedCornerShape(3.dp)),
+                color = subcampColor,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
             )
 
             // Uitgeklapte samenvatting per Hoofdonderdeel
