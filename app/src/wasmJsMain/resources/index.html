@@ -494,9 +494,11 @@
 
             if (userDocUnsub) { try { userDocUnsub(); } catch(e){} }
             userDocUnsub = db.collection("users").doc(fbUser.uid).onSnapshot(doc => {
+                let profile = null;
+
                 if (!doc.exists) {
                     if (isBootstrap && fbUser.emailVerified) {
-                        const bootstrapProfile = {
+                        profile = {
                             id: fbUser.uid,
                             name: fbUser.displayName || 'OrganisatieTeam',
                             email: email,
@@ -506,14 +508,13 @@
                             approved: true,
                             avatarColorHex: getTeamColorHexNumber('OrganisatieTeam')
                         };
-                        db.collection("users").doc(fbUser.uid).set(bootstrapProfile);
-                        return;
-                    }
-                    if (!fbUser.emailVerified) {
+                        db.collection("users").doc(fbUser.uid).set(profile).catch(e => console.error(e));
+                    } else if (!fbUser.emailVerified) {
                         authState = 'needsVerification';
                         render();
+                        return;
                     } else {
-                        const pendingProfile = {
+                        profile = {
                             id: fbUser.uid,
                             name: fbUser.displayName || email.split('@')[0],
                             email: email,
@@ -523,26 +524,22 @@
                             approved: false,
                             avatarColorHex: getTeamColorHexNumber('Handjes')
                         };
-                        db.collection("users").doc(fbUser.uid).set(pendingProfile);
-                        currentUser = pendingProfile;
+                        db.collection("users").doc(fbUser.uid).set(profile).catch(e => console.error(e));
+                        currentUser = profile;
                         authState = 'pendingApproval';
                         render();
+                        return;
                     }
-                    return;
+                } else {
+                    profile = Object.assign({ id: fbUser.uid }, doc.data());
                 }
 
-                const profile = Object.assign({ id: fbUser.uid }, doc.data());
-
                 if (isBootstrap && fbUser.emailVerified && (!profile.isAdmin || !profile.approved)) {
-                    db.collection("users").doc(fbUser.uid).set(Object.assign({}, profile, {
-                        email: email,
-                        role: 'OrganisatieTeam',
-                        isAdmin: true,
-                        isJury: true,
-                        approved: true,
-                        avatarColorHex: getTeamColorHexNumber('OrganisatieTeam')
-                    }));
-                    return;
+                    profile.isAdmin = true;
+                    profile.isJury = true;
+                    profile.approved = true;
+                    profile.role = 'OrganisatieTeam';
+                    db.collection("users").doc(fbUser.uid).set(profile, { merge: true }).catch(e => console.error(e));
                 }
 
                 if (!fbUser.emailVerified && !profile.approved) {
@@ -575,11 +572,27 @@
                 startNotificationChecker();
                 render();
             }, err => {
+                console.error("User doc snapshot error:", err);
                 if (!fbUser || !fbUser.emailVerified) {
                     authState = 'needsVerification';
                 } else {
-                    authError = 'Kan profiel niet laden: ' + err.message;
-                    authState = 'signedOut';
+                    if (isBootstrap && fbUser.emailVerified) {
+                        currentUser = {
+                            id: fbUser.uid,
+                            name: fbUser.displayName || 'OrganisatieTeam',
+                            email: email,
+                            role: 'OrganisatieTeam',
+                            isAdmin: true,
+                            isJury: true,
+                            approved: true,
+                            avatarColorHex: getTeamColorHexNumber('OrganisatieTeam')
+                        };
+                        authState = 'authenticated';
+                        startFirebaseListeners(true);
+                    } else {
+                        authError = 'Kan profiel niet laden: ' + err.message;
+                        authState = 'signedOut';
+                    }
                 }
                 render();
             });
