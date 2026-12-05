@@ -335,16 +335,17 @@
             calculatedSummary = { scoresMap: {}, timestamp: 0 };
         }
 
-        window.addEventListener('DOMContentLoaded', () => {
-            localStorage.removeItem('gertie_user');
+        function initApp() {
+            try { localStorage.removeItem('gertie_user'); } catch(e){}
 
-            // Fallback timer zodat de site nooit vast blijft hangen op "Inladen..."
+            render();
+
             let authSafetyTimer = setTimeout(() => {
                 if (authState === 'loading') {
                     authState = 'signedOut';
                     render();
                 }
-            }, 3000);
+            }, 2000);
 
             auth.onAuthStateChanged(fbUser => {
                 if (authSafetyTimer) { clearTimeout(authSafetyTimer); authSafetyTimer = null; }
@@ -352,9 +353,15 @@
             });
 
             if ("Notification" in window && Notification.permission !== "granted" && Notification.permission !== "denied") {
-                Notification.requestPermission();
+                try { Notification.requestPermission(); } catch(e){}
             }
-        });
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
 
         function handleFirebaseAuthChange(fbUser) {
             firebaseUser = fbUser;
@@ -824,21 +831,23 @@
         }
 
         function render() {
-            const container = document.getElementById('mainContent');
-            const logoutBtn = document.getElementById('logoutBtn');
-            const userNameSpan = document.getElementById('userNameSpan');
+            try {
+                const container = document.getElementById('mainContent');
+                if (!container) return;
+                const logoutBtn = document.getElementById('logoutBtn');
+                const userNameSpan = document.getElementById('userNameSpan');
 
-            if (authState === 'loading') {
-                logoutBtn.style.display = 'none';
-                renderTopNav();
-                container.innerHTML = `
-                    <div id="loader">
-                        <div class="spinner"></div>
-                        <b>Sessie controleren...</b>
-                    </div>
-                `;
-                return;
-            }
+                if (authState === 'loading') {
+                    if (logoutBtn) logoutBtn.style.display = 'none';
+                    renderTopNav();
+                    container.innerHTML = `
+                        <div id="loader">
+                            <div class="spinner"></div>
+                            <b>Sessie controleren...</b>
+                        </div>
+                    `;
+                    return;
+                }
 
             if (authState === 'needsVerification') {
                 logoutBtn.style.display = 'none';
@@ -977,6 +986,9 @@
 
             container.innerHTML = '';
             container.appendChild(wrapper);
+            } catch (err) {
+                console.error("Render error:", err);
+            }
         }
 
         // --- Render Sub-functions ---
