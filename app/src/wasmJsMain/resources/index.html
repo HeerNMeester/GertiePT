@@ -593,14 +593,14 @@
         }
 
         function listenActiveEdition(edId) {
-            if (!edId || !currentUser || !currentUser.approved) return;
-            if (lastEditionListeningId === edId && lastEditionListeningUid === currentUser.id && editionUnsubs.length > 0) return;
+            if (!edId) return;
+            const uid = currentUser ? currentUser.id : "guest";
+            if (lastEditionListeningId === edId && lastEditionListeningUid === uid && editionUnsubs.length > 0) return;
             clearEditionListeners();
             lastEditionListeningId = edId;
-            lastEditionListeningUid = currentUser.id;
+            lastEditionListeningUid = uid;
 
             const edRef = db.collection("editions").doc(edId);
-            const perms = getUserPermission() || { canViewProgram: false, canViewPatrols: false, canViewJury: false, canViewAdmin: false };
 
             // Subkampen
             editionUnsubs.push(
@@ -615,38 +615,33 @@
             );
 
             // PaRoBa's
-            if (perms.canViewPatrols || perms.canViewScoutDetailsAndAllergies || perms.canViewJury || (currentUser && (currentUser.role || '').toLowerCase().includes("kook"))) {
-                editionUnsubs.push(
-                    edRef.collection("patrols").onSnapshot(snap => { patrols = []; snap.forEach(doc => patrols.push(doc.data())); render(); })
-                );
-            } else { patrols = []; }
+            editionUnsubs.push(
+                edRef.collection("patrols").onSnapshot(snap => { patrols = []; snap.forEach(doc => patrols.push(doc.data())); render(); })
+            );
 
             // Programma (Draaiboek)
-            if (perms.canViewProgram) {
-                editionUnsubs.push(
-                    edRef.collection("data").doc("schedule").onSnapshot(doc => {
-                        if (doc.exists && doc.data().list && doc.data().list.length > 0) { programs = doc.data().list; render(); }
-                    })
-                );
-                editionUnsubs.push(
-                    edRef.collection("programs").onSnapshot(snap => {
-                        if (programs.length === 0) { programs = []; snap.forEach(d => programs.push(d.data())); render(); }
-                    })
-                );
-            } else { programs = []; }
+            editionUnsubs.push(
+                edRef.collection("data").doc("schedule").onSnapshot(doc => {
+                    if (doc.exists && doc.data().list && doc.data().list.length > 0) { programs = doc.data().list; render(); }
+                })
+            );
+            editionUnsubs.push(
+                edRef.collection("programs").onSnapshot(snap => {
+                    if (programs.length === 0) { programs = []; snap.forEach(d => programs.push(d.data())); render(); }
+                })
+            );
 
             // Jury data (Aspecten, Scores, Sleutel)
-            if (perms.canViewJury) {
-                editionUnsubs.push(
-                    edRef.collection("data").doc("aspects").onSnapshot(doc => {
-                        if (doc.exists && doc.data().list && doc.data().list.length > 0) { aspects = doc.data().list; render(); }
-                    })
-                );
-                editionUnsubs.push(
-                    edRef.collection("aspects").onSnapshot(snap => {
-                        if (aspects.length === 0) { aspects = []; snap.forEach(d => aspects.push(d.data())); render(); }
-                    })
-                );
+            editionUnsubs.push(
+                edRef.collection("data").doc("aspects").onSnapshot(doc => {
+                    if (doc.exists && doc.data().list && doc.data().list.length > 0) { aspects = doc.data().list; render(); }
+                })
+            );
+            editionUnsubs.push(
+                edRef.collection("aspects").onSnapshot(snap => {
+                    if (aspects.length === 0) { aspects = []; snap.forEach(d => aspects.push(d.data())); render(); }
+                })
+            );
 
                 editionUnsubs.push(
                     edRef.collection("momentScores").onSnapshot(snap => {
