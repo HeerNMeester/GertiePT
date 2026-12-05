@@ -12,14 +12,27 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF81C784),
-    onPrimary = Color(0xFF00390A),
-    primaryContainer = Color(0xFF1B5E20),
-    onPrimaryContainer = Color(0xFFC8E6C9),
+    primary = Color(0xFF90DB96), // Helder Scouting Groen voor Dark Mode
+    onPrimary = Color(0xFF00390B),
+    primaryContainer = Color(0xFF15521B),
+    onPrimaryContainer = Color(0xFFB1F8B3),
     secondary = Color(0xFF80CBC4),
-    background = Color(0xFF121212),
-    surface = Color(0xFF1E1E1E),
-    onSurface = Color(0xFFE1E2E1)
+    onSecondary = Color(0xFF003731),
+    secondaryContainer = Color(0xFF004D40),
+    onSecondaryContainer = Color(0xFFB2DFDB),
+    tertiary = Color(0xFFFFB74D), // Helder Oranje
+    onTertiary = Color(0xFF4E2600),
+    background = Color(0xFF101411), // Diep OLED Donker
+    onBackground = Color(0xFFF0F4F0), // Kraakhelder witte/lichte tekst
+    surface = Color(0xFF1C221D), // Verhoogde kaart achtergrond met scherp contrast
+    onSurface = Color(0xFFF0F4F0),
+    surfaceVariant = Color(0xFF273129), // Hoge contrast kaart achtergrond
+    onSurfaceVariant = Color(0xFFC2CBC3), // Goed leesbare secundaire tekst
+    surfaceContainer = Color(0xFF1E261F),
+    surfaceContainerHigh = Color(0xFF283229),
+    surfaceContainerHighest = Color(0xFF334035),
+    outline = Color(0xFF4C5D4F), // Scherpe randen om kaarten in darkmode
+    outlineVariant = Color(0xFF39463B)
 )
 
 private val ScoutingLightColorScheme = lightColorScheme(
