@@ -1399,7 +1399,7 @@
                 const completed = [];
 
                 sortedPatrols.forEach(p => {
-                    const openCount = momentAspects.filter(a => !scores.some(s => s.patrolId === p.id && s.aspectId === a.id)).length;
+                    const openCount = momentAspects.filter(a => !getScoreForWeb(p.id, a.id)).length;
                     if (openCount > 0 || momentAspects.length === 0) uncompleted.push({ p, openCount });
                     else completed.push({ p, openCount });
                 });
@@ -1457,7 +1457,17 @@
             moments.forEach((mom, idx) => {
                 const momAspects = currentAspects.filter(a => (a.juryMoment || "Algemeen").trim() === mom);
                 const color = getRainbowColor(idx, moments.length);
-                const openCount = momAspects.filter(a => !scores.some(s => s.aspectId === a.id)).length * currentPatrols.length;
+
+                let totalOpen = 0;
+                momAspects.forEach(aspect => {
+                    currentPatrols.forEach(patrol => {
+                        if (!getScoreForWeb(patrol.id, aspect.id)) {
+                            totalOpen++;
+                        }
+                    });
+                });
+                const totalRequired = momAspects.length * currentPatrols.length;
+                const isComplete = totalOpen === 0 && totalRequired > 0;
 
                 html += `
                     <div class="rainbow-card" onclick="selectMoment('${escapeJsString(mom)}')">
@@ -1466,8 +1476,8 @@
                             <div style="font-weight:bold; font-size:16px;">${escapeHtml(mom)}</div>
                             <div style="font-size:12px; color:#666;">${momAspects.length} onderdelen</div>
                         </div>
-                        <span class="badge" style="${openCount === 0 ? 'background:#C8E6C9; color:#1B5E20;' : ''}">
-                            ${openCount === 0 ? '🟢 Compleet' : openCount + ' open'}
+                        <span class="badge" style="${isComplete ? 'background:#C8E6C9; color:#1B5E20;' : ''}">
+                            ${isComplete ? '🟢 Compleet' : totalOpen + ' open'}
                         </span>
                     </div>
                 `;
