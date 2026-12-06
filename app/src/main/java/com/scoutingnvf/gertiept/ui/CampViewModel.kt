@@ -22,6 +22,7 @@ import com.scoutingnvf.gertiept.model.DeviceStats
 import com.scoutingnvf.gertiept.model.JuryMember
 import com.scoutingnvf.gertiept.model.Patrol
 import com.scoutingnvf.gertiept.model.PatrolMomentScore
+import com.scoutingnvf.gertiept.model.PatrolsBundle
 import com.scoutingnvf.gertiept.model.Program
 import com.scoutingnvf.gertiept.model.ProgramsBundle
 import com.scoutingnvf.gertiept.model.RolePermission
@@ -146,7 +147,6 @@ class CampViewModel : ViewModel() {
 
         try {
             db.collection("editions").document(currentId).update("isLeaderboardVisible", visible)
-            db.collection("systemConfig").document("activeEdition").set(mapOf("activeEditionId" to currentId, "isLeaderboardVisible" to visible), com.google.firebase.firestore.SetOptions.merge())
             incrementWrites(1)
         } catch (_: Exception) {}
     }
@@ -163,6 +163,8 @@ class CampViewModel : ViewModel() {
     val allDeviceStats: StateFlow<List<DeviceStats>> = _allDeviceStats.asStateFlow()
 
     private var lastSyncDeviceStatsTime = 0L
+    private var lastSyncedReads = -1L
+    private var lastSyncedWrites = -1L
 
     fun getDeviceId(): String {
         var id = prefs?.getString("device_id", null)
@@ -173,24 +175,30 @@ class CampViewModel : ViewModel() {
         return id
     }
 
-    private fun syncDeviceStatsToFirestore() {
+    private fun syncDeviceStatsToFirestore(force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (now - lastSyncDeviceStatsTime < 30000L) return
-        lastSyncDeviceStatsTime = now
+        val currentReads = _firestoreReadsCount.value
+        val currentWrites = _firestoreWritesCount.value
+        if (!force && currentReads == lastSyncedReads && currentWrites == lastSyncedWrites) return
+        if (!force && now - lastSyncDeviceStatsTime < 180000L) return
 
         val edId = _activeEditionId.value
-        if (edId.isBlank()) return
-
         val user = _currentJuryMember.value
-        val name = user?.name ?: "Toestel"
-        val role = user?.role ?: ""
+        if (edId.isBlank() || user == null || !user.approved) return
+
+        lastSyncDeviceStatsTime = now
+        lastSyncedReads = currentReads
+        lastSyncedWrites = currentWrites
+
+        val name = user.name.ifBlank { "Toestel" }
+        val role = user.role
         val deviceName = if (role.isNotBlank()) "$name ($role)" else name
 
         val stats = DeviceStats(
             id = getDeviceId(),
             deviceName = deviceName,
-            readsCount = _firestoreReadsCount.value,
-            writesCount = _firestoreWritesCount.value,
+            readsCount = currentReads,
+            writesCount = currentWrites,
             lastUpdatedTimestamp = now
         )
 
@@ -203,7 +211,8 @@ class CampViewModel : ViewModel() {
 
     fun refreshFirestoreCounters() {
         val edId = _activeEditionId.value
-        if (edId.isBlank()) return
+        val user = _currentJuryMember.value
+        if (edId.isBlank() || user?.isAdmin != true) return
         try {
             db.collection("editions").document(edId)
                 .collection("deviceStats")
@@ -225,19 +234,13 @@ class CampViewModel : ViewModel() {
         if (lastSavedDate != todayDateStr) {
             _firestoreReadsCount.value = 0L
             _firestoreWritesCount.value = 0L
+            lastSyncedReads = 0L
+            lastSyncedWrites = 0L
             prefs?.edit()?.apply {
                 putString("firestore_counters_date", todayDateStr)
                 putLong("firestore_reads_count", 0L)
                 putLong("firestore_writes_count", 0L)
                 apply()
-            }
-            val edId = _activeEditionId.value
-            if (edId.isNotBlank()) {
-                try {
-                    db.collection("editions").document(edId)
-                        .collection("deviceStats").document(getDeviceId())
-                        .set(DeviceStats(id = getDeviceId(), deviceName = _currentJuryMember.value?.name ?: "Toestel", readsCount = 0L, writesCount = 0L, lastUpdatedTimestamp = System.currentTimeMillis()))
-                } catch (_: Exception) {}
             }
         }
     }
@@ -245,14 +248,33 @@ class CampViewModel : ViewModel() {
     fun resetFirestoreCounters() {
         _firestoreReadsCount.value = 0L
         _firestoreWritesCount.value = 0L
+        lastSyncedReads = 0L
+        lastSyncedWrites = 0L
         prefs?.edit()?.putLong("firestore_reads_count", 0L)?.putLong("firestore_writes_count", 0L)?.apply()
 
         val edId = _activeEditionId.value
-        if (edId.isNotBlank()) {
+        val user = _currentJuryMember.value
+        if (edId.isNotBlank() && user?.isAdmin == true) {
             try {
-                db.collection("editions").document(edId)
-                    .collection("deviceStats").document(getDeviceId())
-                    .set(DeviceStats(id = getDeviceId(), deviceName = _currentJuryMember.value?.name ?: "Toestel", readsCount = 0L, writesCount = 0L))
+                val statsRef = db.collection("editions").document(edId).collection("deviceStats")
+                statsRef.get().addOnSuccessListener { snapshot ->
+                    if (snapshot != null) {
+                        val batch = db.batch()
+                        val now = System.currentTimeMillis()
+                        snapshot.documents.forEach { doc ->
+                            batch.update(doc.reference, mapOf(
+                                "readsCount" to 0L,
+                                "writesCount" to 0L,
+                                "lastUpdatedTimestamp" to now
+                            ))
+                        }
+                        batch.commit().addOnSuccessListener {
+                            _allDeviceStats.value = _allDeviceStats.value.map {
+                                it.copy(readsCount = 0L, writesCount = 0L, lastUpdatedTimestamp = now)
+                            }
+                        }
+                    }
+                }
             } catch (_: Exception) {}
         }
     }
@@ -295,6 +317,13 @@ class CampViewModel : ViewModel() {
     private var globalListeners = mutableListOf<ListenerRegistration>()
     private var currentUserDocListener: ListenerRegistration? = null
     private var realtimeSyncStartedForAdmin: Boolean? = null
+    private var hasReceivedEditionsSnapshot = false
+    private var hasReceivedActiveEditionConfig = false
+    private var globalConfiguredEditionId: String? = null
+    private var auditListenerAttachTime = 0L
+    private var momentScoresBacking: List<ScoreEntry> = emptyList()
+    private var legacyScoresBacking: List<ScoreEntry> = emptyList()
+    private var legacyScoresLoadedForEdition: String? = null
 
     private val authStateListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
         handleFirebaseUser(firebaseAuth.currentUser)
@@ -1409,7 +1438,9 @@ class CampViewModel : ViewModel() {
         )
         updateActiveEditionData { e -> e.copy(subcamps = e.subcamps + newSubcamp) }
         try {
-            db.collection("editions").document(_activeEditionId.value).collection("subcamps").document(newSubcamp.id).set(newSubcamp)
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            edRef.collection("subcamps").document(newSubcamp.id).set(newSubcamp)
+            edRef.collection("data").document("subcamps").set(SubcampsBundle(_subcamps.value))
         } catch (_: Exception) {}
         return Result.success(Unit)
     }
@@ -1425,7 +1456,9 @@ class CampViewModel : ViewModel() {
             e.copy(subcamps = e.subcamps.map { if (it.id == subcamp.id) updated else it })
         }
         try {
-            db.collection("editions").document(_activeEditionId.value).collection("subcamps").document(updated.id).set(updated)
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            edRef.collection("subcamps").document(updated.id).set(updated)
+            edRef.collection("data").document("subcamps").set(SubcampsBundle(_subcamps.value))
         } catch (_: Exception) {}
     }
 
@@ -1434,15 +1467,19 @@ class CampViewModel : ViewModel() {
             e.copy(subcamps = e.subcamps.filterNot { it.id == subcampId })
         }
         try {
-            db.collection("editions").document(_activeEditionId.value).collection("subcamps").document(subcampId).delete()
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            edRef.collection("subcamps").document(subcampId).delete()
+            edRef.collection("data").document("subcamps").set(SubcampsBundle(_subcamps.value))
         } catch (_: Exception) {}
     }
 
     fun resetSubcampsToDefault() {
         updateActiveEditionData { e -> e.copy(subcamps = SampleData.defaultSubcamps) }
         try {
-            val subRef = db.collection("editions").document(_activeEditionId.value).collection("subcamps")
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            val subRef = edRef.collection("subcamps")
             SampleData.defaultSubcamps.forEach { subRef.document(it.id).set(it) }
+            edRef.collection("data").document("subcamps").set(SubcampsBundle(SampleData.defaultSubcamps))
         } catch (_: Exception) {}
     }
 
@@ -1455,7 +1492,8 @@ class CampViewModel : ViewModel() {
                 e.copy(programs = if (replaceExisting) parsed else e.programs + parsed)
             }
             try {
-                val progRef = db.collection("editions").document(_activeEditionId.value).collection("programs")
+                val edRef = db.collection("editions").document(_activeEditionId.value)
+                val progRef = edRef.collection("programs")
                 if (replaceExisting) {
                     current.forEach { old ->
                         if (parsed.none { it.id == old.id }) {
@@ -1464,6 +1502,7 @@ class CampViewModel : ViewModel() {
                     }
                 }
                 parsed.forEach { progRef.document(it.id).set(it) }
+                edRef.collection("data").document("schedule").set(ProgramsBundle(_programs.value))
             } catch (_: Exception) {}
         }
         return parsed.size
@@ -1472,7 +1511,9 @@ class CampViewModel : ViewModel() {
     fun addProgram(program: Program) {
         updateActiveEditionData { e -> e.copy(programs = e.programs + program) }
         try {
-            db.collection("editions").document(_activeEditionId.value).collection("programs").document(program.id).set(program)
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            edRef.collection("programs").document(program.id).set(program)
+            edRef.collection("data").document("schedule").set(ProgramsBundle(_programs.value))
         } catch (_: Exception) {}
     }
 
@@ -1481,7 +1522,9 @@ class CampViewModel : ViewModel() {
             e.copy(programs = e.programs.map { if (it.id == program.id) program else it })
         }
         try {
-            db.collection("editions").document(_activeEditionId.value).collection("programs").document(program.id).set(program)
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            edRef.collection("programs").document(program.id).set(program)
+            edRef.collection("data").document("schedule").set(ProgramsBundle(_programs.value))
         } catch (_: Exception) {}
     }
 
@@ -1490,7 +1533,9 @@ class CampViewModel : ViewModel() {
             e.copy(programs = e.programs.filterNot { it.id == programId })
         }
         try {
-            db.collection("editions").document(_activeEditionId.value).collection("programs").document(programId).delete()
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            edRef.collection("programs").document(programId).delete()
+            edRef.collection("data").document("schedule").set(ProgramsBundle(_programs.value))
         } catch (_: Exception) {}
     }
 
@@ -1498,8 +1543,10 @@ class CampViewModel : ViewModel() {
         val current = _programs.value
         updateActiveEditionData { e -> e.copy(programs = emptyList()) }
         try {
-            val progRef = db.collection("editions").document(_activeEditionId.value).collection("programs")
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            val progRef = edRef.collection("programs")
             current.forEach { progRef.document(it.id).delete() }
+            edRef.collection("data").document("schedule").set(ProgramsBundle(emptyList()))
         } catch (_: Exception) {}
     }
 
@@ -1507,13 +1554,15 @@ class CampViewModel : ViewModel() {
         val current = _programs.value
         updateActiveEditionData { e -> e.copy(programs = SampleData.defaultPrograms) }
         try {
-            val progRef = db.collection("editions").document(_activeEditionId.value).collection("programs")
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            val progRef = edRef.collection("programs")
             current.forEach { old ->
                 if (SampleData.defaultPrograms.none { it.id == old.id }) {
                     progRef.document(old.id).delete()
                 }
             }
             SampleData.defaultPrograms.forEach { progRef.document(it.id).set(it) }
+            edRef.collection("data").document("schedule").set(ProgramsBundle(SampleData.defaultPrograms))
         } catch (_: Exception) {}
     }
 
@@ -1521,7 +1570,9 @@ class CampViewModel : ViewModel() {
     fun addAspect(aspect: ScoringAspect) {
         updateActiveEditionData { e -> e.copy(aspects = e.aspects + aspect) }
         try {
-            db.collection("editions").document(_activeEditionId.value).collection("aspects").document(aspect.id).set(aspect)
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            edRef.collection("aspects").document(aspect.id).set(aspect)
+            edRef.collection("data").document("aspects").set(AspectsBundle(_aspects.value))
         } catch (_: Exception) {}
     }
 
@@ -1533,7 +1584,9 @@ class CampViewModel : ViewModel() {
             )
         }
         try {
-            db.collection("editions").document(_activeEditionId.value).collection("aspects").document(aspectId).delete()
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            edRef.collection("aspects").document(aspectId).delete()
+            edRef.collection("data").document("aspects").set(AspectsBundle(_aspects.value))
         } catch (_: Exception) {}
     }
 
@@ -1541,13 +1594,15 @@ class CampViewModel : ViewModel() {
         val current = _aspects.value
         updateActiveEditionData { e -> e.copy(aspects = SampleData.defaultAspects) }
         try {
-            val aspRef = db.collection("editions").document(_activeEditionId.value).collection("aspects")
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            val aspRef = edRef.collection("aspects")
             current.forEach { old ->
                 if (SampleData.defaultAspects.none { it.id == old.id }) {
                     aspRef.document(old.id).delete()
                 }
             }
             SampleData.defaultAspects.forEach { aspRef.document(it.id).set(it) }
+            edRef.collection("data").document("aspects").set(AspectsBundle(SampleData.defaultAspects))
         } catch (_: Exception) {}
     }
 
@@ -1576,7 +1631,8 @@ class CampViewModel : ViewModel() {
             }
 
             try {
-                val aspRef = db.collection("editions").document(edId).collection("aspects")
+                val edRef = db.collection("editions").document(edId)
+                val aspRef = edRef.collection("aspects")
                 if (replaceExisting) {
                     currentAspects.forEach { old ->
                         if (parsedAspects.none { it.id == old.id }) {
@@ -1585,14 +1641,15 @@ class CampViewModel : ViewModel() {
                     }
                 }
                 parsedAspects.forEach { aspRef.document(it.id).set(it) }
+                edRef.collection("data").document("aspects").set(AspectsBundle(_aspects.value))
 
                 if (newPatrols.isNotEmpty()) {
-                    val patRef = db.collection("editions").document(edId).collection("patrols")
+                    val patRef = edRef.collection("patrols")
                     newPatrols.forEach { patRef.document(it.id).set(it) }
                 }
 
                 if (parsedScores.isNotEmpty()) {
-                    val scoreRef = db.collection("editions").document(edId).collection("scores")
+                    val scoreRef = edRef.collection("scores")
                     parsedScores.forEach { scoreRef.document(it.id).set(it) }
                 }
             } catch (_: Exception) {}
@@ -1698,8 +1755,10 @@ class CampViewModel : ViewModel() {
     fun updateAllCategoryWeights(weights: List<CategoryWeight>) {
         updateActiveEditionData { e -> e.copy(categoryWeights = weights) }
         try {
-            val cwRef = db.collection("editions").document(_activeEditionId.value).collection("categoryWeights")
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            val cwRef = edRef.collection("categoryWeights")
             weights.forEach { cwRef.document(it.categoryName).set(it) }
+            edRef.collection("data").document("weights").set(WeightsBundle(weights))
         } catch (_: Exception) {}
         recalculateAllTotalScores()
     }
@@ -1708,13 +1767,15 @@ class CampViewModel : ViewModel() {
         val current = _categoryWeights.value
         updateActiveEditionData { e -> e.copy(categoryWeights = SampleData.defaultCategoryWeights) }
         try {
-            val cwRef = db.collection("editions").document(_activeEditionId.value).collection("categoryWeights")
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            val cwRef = edRef.collection("categoryWeights")
             current.forEach { old ->
                 if (SampleData.defaultCategoryWeights.none { it.categoryName == old.categoryName }) {
                     cwRef.document(old.categoryName).delete()
                 }
             }
             SampleData.defaultCategoryWeights.forEach { cwRef.document(it.categoryName).set(it) }
+            edRef.collection("data").document("weights").set(WeightsBundle(SampleData.defaultCategoryWeights))
         } catch (_: Exception) {}
         recalculateAllTotalScores()
     }

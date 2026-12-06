@@ -30,26 +30,32 @@ service cloud.firestore {
     // --- USERS ---
     match /users/{userId} {
       allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
-      allow create: if isAuthenticated() && request.auth.uid == userId;
-      allow update: if isAdmin() || (isAuthenticated() && request.auth.uid == userId);
+      allow create: if isAdmin() || (
+        isAuthenticated()
+        && request.auth.uid == userId
+        && request.resource.data.approved == false
+        && request.resource.data.isAdmin == false
+        && request.resource.data.isJury == false
+      );
+      allow update: if isAdmin();
       allow delete: if isAdmin();
     }
 
     // --- SYSTEM CONFIG ---
     match /systemConfig/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isApprovedUser();
       allow write: if isAdmin();
     }
 
     // --- ROLE PERMISSIONS ---
     match /rolePermissions/{roleName} {
-      allow read: if isAuthenticated();
+      allow read: if isApprovedUser();
       allow write: if isAdmin();
     }
 
     // --- EDITIONS & SUBCOLLECTIONS ---
     match /editions/{editionId} {
-      allow read: if isAuthenticated();
+      allow read: if isApprovedUser();
       allow write: if isAdmin();
 
       // Programma / Schedule
@@ -82,7 +88,7 @@ service cloud.firestore {
         allow write: if isAdmin();
       }
 
-      // Generieke data documenten (schedule, aspects, subcamps, weights list)
+      // Generieke data documenten (schedule, aspects, subcamps, weights, patrols bundle)
       match /data/{docId} {
         allow read: if isApprovedUser();
         allow write: if isAdmin();
@@ -108,8 +114,8 @@ service cloud.firestore {
 
       // Device Stats (Firebase teller)
       match /deviceStats/{deviceId} {
-        allow read: if isApprovedUser();
-        allow write: if isAuthenticated();
+        allow read: if isAdmin();
+        allow write: if isApprovedUser();
       }
     }
 

@@ -347,6 +347,7 @@ data class PatrolMomentScore(
     val judgeName: String = "",
     val pointsMap: Map<String, Int> = emptyMap(),
     val notesMap: Map<String, String> = emptyMap(),
+    val firstSavedTimestampsMap: Map<String, Long> = emptyMap(),
     val timestamp: Long = System.currentTimeMillis(),
     val firstSavedTimestamp: Long = timestamp
 )
@@ -456,6 +457,9 @@ data class ProgramsBundle(val list: List<Program> = emptyList())
 
 @Keep
 data class WeightsBundle(val list: List<CategoryWeight> = emptyList())
+
+@Keep
+data class PatrolsBundle(val list: List<Patrol> = emptyList())
 
 /**
  * Een kamp-editie (bijv. RSW 2027) met eigen data & datums.

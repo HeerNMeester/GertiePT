@@ -364,7 +364,7 @@
 
         function syncWebDeviceStats() {
             const now = Date.now();
-            if (now - lastWebStatsSync < 30000) return;
+            if (now - lastWebStatsSync < 180000) return;
             lastWebStatsSync = now;
 
             const edId = activeEditionId || (allEditions[0] && allEditions[0].id);
@@ -384,12 +384,87 @@
               }).catch(() => {});
         }
 
+        function getLswFirstDayJs(year) {
+            const a = year % 19;
+            const b = Math.floor(year / 100);
+            const c = year % 100;
+            const d = Math.floor(b / 4);
+            const e = b % 4;
+            const f = Math.floor((b + 8) / 25);
+            const g = Math.floor((b - f + 1) / 3);
+            const h = (19 * a + b - d - g + 15) % 30;
+            const i = Math.floor(c / 4);
+            const k = c % 4;
+            const l = (32 + 2 * e + 2 * i - h - k) % 7;
+            const m = Math.floor((a + 11 * h + 22 * l) / 451);
+            const month = Math.floor((h + l - 7 * m + 114) / 31);
+            const day = ((h + l - 7 * m + 114) % 31) + 1;
+
+            const easter = new Date(year, month - 1, day);
+            easter.setDate(easter.getDate() + 48);
+            return easter;
+        }
+
+        function parseBirthDateJs(rawStr) {
+            if (!rawStr || !rawStr.trim()) return null;
+            const clean = rawStr.trim().replace(/['"]/g, '');
+            const parts = clean.split(/[-/.]/);
+            if (parts.length === 3) {
+                let d, m, y;
+                if (parts[0].length === 4) {
+                    y = parseInt(parts[0]); m = parseInt(parts[1]) - 1; d = parseInt(parts[2]);
+                } else {
+                    d = parseInt(parts[0]); m = parseInt(parts[1]) - 1; y = parseInt(parts[2]);
+                    if (y < 100) y += y <= 30 ? 2000 : 1900;
+                }
+                const date = new Date(y, m, d);
+                if (!isNaN(date.getTime())) return date;
+            }
+            return null;
+        }
+
+        function getAgeOnDateJs(birthStr, targetDate) {
+            const bDate = parseBirthDateJs(birthStr);
+            if (!bDate) return null;
+            let age = targetDate.getFullYear() - bDate.getFullYear();
+            const mDiff = targetDate.getMonth() - bDate.getMonth();
+            if (mDiff < 0 || (mDiff === 0 && targetDate.getDate() < bDate.getDate())) {
+                age--;
+            }
+            return age;
+        }
+
         function checkLswWarnings(patrol) {
             const warnings = [];
             if (!patrol) return warnings;
-            const count = (patrol.members && patrol.members.length) || patrol.membersCount || 0;
+            const members = patrol.members || [];
+            const count = members.length > 0 ? members.length : (patrol.membersCount || 0);
+
             if (count < 5) warnings.push(`Ploeg telt te weinig leden (${count}, min. 5 voor LSW)`);
             if (count > 7) warnings.push(`Ploeg telt te veel leden (${count}, max. 7 voor LSW)`);
+
+            if (members.length > 0) {
+                const activeEd = (allEditions || []).find(e => e.id === activeEditionId) || (allEditions || [])[0];
+                const campYear = activeEd ? (activeEd.year || 2027) : 2027;
+                const lswDate = getLswFirstDayJs(campYear);
+                let fifteenCount = 0;
+
+                members.forEach(m => {
+                    const age = getAgeOnDateJs(m.birthDate, lswDate);
+                    if (age !== null) {
+                        const name = m.fullName || `${m.firstName || ''} ${m.lastName || ''}`.trim() || 'Scout';
+                        if (age < 11) warnings.push(`${name} is te jong (${age} jr op LSW, min. 11 vereist)`);
+                        else if (age > 15) warnings.push(`${name} is te oud (${age} jr op LSW, max. 15 toegestaan)`);
+                        else if (age === 15) fifteenCount++;
+                    }
+                });
+
+                if (count === 5 && fifteenCount > 2) {
+                    warnings.push(`Ploeg van 5 heeft ${fifteenCount} leden van 15 jaar (max. 2 toegestaan)`);
+                } else if ((count === 6 || count === 7) && fifteenCount > 3) {
+                    warnings.push(`Ploeg van ${count} heeft ${fifteenCount} leden van 15 jaar (max. 3 toegestaan)`);
+                }
+            }
             return warnings;
         }
 
@@ -2063,6 +2138,8 @@
                     <button class="chip ${adminSubTab==='editions'?'active':''}" onclick="adminSubTab='editions'; render();">Kampen</button>
                     <button class="chip ${adminSubTab==='users'?'active':''}" onclick="adminSubTab='users'; render();">Gebruikers</button>
                     <button class="chip ${adminSubTab==='subcamps'?'active':''}" onclick="adminSubTab='subcamps'; render();">Subkampen</button>
+                    <button class="chip ${adminSubTab==='aspects'?'active':''}" onclick="adminSubTab='aspects'; render();">Onderdelen (Aspecten)</button>
+                    <button class="chip ${adminSubTab==='patrols_admin'?'active':''}" onclick="adminSubTab='patrols_admin'; render();">PaRoBa Beheer & CSV</button>
                     <button class="chip ${adminSubTab==='program'?'active':''}" onclick="adminSubTab='program'; render();">Draaiboek Beheer</button>
                     <button class="chip ${adminSubTab==='permissions'?'active':''}" onclick="adminSubTab='permissions'; render();">Rollen & Rechten</button>
                     <button class="chip ${adminSubTab==='audit'?'active':''}" onclick="adminSubTab='audit'; render();">Score Logboek</button>
@@ -2164,7 +2241,7 @@
                                     </div>
                                 </div>
                                 <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
-                                    ${u.email ? `<button class="btn-outlined" style="padding:4px 8px; font-size:11px;" onclick="adminSendPasswordReset(${JSON.stringify(u.email).replace(/"/g, '&quot;')})">Wachtwoord-resetmail</button>` : ''}
+                                    ${u.email ? `<button class="btn-outlined" style="padding:4px 8px; font-size:11px;" onclick="adminSendPasswordReset(${JSON.stringify(u.email).replace(/"/g, '&quot;')})">Wachtwoord-reset</button>` : ''}
                                     ${!isBootstrap && u.id !== currentUser.id ? `<button class="btn-outlined" style="padding:4px 8px; font-size:11px; border-color:#C62828; color:#C62828;" onclick="adminDeleteUser('${escapeHtml(u.id)}')">Verwijderen</button>` : ''}
                                 </div>
                             </div>`;
@@ -2179,40 +2256,138 @@
                         <button class="btn-primary" onclick="adminAddSubcamp(document.getElementById('newSubcampName').value)">+ Subkamp Toevoegen</button>
                     </div>
 
-                    <h3>Subkampen (${subcamps.length})</h3>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <h3 style="margin:0;">Subkampen (${subcamps.length})</h3>
+                        <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="adminResetSubcampsToDefault()">Herstel Standaard Subkampen</button>
+                    </div>
                     <div class="card-grid">
                         ${subcamps.map(s => `
                             <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
                                 <b>${escapeHtml(s.name)}</b>
-                                <span class="badge">⛺ Active</span>
+                                <button class="btn-outlined" style="padding:4px 8px; font-size:11px; border-color:#C62828; color:#C62828;" onclick="adminDeleteSubcamp('${escapeHtml(s.id)}')">Verwijderen</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            } else if (adminSubTab === 'aspects') {
+                const currentAspects = getActiveAspects();
+                html += `
+                    <div class="card" style="margin-bottom:16px;">
+                        <h3 style="margin-top:0;">➕ Nieuw Onderdeel (Aspect) Toevoegen</h3>
+                        <input id="aspName" type="text" placeholder="Naam (bijv. Materiaalzorg & Tentopbouw)..." class="text-input" style="padding:10px; margin-bottom:8px;">
+                        <div style="display:flex; gap:8px; margin-bottom:8px;">
+                            <input id="aspCat" type="text" placeholder="Categorie (bijv. Op/Afbouw, Kampement)..." class="text-input" style="padding:10px; flex:1;">
+                            <input id="aspMoment" type="text" placeholder="Jurymoment (bijv. Vrijdagavond)..." class="text-input" style="padding:10px; flex:1;">
+                            <input id="aspMaxPts" type="number" placeholder="Max (10)" class="text-input" style="padding:10px; width:90px;" value="10">
+                        </div>
+                        <textarea id="aspDesc" placeholder="Omschrijving / Criterium..." class="textarea-input" rows="2" style="margin-bottom:8px;"></textarea>
+                        <button class="btn-primary" onclick="adminAddAspectItem()">+ Aspect Toevoegen</button>
+                    </div>
+
+                    <div class="card" style="margin-bottom:16px;">
+                        <h3 style="margin-top:0;">📥 Aspecten CSV Importeren</h3>
+                        <textarea id="aspCsvInput" placeholder="Plak CSV (Categorie;Jurymoment;Onderwerp;MaxPunten;Omschrijving)..." class="textarea-input" rows="3" style="margin-bottom:8px;"></textarea>
+                        <button class="btn-primary" onclick="adminImportAspectsCsv(document.getElementById('aspCsvInput').value)">CSV Verwerken & Opslaan</button>
+                    </div>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <h3 style="margin:0;">Onderdelen (${currentAspects.length})</h3>
+                        <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="adminResetAspectsToDefault()">Herstel Standaard Aspecten</button>
+                    </div>
+
+                    <div class="card-grid">
+                        ${currentAspects.map(a => `
+                            <div class="card">
+                                <div style="display:flex; justify-content:space-between; align-items:center;">
+                                    <b>${escapeHtml(a.name)}</b>
+                                    <span class="badge" style="background:#E8F5E9; color:#2E7D32;">${escapeHtml(a.category || 'Algemeen')}</span>
+                                </div>
+                                <div style="font-size:12px; color:#666; margin-top:4px;">🕒 ${escapeHtml(a.juryMoment || 'Algemeen')} | Max ${escapeHtml(a.maxPoints || 10)} pt</div>
+                                <div style="font-size:13px; margin-top:6px;">${escapeHtml(a.description || '')}</div>
+                                <button class="btn-outlined" style="margin-top:10px; padding:4px 8px; font-size:11px; border-color:#C62828; color:#C62828;" onclick="adminDeleteAspectItem('${escapeHtml(a.id)}')">Verwijderen</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            } else if (adminSubTab === 'patrols_admin') {
+                const currentPatrols = getActivePatrols();
+                html += `
+                    <div class="card" style="margin-bottom:16px;">
+                        <h3 style="margin-top:0;">➕ Nieuwe PaRoBa Toevoegen</h3>
+                        <div style="display:flex; gap:8px; margin-bottom:8px;">
+                            <input id="patNumber" type="text" placeholder="Ploegnr (01)" class="text-input" style="padding:10px; width:100px;">
+                            <input id="patName" type="text" placeholder="Ploegnaam (De Bosuilen)" class="text-input" style="padding:10px; flex:1;">
+                            <input id="patSubcamp" type="text" placeholder="Subkamp (Subkamp Oranje)" class="text-input" style="padding:10px; flex:1;">
+                        </div>
+                        <div style="display:flex; gap:8px; margin-bottom:8px;">
+                            <input id="patGroup" type="text" placeholder="Scoutinggroep..." class="text-input" style="padding:10px; flex:1;">
+                            <input id="patCity" type="text" placeholder="Plaats..." class="text-input" style="padding:10px; flex:1;">
+                            <input id="patBox" type="text" placeholder="Maaltijdbox (Box 1)..." class="text-input" style="padding:10px; flex:1;">
+                        </div>
+                        <button class="btn-primary" onclick="adminAddPatrolItem()">+ PaRoBa Toevoegen</button>
+                    </div>
+
+                    <div class="card" style="margin-bottom:16px;">
+                        <h3 style="margin-top:0;">📥 PaRoBa's CSV Importeren</h3>
+                        <p style="font-size:12px; color:#666; margin-bottom:8px;">Ondersteunt CSV met kolommen: Groep;Subkamp;Ploeg;PL;APL;Leden;Datums;Dieetwensen;Medisch.</p>
+                        <textarea id="patCsvInput" placeholder="Plak hier de CSV data uit Excel / SOL..." class="textarea-input" rows="4" style="margin-bottom:8px;"></textarea>
+                        <button class="btn-primary" onclick="adminImportPatrolsCsv(document.getElementById('patCsvInput').value)">CSV Verwerken & Opslaan</button>
+                    </div>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <h3 style="margin:0;">Geregistreerde PaRoBa's (${currentPatrols.length})</h3>
+                        <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="adminResetPatrolsToDefault()">Herstel Standaard PaRoBa's</button>
+                    </div>
+
+                    <div class="card-grid">
+                        ${currentPatrols.map(p => `
+                            <div class="card">
+                                <div style="display:flex; justify-content:space-between; align-items:center;">
+                                    <b>#${escapeHtml(p.number || '')} ${escapeHtml(p.name)}</b>
+                                    <span class="badge">${escapeHtml(p.subcamp || 'Geen subkamp')}</span>
+                                </div>
+                                <div style="font-size:13px; color:#666; margin-top:4px;">${escapeHtml(p.scoutingGroup || '')} (${escapeHtml(p.city || '')})</div>
+                                <div style="font-size:12px; color:#666; margin-top:4px;">📦 ${escapeHtml(p.mealBox || 'N.v.t.')} | 👥 ${p.members ? p.members.length : (p.membersCount || 0)} leden</div>
+                                <div style="display:flex; gap:8px; margin-top:10px;">
+                                    <button class="btn-outlined" style="padding:4px 8px; font-size:11px;" onclick="openPatrolModal('${escapeHtml(p.id)}')">Details / Leden</button>
+                                    <button class="btn-outlined" style="padding:4px 8px; font-size:11px; border-color:#C62828; color:#C62828;" onclick="adminDeletePatrolItem('${escapeHtml(p.id)}')">Verwijderen</button>
+                                </div>
                             </div>
                         `).join('')}
                     </div>
                 `;
             } else if (adminSubTab === 'program') {
+                const currentPrograms = getActivePrograms();
                 html += `
                     <div class="card" style="margin-bottom:16px;">
                         <h3 style="margin-top:0;">📋 Draaiboek Item Toevoegen</h3>
-                        <input id="progTitle" type="text" placeholder="Titel programma-onderdeel..." class="text-input">
-                        <div style="display:flex; gap:8px;">
-                            <input id="progDate" type="date" class="text-input" style="flex:1;">
-                            <input id="progStartTime" type="text" placeholder="Start (10:00)" class="text-input" style="flex:1;">
-                            <input id="progEndTime" type="text" placeholder="Eind (11:30)" class="text-input" style="flex:1;">
+                        <input id="progTitle" type="text" placeholder="Titel programma-onderdeel..." class="text-input" style="padding:10px; margin-bottom:8px;">
+                        <div style="display:flex; gap:8px; margin-bottom:8px;">
+                            <input id="progDate" type="date" class="text-input" style="padding:10px; flex:1;">
+                            <input id="progStartTime" type="text" placeholder="Start (10:00)" class="text-input" style="padding:10px; flex:1;">
+                            <input id="progEndTime" type="text" placeholder="Eind (11:30)" class="text-input" style="padding:10px; flex:1;">
                         </div>
-                        <input id="progLocation" type="text" placeholder="Locatie (bijv. Staftent)..." class="text-input">
-                        <textarea id="progDesc" placeholder="Omschrijving..." class="textarea-input" rows="2"></textarea>
+                        <input id="progLocation" type="text" placeholder="Locatie (bijv. Staftent)..." class="text-input" style="padding:10px; margin-bottom:8px;">
+                        <textarea id="progDesc" placeholder="Omschrijving..." class="textarea-input" rows="2" style="margin-bottom:8px;"></textarea>
                         <button class="btn-primary" onclick="adminAddProgramItem()">+ Programma Item Toevoegen</button>
                     </div>
 
                     <div class="card" style="margin-bottom:16px;">
                         <h3 style="margin-top:0;">📥 Draaiboek CSV Importeren</h3>
-                        <textarea id="progCsvInput" placeholder="Plak hier CSV data (Datum;Starttijd;Eindtijd;Titel;Omschrijving;Locatie;Teams...)" class="textarea-input" rows="4"></textarea>
+                        <textarea id="progCsvInput" placeholder="Plak hier CSV data (Datum;Starttijd;Eindtijd;Titel;Omschrijving;Locatie;Teams...)" class="textarea-input" rows="3" style="margin-bottom:8px;"></textarea>
                         <button class="btn-primary" onclick="adminImportProgramCsv(document.getElementById('progCsvInput').value)">CSV Verwerken & Opslaan</button>
                     </div>
 
-                    <h3>Draaiboek Items (${programs.length})</h3>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <h3 style="margin:0;">Draaiboek Items (${currentPrograms.length})</h3>
+                        <div style="display:flex; gap:8px;">
+                            <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="adminResetProgramToDefault()">Herstel Standaard</button>
+                            <button class="btn-outlined" style="padding:4px 10px; font-size:12px; border-color:#C62828; color:#C62828;" onclick="adminClearAllPrograms()">Wis Alles</button>
+                        </div>
+                    </div>
+
                     <div class="card-grid">
-                        ${programs.map(p => `
+                        ${currentPrograms.map(p => `
                             <div class="card">
                                 <div style="display:flex; justify-content:space-between; align-items:center;">
                                     <b>${escapeHtml(p.title)}</b>
@@ -2227,7 +2402,13 @@
                 `;
             } else if (adminSubTab === 'permissions') {
                 html += `
-                    <h3>🔐 Rollen & Rechten Matrix</h3>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <h3 style="margin:0;">🔐 Rollen & Rechten Matrix</h3>
+                        <div style="display:flex; gap:8px;">
+                            <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="adminResetRolePermissionsToDefault()">Herstel Standaard Rechten</button>
+                            <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="adminResetCategoryWeightsToDefault()">Herstel Standaard Wegingen</button>
+                        </div>
+                    </div>
                     <p style="font-size:13px; color:#666; margin-bottom:16px;">Stel per rol in welke schermen toegankelijk zijn.</p>
                     <div class="card-grid">
                         ${TEAM_ROLES.map(role => {
@@ -2304,6 +2485,26 @@
             wrapper.innerHTML += html;
         }
 
+        function syncSubcampsBundle() {
+            if (!activeEditionId) return;
+            db.collection("editions").doc(activeEditionId).collection("data").doc("subcamps").set({ list: subcamps }).catch(()=>{});
+        }
+
+        function syncProgramsBundle() {
+            if (!activeEditionId) return;
+            db.collection("editions").doc(activeEditionId).collection("data").doc("schedule").set({ list: programs }).catch(()=>{});
+        }
+
+        function syncAspectsBundle() {
+            if (!activeEditionId) return;
+            db.collection("editions").doc(activeEditionId).collection("data").doc("aspects").set({ list: aspects }).catch(()=>{});
+        }
+
+        function syncWeightsBundle() {
+            if (!activeEditionId) return;
+            db.collection("editions").doc(activeEditionId).collection("data").doc("weights").set({ list: categoryWeights }).catch(()=>{});
+        }
+
         function adminSaveBadgeUrl(url) {
             if (!activeEditionId) return;
             const cleanUrl = (url || '').trim();
@@ -2322,6 +2523,402 @@
             const description = document.getElementById('progDesc')?.value || '';
 
             if (!title) return alert("Vul een titel in voor het programma-onderdeel.");
+
+            const newItem = {
+                id: "prog_" + Date.now(),
+                title: title,
+                date: date,
+                startTime: startTime,
+                endTime: endTime,
+                location: location,
+                description: description,
+                requiredTeams: []
+            };
+
+            programs.push(newItem);
+            db.collection("editions").doc(activeEditionId).collection("programs").doc(newItem.id).set(newItem)
+                .then(() => {
+                    syncProgramsBundle();
+                    alert("Programma item toegevoegd!");
+                    render();
+                })
+                .catch(e => alert("Fout bij toevoegen: " + e.message));
+        }
+
+        function adminDeleteProgramItem(itemId) {
+            if (!activeEditionId || !confirm("Programma-item verwijderen?")) return;
+            programs = programs.filter(p => p.id !== itemId);
+            db.collection("editions").doc(activeEditionId).collection("programs").doc(itemId).delete()
+                .then(() => {
+                    syncProgramsBundle();
+                    render();
+                })
+                .catch(e => alert(e.message));
+        }
+
+        function adminClearAllPrograms() {
+            if (!activeEditionId || !confirm("Weet je zeker dat je alle programma-items wilt verwijderen?")) return;
+            programs.forEach(p => db.collection("editions").doc(activeEditionId).collection("programs").doc(p.id).delete());
+            programs = [];
+            syncProgramsBundle();
+            alert("Alle programma-items gewist!");
+            render();
+        }
+
+        function adminResetProgramToDefault() {
+            if (!activeEditionId || !confirm("Programma herstellen naar de standaard RSW planning?")) return;
+            programs = [...DEFAULT_SAMPLE_PROGRAMS];
+            const progRef = db.collection("editions").doc(activeEditionId).collection("programs");
+            programs.forEach(p => progRef.doc(p.id).set(p));
+            syncProgramsBundle();
+            alert("Draaiboek hersteld naar standaard!");
+            render();
+        }
+
+        function adminImportProgramCsv(csvContent) {
+            if (!activeEditionId || !csvContent || !csvContent.trim()) return alert("Plak eerst CSV-data.");
+            const lines = csvContent.split('\n').filter(l => l.trim().length > 0);
+            let importedCount = 0;
+
+            lines.forEach((line, idx) => {
+                const tokens = line.split(';').map(t => t.trim().replace(/^"|"$/g, ''));
+                if (tokens.length >= 4 && !tokens[0].toLowerCase().includes("datum")) {
+                    const prog = {
+                        id: "prog_csv_" + Date.now() + "_" + idx,
+                        date: tokens[0] || "",
+                        startTime: tokens[1] || "",
+                        endTime: tokens[2] || "",
+                        title: tokens[3] || "Programma Item",
+                        description: tokens[4] || "",
+                        location: tokens[5] || "",
+                        requiredTeams: tokens.slice(6).filter(Boolean)
+                    };
+                    programs.push(prog);
+                    db.collection("editions").doc(activeEditionId).collection("programs").doc(prog.id).set(prog);
+                    importedCount++;
+                }
+            });
+
+            syncProgramsBundle();
+            alert(`${importedCount} programma-items succesvol geïmporteerd!`);
+            render();
+        }
+
+        function adminAddAspectItem() {
+            if (!activeEditionId) return;
+            const name = (document.getElementById('aspName')?.value || '').trim();
+            const category = (document.getElementById('aspCat')?.value || 'Algemeen').trim();
+            const juryMoment = (document.getElementById('aspMoment')?.value || 'Algemeen').trim();
+            const maxPoints = parseInt(document.getElementById('aspMaxPts')?.value || '10');
+            const description = (document.getElementById('aspDesc')?.value || '').trim();
+
+            if (!name) return alert("Vul een naam in voor het onderdeel.");
+
+            const newAspect = {
+                id: "asp_" + Date.now(),
+                name: name,
+                category: category || "Algemeen",
+                juryMoment: juryMoment || "Algemeen",
+                maxPoints: maxPoints > 0 ? maxPoints : 10,
+                description: description
+            };
+
+            aspects.push(newAspect);
+            db.collection("editions").doc(activeEditionId).collection("aspects").doc(newAspect.id).set(newAspect)
+                .then(() => {
+                    syncAspectsBundle();
+                    alert("Onderdeel " + name + " toegevoegd!");
+                    render();
+                })
+                .catch(e => alert(e.message));
+        }
+
+        function adminDeleteAspectItem(aspectId) {
+            if (!activeEditionId || !confirm("Onderdeel (aspect) verwijderen?")) return;
+            aspects = aspects.filter(a => a.id !== aspectId);
+            db.collection("editions").doc(activeEditionId).collection("aspects").doc(aspectId).delete()
+                .then(() => {
+                    syncAspectsBundle();
+                    render();
+                })
+                .catch(e => alert(e.message));
+        }
+
+        function adminResetAspectsToDefault() {
+            if (!activeEditionId || !confirm("Weet je zeker dat je alle onderdelen wilt herstellen naar de standaard RSW aspecten?")) return;
+            aspects = [...DEFAULT_SAMPLE_ASPECTS];
+            const aspRef = db.collection("editions").doc(activeEditionId).collection("aspects");
+            aspects.forEach(a => aspRef.doc(a.id).set(a));
+            syncAspectsBundle();
+            alert("Aspecten hersteld naar standaard!");
+            render();
+        }
+
+        function adminImportAspectsCsv(csvContent) {
+            if (!activeEditionId || !csvContent || !csvContent.trim()) return alert("Plak eerst CSV-data.");
+            const lines = csvContent.split('\n').filter(l => l.trim().length > 0);
+            let importedCount = 0;
+
+            lines.forEach((line, idx) => {
+                const tokens = line.split(';').map(t => t.trim().replace(/^"|"$/g, ''));
+                if (tokens.length >= 3 && !tokens[0].toLowerCase().includes("categorie")) {
+                    const asp = {
+                        id: "asp_csv_" + Date.now() + "_" + idx,
+                        category: tokens[0] || "Algemeen",
+                        juryMoment: tokens[1] || "Algemeen",
+                        name: tokens[2] || "Onderdeel",
+                        maxPoints: parseInt(tokens[3]) || 10,
+                        description: tokens[4] || ""
+                    };
+                    aspects.push(asp);
+                    db.collection("editions").doc(activeEditionId).collection("aspects").doc(asp.id).set(asp);
+                    importedCount++;
+                }
+            });
+
+            syncAspectsBundle();
+            alert(`${importedCount} aspecten succesvol geïmporteerd!`);
+            render();
+        }
+
+        function adminAddPatrolItem() {
+            if (!activeEditionId) return;
+            const number = (document.getElementById('patNumber')?.value || '').trim();
+            const name = (document.getElementById('patName')?.value || '').trim();
+            const subcamp = (document.getElementById('patSubcamp')?.value || '').trim();
+            const scoutingGroup = (document.getElementById('patGroup')?.value || '').trim();
+            const city = (document.getElementById('patCity')?.value || '').trim();
+            const mealBox = (document.getElementById('patBox')?.value || '').trim();
+
+            if (!name) return alert("Vul een ploegnaam in.");
+
+            const newPatrol = {
+                id: "patrol_" + Date.now(),
+                number: number || "01",
+                name: name,
+                subcamp: subcamp || "Subkamp Algemeen",
+                scoutingGroup: scoutingGroup,
+                city: city,
+                mealBox: mealBox || "Box 1",
+                membersCount: 0,
+                members: []
+            };
+
+            patrols.push(newPatrol);
+            db.collection("editions").doc(activeEditionId).collection("patrols").doc(newPatrol.id).set(newPatrol)
+                .then(() => {
+                    alert("PaRoBa " + name + " toegevoegd!");
+                    render();
+                })
+                .catch(e => alert(e.message));
+        }
+
+        function adminDeletePatrolItem(patrolId) {
+            if (!activeEditionId || !confirm("PaRoBa en bijbehorende gegevens verwijderen?")) return;
+            patrols = patrols.filter(p => p.id !== patrolId);
+            db.collection("editions").doc(activeEditionId).collection("patrols").doc(patrolId).delete()
+                .then(() => render())
+                .catch(e => alert(e.message));
+        }
+
+        function adminResetPatrolsToDefault() {
+            if (!activeEditionId || !confirm("Weet je zeker dat je alle PaRoBa's wilt herstellen naar de standaard RSW ploegen?")) return;
+            patrols = [...DEFAULT_SAMPLE_PATROLS];
+            const patRef = db.collection("editions").doc(activeEditionId).collection("patrols");
+            patrols.forEach(p => patRef.doc(p.id).set(p));
+            alert("PaRoBa's hersteld naar standaard!");
+            render();
+        }
+
+        function classifyScoutNotesJs(rawDiet, rawMedical, rawSpecial) {
+            const dietKeywords = ["dieet", "allergie", "allergisch", "lactose", "intolerant", "gluten", "glutenvrij", "pinda", "noten", "varkensvlees", "halal", "vegetarisch", "vega", "vegan", "melk", "vis", "soja", "suiker", "diabeet"];
+            const medicalKeywords = ["medicijn", "medicatie", "pil", "pillen", "adhd", "add", "astma", "puffer", "migraine", "epilepsie", "bril", "opgehaald", "bedplassen", "slaapwandelen", "autisme"];
+
+            const combined = [rawDiet, rawMedical, rawSpecial].filter(Boolean).join(" ");
+            const parts = combined.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+
+            const diets = [];
+            const medicals = [];
+
+            parts.forEach(part => {
+                const lower = part.toLowerCase();
+                const isDiet = dietKeywords.some(k => lower.includes(k));
+                const isMed = medicalKeywords.some(k => lower.includes(k));
+
+                if (isDiet && !isMed) diets.push(part);
+                else if (isMed && !isDiet) medicals.push(part);
+                else {
+                    if (rawDiet && rawDiet.includes(part)) diets.push(part);
+                    else if (rawMedical && rawMedical.includes(part)) medicals.push(part);
+                    else diets.push(part);
+                }
+            });
+
+            return {
+                dietNotes: [...new Set(diets)].join(", "),
+                medicalNotes: [...new Set(medicals)].join(", ")
+            };
+        }
+
+        function adminImportPatrolsCsv(csvContent) {
+            if (!activeEditionId || !csvContent || !csvContent.trim()) return alert("Plak eerst CSV-data.");
+            const lines = csvContent.split('\n').filter(l => l.trim().length > 0);
+            let importedCount = 0;
+            const parsedPatrols = [];
+
+            lines.forEach((line, idx) => {
+                const tokens = line.split(';').map(t => t.trim().replace(/^"|"$/g, ''));
+                if (tokens.length >= 3 && !tokens[0].toLowerCase().includes("groep") && !tokens[0].toLowerCase().includes("scoutinggroep")) {
+                    const group = tokens[0] || "Scoutinggroep";
+                    const subcamp = tokens[1] || "Subkamp Algemeen";
+                    const patrolName = tokens[2] || `Ploeg ${idx + 1}`;
+                    const plName = tokens[3] || "";
+                    const aplName = tokens[4] || "";
+                    const membersRaw = tokens[5] || "";
+                    const datesRaw = tokens[6] || "";
+                    const dietRaw = tokens[7] || "";
+                    const medicalRaw = tokens[8] || "";
+
+                    const notes = classifyScoutNotesJs(dietRaw, medicalRaw, "");
+                    const membersList = [];
+
+                    if (plName) {
+                        membersList.push({
+                            id: `m_${Date.now()}_${idx}_pl`,
+                            firstName: plName.split(' ')[0] || plName,
+                            lastName: plName.split(' ').slice(1).join(' ') || '',
+                            role: 'Ploegleider (PL)',
+                            birthDate: datesRaw.split(',')[0] || '',
+                            dietNotes: notes.dietNotes,
+                            medicalNotes: notes.medicalNotes
+                        });
+                    }
+                    if (aplName) {
+                        membersList.push({
+                            id: `m_${Date.now()}_${idx}_apl`,
+                            firstName: aplName.split(' ')[0] || aplName,
+                            lastName: aplName.split(' ').slice(1).join(' ') || '',
+                            role: 'Assistent ploegleider (APL)',
+                            birthDate: datesRaw.split(',')[1] || '',
+                            dietNotes: notes.dietNotes,
+                            medicalNotes: notes.medicalNotes
+                        });
+                    }
+
+                    const otherNames = membersRaw.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+                    const dateParts = datesRaw.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+
+                    otherNames.forEach((name, mIdx) => {
+                        membersList.push({
+                            id: `m_${Date.now()}_${idx}_${mIdx}`,
+                            firstName: name.split(' ')[0] || name,
+                            lastName: name.split(' ').slice(1).join(' ') || '',
+                            role: 'Lid',
+                            birthDate: dateParts[mIdx + 2] || '',
+                            dietNotes: notes.dietNotes,
+                            medicalNotes: notes.medicalNotes
+                        });
+                    });
+
+                    const pat = {
+                        id: `patrol_csv_${Date.now()}_${idx}`,
+                        number: String(idx + 1).padStart(2, '0'),
+                        name: patrolName,
+                        scoutingGroup: group,
+                        subcamp: subcamp,
+                        mealBox: `Box ${idx + 1}`,
+                        membersCount: membersList.length,
+                        members: membersList
+                    };
+
+                    parsedPatrols.push(pat);
+                    importedCount++;
+                }
+            });
+
+            if (parsedPatrols.length > 0) {
+                patrols = parsedPatrols;
+                const patRef = db.collection("editions").doc(activeEditionId).collection("patrols");
+                parsedPatrols.forEach(p => patRef.doc(p.id).set(p));
+                alert(`${importedCount} PaRoBa's succesvol geïmporteerd!`);
+                render();
+            }
+        }
+
+        function adminAddSubcamp(name) {
+            if(!name || !name.trim()) return alert("Vul een naam in");
+            const cleanName = name.trim().toLowerCase().startsWith("subkamp") ? name.trim() : "Subkamp " + name.trim();
+            const newSub = { id: "sub_" + Date.now(), name: cleanName, colorHex: 0xFF1976D2 };
+            subcamps.push(newSub);
+            db.collection("editions").doc(activeEditionId).collection("subcamps").doc(newSub.id).set(newSub)
+              .then(() => {
+                  syncSubcampsBundle();
+                  alert("Subkamp " + cleanName + " toegevoegd!");
+                  render();
+              })
+              .catch(e => alert(e.message));
+        }
+
+        function adminDeleteSubcamp(subId) {
+            if (!activeEditionId || !confirm("Subkamp verwijderen?")) return;
+            subcamps = subcamps.filter(s => s.id !== subId);
+            db.collection("editions").doc(activeEditionId).collection("subcamps").doc(subId).delete()
+                .then(() => {
+                    syncSubcampsBundle();
+                    render();
+                })
+                .catch(e => alert(e.message));
+        }
+
+        function adminResetSubcampsToDefault() {
+            if (!activeEditionId || !confirm("Subkampen herstellen naar de standaard RSW subkampen?")) return;
+            subcamps = [
+                { id: "sub_1", name: "Subkamp Oranje", colorHex: 0xFFE65100 },
+                { id: "sub_2", name: "Subkamp Rood", colorHex: 0xFFD32F2F },
+                { id: "sub_3", name: "Subkamp Blauw", colorHex: 0xFF1976D2 },
+                { id: "sub_4", name: "Subkamp Groen", colorHex: 0xFF388E3C }
+            ];
+            const subRef = db.collection("editions").doc(activeEditionId).collection("subcamps");
+            subcamps.forEach(s => subRef.doc(s.id).set(s));
+            syncSubcampsBundle();
+            alert("Subkampen hersteld naar standaard!");
+            render();
+        }
+
+        function adminResetRolePermissionsToDefault() {
+            if (!confirm("Rollen & Rechten herstellen naar de standaard fabrieksinstellingen?")) return;
+            const defaults = [
+                { roleName: "OrganisatieTeam", canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: true, canViewJury: true, canViewAdmin: true },
+                { roleName: "JuryTeam", canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: true, canViewAdmin: false },
+                { roleName: "Subkampleiding", canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: true, canViewJury: false, canViewAdmin: false },
+                { roleName: "Handjes", canViewProgram: true, canViewPatrols: false, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: false, canViewAdmin: false }
+            ];
+            defaults.forEach(p => db.collection("rolePermissions").doc(p.roleName).set(p));
+            rolePermissions = defaults;
+            alert("Rollen & Rechten hersteld naar standaard!");
+            render();
+        }
+
+        function adminResetCategoryWeightsToDefault() {
+            if (!activeEditionId || !confirm("Categorie-wegingen herstellen naar de standaard percentages?")) return;
+            categoryWeights = [
+                { categoryName: "Kampement", percentage: 16.5 },
+                { categoryName: "Hike", percentage: 16.0 },
+                { categoryName: "Maaltijd", percentage: 16.0 },
+                { categoryName: "Op/Afbouw", percentage: 10.0 },
+                { categoryName: "Thema", percentage: 10.0 },
+                { categoryName: "Spellen", percentage: 17.0 },
+                { categoryName: "Logboek", percentage: 8.0 },
+                { categoryName: "Uniform", percentage: 2.0 },
+                { categoryName: "Tijd", percentage: 2.5 },
+                { categoryName: "Rust", percentage: 2.0 }
+            ];
+            const cwRef = db.collection("editions").doc(activeEditionId).collection("categoryWeights");
+            categoryWeights.forEach(cw => cwRef.doc(cw.categoryName).set(cw));
+            syncWeightsBundle();
+            alert("Wegingen hersteld naar standaard!");
+            render();
+        }
 
             const newItem = {
                 id: "prog_" + Date.now(),
