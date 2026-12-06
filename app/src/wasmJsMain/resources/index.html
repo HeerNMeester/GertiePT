@@ -141,13 +141,12 @@
             margin-bottom: 16px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);
         }
 
-        .card-detail {
-            background: #F5F5F5; border: 1px solid #E0E0E0; color: #1C1B1F; margin-bottom: 16px; padding: 14px; border-radius: 14px;
-        }
-        .member-card {
-            background: white; padding: 12px; border-radius: 12px; border: 1px solid #E0E0E0; font-size: 13px; color: #1C1B1F;
-        }
-        .member-subtext { color: #666666; font-size: 12px; }
+        .card-green { background: #E8F5E9; border: 1px solid #C8E6C9; color: #1B5E20; }
+        .card-orange { background: #FFF3E0; border: 1px solid #FFE0B2; color: #E65100; }
+        .card-blue { background: #E3F2FD; border: 1px solid #BBDEFB; color: #1565C0; }
+        .card-red { background: #FFEBEE; border: 1px solid #FFCDD2; color: #C62828; }
+        .stat-box { background: white; border: 1px solid #E0E0E0; color: #1C1B1F; }
+        .sub-box { background: #F5F5F5; border: 1px solid #E0E0E0; color: #1C1B1F; }
 
         @media (prefers-color-scheme: dark) {
             html, body { background-color: #101411; color: #F0F4F0; }
@@ -166,6 +165,14 @@
             .modal-body { background: #1C221D; color: #F0F4F0; }
             .sleutel-table th { background: #273129; color: #F0F4F0; }
             .sleutel-table td { border-bottom-color: #333; }
+            .card-green { background: #143818; border-color: #2E7D32; color: #C8E6C9; }
+            .card-orange { background: #3B240B; border-color: #E65100; color: #FFE0B2; }
+            .card-blue { background: #0D2B45; border-color: #1565C0; color: #90CAF9; }
+            .card-red { background: #3E1010; border-color: #C62828; color: #FFCDD2; }
+            .stat-box { background: #273129; border-color: #4C5D4F; color: #F0F4F0; }
+            .sub-box { background: #273129; border-color: #4C5D4F; color: #F0F4F0; }
+            .badge-warning { background: #3E1010; color: #FFCDD2; }
+            .badge-orange { background: #3B240B; color: #FFE0B2; }
         }
     </style>
 </head>
@@ -362,9 +369,9 @@
             syncWebDeviceStats();
         }
 
-        function syncWebDeviceStats() {
+        function syncWebDeviceStats(force = false) {
             const now = Date.now();
-            if (now - lastWebStatsSync < 180000) return;
+            if (!force && now - lastWebStatsSync < 180000) return;
             lastWebStatsSync = now;
 
             const edId = activeEditionId || (allEditions[0] && allEditions[0].id);
@@ -1031,23 +1038,19 @@
                 })
             );
 
-            // Audit Logs & Device Stats ALLEEN voor admins
-            const perms = getUserPermission();
-            if (perms && perms.canViewAdmin) {
-                editionUnsubs.push(
-                    edRef.collection("auditLogs").onSnapshot(snap => {
-                        auditLogs = []; snap.forEach(doc => auditLogs.push(doc.data()));
-                        auditLogs.sort((a,b) => b.newSavedTimestamp - a.newSavedTimestamp);
-                        if(currentTab === 'admin') render();
-                    })
-                );
-                editionUnsubs.push(
-                    edRef.collection("deviceStats").onSnapshot(snap => {
-                        allDeviceStats = []; snap.forEach(doc => allDeviceStats.push(doc.data()));
-                        if(currentTab === 'admin') render();
-                    })
-                );
-            } else { auditLogs = []; allDeviceStats = []; }
+            editionUnsubs.push(
+                edRef.collection("auditLogs").onSnapshot(snap => {
+                    auditLogs = []; snap.forEach(doc => auditLogs.push(doc.data()));
+                    auditLogs.sort((a,b) => b.newSavedTimestamp - a.newSavedTimestamp);
+                    if(currentTab === 'admin') render();
+                })
+            );
+            editionUnsubs.push(
+                edRef.collection("deviceStats").onSnapshot(snap => {
+                    allDeviceStats = []; snap.forEach(doc => allDeviceStats.push(doc.data()));
+                    if(currentTab === 'admin') render();
+                })
+            );
         }
 
         function getUserPermission() {
@@ -1880,7 +1883,7 @@
                 <h2>🔑 Sleutel & Weging Template</h2>
                 <p style="color:#666; font-size:14px; margin-bottom:16px;">Wegingspercentages per categorie over maximaal 1337 punten${isAdmin ? '' : ' (Alleen-lezen)'}</p>
 
-                <div class="card" style="background:#E8F5E9; border:1px solid #C8E6C9; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                <div class="card card-green" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                     <div style="font-size:13px; color:#1B5E20;">
                         <b>Laatste herberekening:</b><br>${calculatedSummary.timestamp ? new Date(calculatedSummary.timestamp).toLocaleString('nl-NL') : 'Nog niet berekend'}
                     </div>
@@ -1989,18 +1992,18 @@
                     <label for="dietOnlyCheck" style="font-size:13px; font-weight:bold; cursor:pointer;">Alleen PaRoBa's met dieet/allergie tonen</label>
                 </div>
 
-                <div class="card" style="background:#FFF3E0; border:1px solid #FFE0B2; margin-bottom:16px;">
+                <div class="card card-orange" style="margin-bottom:16px;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                         <h3 style="margin:0; color:#E65100;">📊 Totaaloverzicht (${sortedBoxes.length} Boxen)</h3>
                         <button class="btn-outlined" style="padding:4px 8px; font-size:11px;" onclick="copyKitchenSummary()">📋 Kopiëren</button>
                     </div>
                     <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap:8px;">
-                        <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#1565C0;">${totalScouts}</div><div style="font-size:10px; color:#666;">Scouts</div></div>
-                        <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#2E7D32;">${totalVegetarian}</div><div style="font-size:10px; color:#666;">Vega</div></div>
-                        <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#E65100;">${totalGluten}</div><div style="font-size:10px; color:#666;">Glutenvrij</div></div>
-                        <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#1565C0;">${totalLactose}</div><div style="font-size:10px; color:#666;">Lactose</div></div>
-                        <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#C2185B;">${totalHalal}</div><div style="font-size:10px; color:#666;">Halal</div></div>
-                        <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#7B1FA2;">${totalOtherAllergies}</div><div style="font-size:10px; color:#666;">Noten/Overig</div></div>
+                        <div class="stat-box" style="padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#1565C0;">${totalScouts}</div><div style="font-size:10px; color:#666;">Scouts</div></div>
+                        <div class="stat-box" style="padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#2E7D32;">${totalVegetarian}</div><div style="font-size:10px; color:#666;">Vega</div></div>
+                        <div class="stat-box" style="padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#E65100;">${totalGluten}</div><div style="font-size:10px; color:#666;">Glutenvrij</div></div>
+                        <div class="stat-box" style="padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#1565C0;">${totalLactose}</div><div style="font-size:10px; color:#666;">Lactose</div></div>
+                        <div class="stat-box" style="padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#C2185B;">${totalHalal}</div><div style="font-size:10px; color:#666;">Halal</div></div>
+                        <div class="stat-box" style="padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#7B1FA2;">${totalOtherAllergies}</div><div style="font-size:10px; color:#666;">Noten/Overig</div></div>
                     </div>
                 </div>
 
@@ -2042,7 +2045,7 @@
                                 ${membersWithDiet.length > 0 ? `
                                     <div style="display:flex; flex-direction:column; gap:6px;">
                                         ${membersWithDiet.map(m => `
-                                            <div style="background:#F5F5F5; padding:6px 10px; border-radius:8px; font-size:13px;">
+                                            <div class="sub-box" style="padding:6px 10px; border-radius:8px; font-size:13px;">
                                                 <b>${escapeHtml(m.firstName || '')} ${escapeHtml(m.preposition || '')} ${escapeHtml(m.lastName || '')}</b> <span style="font-size:11px; color:#666;">(${escapeHtml(m.role || 'Lid')})</span>
                                                 ${m.dietNotes ? `<div style="color:#E65100; font-weight:bold; font-size:12px; margin-top:2px;">🥗 ${escapeHtml(m.dietNotes)}</div>` : ''}
                                                 ${perms.canViewMedicalNotes && m.medicalNotes ? `<div style="color:#C62828; font-size:12px; margin-top:2px;">💊 ${escapeHtml(m.medicalNotes)}</div>` : ''}
@@ -2236,9 +2239,9 @@
                 if (filtered.length > 0) statsToDisplay = filtered;
             }
 
-            let totalWebReads = statsToDisplay.reduce((sum, d) => sum + (d.readsCount || 0), 0);
-            let totalWebWrites = statsToDisplay.reduce((sum, d) => sum + (d.writesCount || 0), 0);
-            let activeDevices = statsToDisplay.length || 1;
+            let totalWebReads = Math.max(statsToDisplay.reduce((sum, d) => sum + (d.readsCount || 0), 0), webReadsCount);
+            let totalWebWrites = Math.max(statsToDisplay.reduce((sum, d) => sum + (d.writesCount || 0), 0), webWritesCount);
+            let activeDevices = Math.max(statsToDisplay.length, 1);
 
             let html = `
                 <h2>🛡️ Beheerderspaneel</h2>
@@ -2554,7 +2557,7 @@
                 } else {
                     auditLogs.forEach(log => {
                         html += `
-                            <div style="background:#FFEBEE; border:1px solid #FFCDD2; border-radius:10px; padding:12px; margin-bottom:8px;">
+                            <div class="card-red" style="border-radius:10px; padding:12px; margin-bottom:8px;">
                                 <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
                                     <b style="color:#C62828;">⚠️ Wijziging door ${escapeHtml(log.judgeName)}</b>
                                     <span style="font-size:11px; color:#B71C1C;">${new Date(log.newSavedTimestamp).toLocaleString('nl-NL')}</span>
@@ -2568,7 +2571,7 @@
                 html += `</div>`;
             } else if (adminSubTab === 'firebase') {
                 html += `
-                    <div class="card" style="background:#E3F2FD; border:1px solid #BBDEFB; margin-bottom:16px;">
+                    <div class="card card-blue" style="margin-bottom:16px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                             <h3 style="margin:0; color:#1565C0;">🔥 Firebase Request Teller (${activeDevices} toestellen)</h3>
                             <div style="display:flex; gap:8px;">
@@ -3241,6 +3244,7 @@
         }
 
         function refreshFirebaseStatsWeb() {
+            syncWebDeviceStats(true);
             const edId = activeEditionId || (allEditions[0] && allEditions[0].id);
             if (!edId) {
                 render();
@@ -3314,7 +3318,7 @@
                         </div>
 
                         ${warnings.length > 0 ? `
-                            <div style="background:#FFEBEE; border-radius:12px; padding:12px; border:1px solid #FFCDD2; margin-bottom:16px;">
+                            <div class="card-red" style="border-radius:12px; padding:12px; margin-bottom:16px;">
                                 <b style="color:#C62828;">⚠️ LSW Deelname-Eisen Waarschuwing:</b>
                                 ${warnings.map(w => `<div style="font-size:12px; color:#B71C1C; margin-top:4px;">• ${escapeHtml(w)}</div>`).join('')}
                             </div>
