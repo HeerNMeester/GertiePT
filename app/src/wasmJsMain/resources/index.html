@@ -573,6 +573,8 @@
 
         let patrols = [];
         let aspects = [];
+        let legacyScoresList = [];
+        let momentScoresList = [];
         let scores = [];
         let programs = [];
         let subcamps = [];
@@ -643,6 +645,17 @@
             editionUnsubs = [];
             lastEditionListeningId = null;
             lastEditionListeningUid = null;
+            patrols = [];
+            aspects = [];
+            legacyScoresList = [];
+            momentScoresList = [];
+            scores = [];
+            programs = [];
+            subcamps = [];
+            categoryWeights = [];
+            auditLogs = [];
+            allDeviceStats = [];
+            calculatedSummary = { scoresMap: {}, timestamp: 0 };
         }
 
         function clearGlobalAndEditionListeners() {
@@ -837,6 +850,18 @@
                         snap.forEach(doc => users.push(doc.data()));
                         render();
                     })
+        function startFirebaseListeners(isAdmin) {
+            if (lastGlobalIsAdmin === isAdmin && globalUnsubs.length > 0) return;
+            clearGlobalAndEditionListeners();
+            lastGlobalIsAdmin = isAdmin;
+
+            if (isAdmin) {
+                globalUnsubs.push(
+                    db.collection("users").onSnapshot(snap => {
+                        users = [];
+                        snap.forEach(doc => users.push(doc.data()));
+                        render();
+                    })
                 );
             } else {
                 users = currentUser ? [currentUser] : [];
@@ -855,26 +880,49 @@
                 })
             );
 
+            let hasReceivedSystemConfig = false;
+
+            globalUnsubs.push(
+                db.collection("systemConfig").doc("activeEdition").onSnapshot(doc => {
+                    hasReceivedSystemConfig = true;
+                    if (doc.exists && doc.data().activeEditionId) {
+                        activeEditionId = doc.data().activeEditionId;
+                        listenActiveEdition(activeEditionId);
+                    } else if (allEditions.length > 0 && !activeEditionId) {
+                        activeEditionId = allEditions[0].id;
+                        listenActiveEdition(activeEditionId);
+                    }
+                })
+            );
+
             globalUnsubs.push(
                 db.collection("editions").onSnapshot(snap => {
                     allEditions = [];
                     snap.forEach(doc => allEditions.push(doc.data()));
-                    if (!activeEditionId && allEditions.length > 0) {
+                    if (hasReceivedSystemConfig && !activeEditionId && allEditions.length > 0) {
                         activeEditionId = allEditions[0].id;
                         listenActiveEdition(activeEditionId);
                     }
                     render();
                 })
             );
+        }
 
-            globalUnsubs.push(
-                db.collection("systemConfig").doc("activeEdition").onSnapshot(doc => {
-                    if (doc.exists && doc.data().activeEditionId) {
-                        activeEditionId = doc.data().activeEditionId;
-                        listenActiveEdition(activeEditionId);
-                    }
-                })
-            );
+        function rebuildScores() {
+            const combinedMap = {};
+            momentScoresList.forEach(s => {
+                const key = `${s.patrolId}_${s.aspectId}_${s.judgeName || ''}`.toLowerCase();
+                if (!combinedMap[key]) {
+                    combinedMap[key] = s;
+                }
+            });
+            legacyScoresList.forEach(s => {
+                const key = `${s.patrolId}_${s.aspectId}_${s.judgeName || ''}`.toLowerCase();
+                if (!combinedMap[key]) {
+                    combinedMap[key] = s;
+                }
+            });
+            scores = Object.values(combinedMap);
         }
 
         function listenActiveEdition(edId) {
@@ -895,7 +943,9 @@
             );
             editionUnsubs.push(
                 edRef.collection("subcamps").onSnapshot(snap => {
-                    if (subcamps.length === 0) { subcamps = []; snap.forEach(d => subcamps.push(d.data())); render(); }
+                    const list = [];
+                    snap.forEach(d => list.push(d.data()));
+                    if (list.length > 0 || subcamps.length === 0) { subcamps = list; render(); }
                 })
             );
 
@@ -912,7 +962,9 @@
             );
             editionUnsubs.push(
                 edRef.collection("programs").onSnapshot(snap => {
-                    if (programs.length === 0) { programs = []; snap.forEach(d => programs.push(d.data())); render(); }
+                    const list = [];
+                    snap.forEach(d => list.push(d.data()));
+                    if (list.length > 0 || programs.length === 0) { programs = list; render(); }
                 })
             );
 
@@ -924,21 +976,24 @@
             );
             editionUnsubs.push(
                 edRef.collection("aspects").onSnapshot(snap => {
-                    if (aspects.length === 0) { aspects = []; snap.forEach(d => aspects.push(d.data())); render(); }
+                    const list = [];
+                    snap.forEach(d => list.push(d.data()));
+                    if (list.length > 0 || aspects.length === 0) { aspects = list; render(); }
                 })
             );
 
             // Individual Scores collection
             editionUnsubs.push(
                 edRef.collection("scores").onSnapshot(snap => {
+                    legacyScoresList = [];
                     snap.forEach(doc => {
                         const s = doc.data();
                         if (s && s.patrolId && s.aspectId) {
                             const scoreId = s.id || `${s.patrolId}_${s.aspectId}_${s.judgeName}`;
-                            const idx = scores.findIndex(existing => existing.id === scoreId || (existing.patrolId === s.patrolId && existing.aspectId === s.aspectId && existing.judgeName === s.judgeName));
-                            if (idx >= 0) scores[idx] = s; else scores.push(s);
+                            legacyScoresList.push(Object.assign({}, s, { id: scoreId }));
                         }
                     });
+                    rebuildScores();
                     render();
                 })
             );
@@ -946,21 +1001,26 @@
             // Moment Scores collection
             editionUnsubs.push(
                 edRef.collection("momentScores").onSnapshot(snap => {
+                    momentScoresList = [];
                     snap.forEach(doc => {
                         const ms = doc.data();
                         if (ms && ms.pointsMap) {
                             Object.keys(ms.pointsMap).forEach(aspectId => {
                                 const scoreId = `${ms.id}_${aspectId}`;
-                                const entry = {
-                                    id: scoreId, patrolId: ms.patrolId, aspectId: aspectId, judgeName: ms.judgeName,
-                                    points: ms.pointsMap[aspectId], notes: (ms.notesMap && ms.notesMap[aspectId]) || "",
-                                    timestamp: ms.timestamp || Date.now(), firstSavedTimestamp: ms.firstSavedTimestamp || Date.now()
-                                };
-                                const idx = scores.findIndex(s => s.id === scoreId || (s.patrolId === ms.patrolId && s.aspectId === aspectId && s.judgeName === ms.judgeName));
-                                if (idx >= 0) scores[idx] = entry; else scores.push(entry);
+                                momentScoresList.push({
+                                    id: scoreId,
+                                    patrolId: ms.patrolId,
+                                    aspectId: aspectId,
+                                    judgeName: ms.judgeName || "",
+                                    points: ms.pointsMap[aspectId],
+                                    notes: (ms.notesMap && ms.notesMap[aspectId]) || "",
+                                    timestamp: ms.timestamp || Date.now(),
+                                    firstSavedTimestamp: ms.firstSavedTimestamp || Date.now()
+                                });
                             });
                         }
                     });
+                    rebuildScores();
                     render();
                 })
             );
@@ -1458,16 +1518,16 @@
                 const momAspects = currentAspects.filter(a => (a.juryMoment || "Algemeen").trim() === mom);
                 const color = getRainbowColor(idx, moments.length);
 
-                let totalOpen = 0;
-                momAspects.forEach(aspect => {
-                    currentPatrols.forEach(patrol => {
-                        if (!getScoreForWeb(patrol.id, aspect.id)) {
-                            totalOpen++;
+                let openCount = 0;
+                momAspects.forEach(a => {
+                    currentPatrols.forEach(p => {
+                        if (!scores.some(s => s.patrolId === p.id && s.aspectId === a.id)) {
+                            openCount++;
                         }
                     });
                 });
                 const totalRequired = momAspects.length * currentPatrols.length;
-                const isComplete = totalOpen === 0 && totalRequired > 0;
+                const isComplete = openCount === 0 && totalRequired > 0;
 
                 html += `
                     <div class="rainbow-card" onclick="selectMoment('${escapeJsString(mom)}')">
@@ -1477,7 +1537,7 @@
                             <div style="font-size:12px; color:#666;">${momAspects.length} onderdelen</div>
                         </div>
                         <span class="badge" style="${isComplete ? 'background:#C8E6C9; color:#1B5E20;' : ''}">
-                            ${isComplete ? '🟢 Compleet' : totalOpen + ' open'}
+                            ${isComplete ? '🟢 Compleet' : openCount + ' open'}
                         </span>
                     </div>
                 `;
@@ -1489,15 +1549,8 @@
         function getScoreForWeb(patrolId, aspectId) {
             if (!patrolId || !aspectId) return null;
             const judge = currentUser ? currentUser.name : null;
-            const cleanP = (patrolId || "").replace(/\D/g, "");
 
-            const matching = scores.filter(s => {
-                if (!s || s.aspectId !== aspectId) return false;
-                if (s.patrolId === patrolId) return true;
-                const cleanS = (s.patrolId || "").replace(/\D/g, "");
-                return cleanP && cleanS && cleanP === cleanS;
-            });
-
+            const matching = scores.filter(s => s && s.patrolId === patrolId && s.aspectId === aspectId);
             if (matching.length === 0) return null;
 
             if (judge) {
@@ -1629,16 +1682,6 @@
             if (calculatedSummary && calculatedSummary.scoresMap) {
                 if (calculatedSummary.scoresMap[patrol.id] !== undefined) {
                     return calculatedSummary.scoresMap[patrol.id];
-                }
-                const cleanNum = (patrol.number || "").replace(/\D/g, "");
-                if (cleanNum) {
-                    const matchingKey = Object.keys(calculatedSummary.scoresMap).find(k => {
-                        const cleanK = k.replace(/\D/g, "");
-                        return cleanK && cleanK === cleanNum;
-                    });
-                    if (matchingKey && calculatedSummary.scoresMap[matchingKey] !== undefined) {
-                        return calculatedSummary.scoresMap[matchingKey];
-                    }
                 }
             }
 
