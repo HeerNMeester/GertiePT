@@ -850,18 +850,6 @@
                         snap.forEach(doc => users.push(doc.data()));
                         render();
                     })
-        function startFirebaseListeners(isAdmin) {
-            if (lastGlobalIsAdmin === isAdmin && globalUnsubs.length > 0) return;
-            clearGlobalAndEditionListeners();
-            lastGlobalIsAdmin = isAdmin;
-
-            if (isAdmin) {
-                globalUnsubs.push(
-                    db.collection("users").onSnapshot(snap => {
-                        users = [];
-                        snap.forEach(doc => users.push(doc.data()));
-                        render();
-                    })
                 );
             } else {
                 users = currentUser ? [currentUser] : [];
