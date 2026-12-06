@@ -1788,6 +1788,44 @@ class CampViewModel : ViewModel() {
         val docId = "${patrolId}_${cleanMoment}_${judgeName.replace(" ", "_")}"
         val now = System.currentTimeMillis()
 
+        val currentScores = _scores.value
+        val edId = _activeEditionId.value
+        val patrolObj = _patrols.value.find { it.id == patrolId }
+        val patrolTitle = if (patrolObj != null) "#${patrolObj.number} ${patrolObj.name}" else patrolId
+
+        var initialTimestamp = now
+
+        momentScoresMap.forEach { (aspectId, pair) ->
+            val existing = currentScores.find { it.patrolId == patrolId && it.aspectId == aspectId && it.judgeName == judgeName }
+            if (existing != null) {
+                if (existing.firstSavedTimestamp > 0L) {
+                    initialTimestamp = minOf(initialTimestamp, existing.firstSavedTimestamp)
+                }
+                val diffMs = now - existing.firstSavedTimestamp
+                if (existing.firstSavedTimestamp > 0L && diffMs >= 15 * 60 * 1000L && existing.points != pair.first) {
+                    val aspectObj = _aspects.value.find { it.id == aspectId }
+                    val aspectTitle = aspectObj?.name ?: aspectId
+                    val auditLog = ScoreAuditLog(
+                        id = "audit_${now}_${patrolId}_${aspectId}",
+                        patrolId = patrolId,
+                        patrolTitle = patrolTitle,
+                        aspectId = aspectId,
+                        aspectName = aspectTitle,
+                        judgeName = judgeName,
+                        oldPoints = existing.points,
+                        newPoints = pair.first,
+                        firstSavedTimestamp = existing.firstSavedTimestamp,
+                        newSavedTimestamp = now
+                    )
+                    if (_auditLoggingEnabled.value && edId.isNotBlank()) {
+                        try {
+                            db.collection("editions").document(edId).collection("auditLogs").document(auditLog.id).set(auditLog)
+                        } catch (_: Exception) {}
+                    }
+                }
+            }
+        }
+
         val pointsMap = momentScoresMap.mapValues { it.value.first }
         val notesMap = momentScoresMap.mapValues { it.value.second }
 
@@ -1799,10 +1837,12 @@ class CampViewModel : ViewModel() {
             pointsMap = pointsMap,
             notesMap = notesMap,
             timestamp = now,
-            firstSavedTimestamp = now
+            firstSavedTimestamp = initialTimestamp
         )
 
         val newScoreEntries = momentScoresMap.map { (aspectId, pair) ->
+            val existingAspectScore = currentScores.find { it.patrolId == patrolId && it.aspectId == aspectId && it.judgeName == judgeName }
+            val aspectFirstSave = existingAspectScore?.firstSavedTimestamp?.takeIf { it > 0L } ?: now
             ScoreEntry(
                 id = "${docId}_${aspectId}",
                 patrolId = patrolId,
@@ -1811,7 +1851,7 @@ class CampViewModel : ViewModel() {
                 points = pair.first,
                 notes = pair.second,
                 timestamp = now,
-                firstSavedTimestamp = now
+                firstSavedTimestamp = aspectFirstSave
             )
         }
 
@@ -1821,12 +1861,14 @@ class CampViewModel : ViewModel() {
         }
 
         try {
-            db.collection("editions")
-                .document(_activeEditionId.value)
-                .collection("momentScores")
-                .document(docId)
-                .set(momentEntry)
-            incrementWrites(1)
+            if (edId.isNotBlank()) {
+                db.collection("editions")
+                    .document(edId)
+                    .collection("momentScores")
+                    .document(docId)
+                    .set(momentEntry)
+                incrementWrites(1)
+            }
         } catch (_: Exception) {}
 
         recalculateAllTotalScores()

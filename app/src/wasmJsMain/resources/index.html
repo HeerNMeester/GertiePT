@@ -1912,40 +1912,67 @@
                         <h3 style="margin:0; color:#E65100;">📊 Totaaloverzicht (${sortedBoxes.length} Boxen)</h3>
                         <button class="btn-outlined" style="padding:4px 8px; font-size:11px;" onclick="copyKitchenSummary()">📋 Kopiëren</button>
                     </div>
-                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap:8px;">
+                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap:8px;">
                         <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#1565C0;">${totalScouts}</div><div style="font-size:10px; color:#666;">Scouts</div></div>
                         <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#2E7D32;">${totalVegetarian}</div><div style="font-size:10px; color:#666;">Vega</div></div>
                         <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#E65100;">${totalGluten}</div><div style="font-size:10px; color:#666;">Glutenvrij</div></div>
                         <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#1565C0;">${totalLactose}</div><div style="font-size:10px; color:#666;">Lactose</div></div>
+                        <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#C2185B;">${totalHalal}</div><div style="font-size:10px; color:#666;">Halal</div></div>
+                        <div style="background:white; padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#7B1FA2;">${totalOtherAllergies}</div><div style="font-size:10px; color:#666;">Noten/Overig</div></div>
                     </div>
                 </div>
 
                 <h3 style="margin-bottom:12px;">📦 Maaltijdboxen</h3>
                 <div class="card-grid" style="margin-bottom:24px;">
-            `;
-
-            sortedBoxes.forEach(box => {
-                html += `
-                    <div class="card" style="border-left: 6px solid #E65100;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                            <b style="font-size:17px; color:#E65100;">📦 Box ${box.boxName}</b>
-                            <span class="badge badge-orange">👥 ${box.totalScouts} Scouts</span>
-                        </div>
-                        <div style="font-size:13px; color:#555; margin-bottom:8px;">
-                            <b>PaRoBa('s) (${box.patrols.length}):</b> ${box.patrols.map(p => `#${p.number||''} ${p.name}`).join(', ')}
-                        </div>
-                        ${(box.vegetarian || box.gluten || box.lactose || box.halal || box.other) ? `
-                            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-                                ${box.vegetarian ? `<span class="badge" style="background:#C8E6C9; color:#1B5E20;">🥗 ${box.vegetarian} Vega</span>` : ''}
-                                ${box.gluten ? `<span class="badge" style="background:#FFE0B2; color:#E65100;">🌾 ${box.gluten} Glutenvr.</span>` : ''}
-                                ${box.lactose ? `<span class="badge" style="background:#BBDEFB; color:#0D47A1;">🥛 ${box.lactose} Lactosevr.</span>` : ''}
+                    ${sortedBoxes.map(box => `
+                        <div class="card" style="border-left: 6px solid #E65100;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                                <b style="font-size:17px; color:#E65100;">📦 Box ${escapeHtml(box.boxName)}</b>
+                                <span class="badge badge-orange">👥 ${box.totalScouts} Scouts</span>
                             </div>
-                        ` : `<div style="font-size:12px; color:#2E7D32;">✓ Geen specifieke dieetwensen.</div>`}
-                    </div>
-                `;
-            });
+                            <div style="font-size:13px; color:#555; margin-bottom:8px;">
+                                <b>PaRoBa('s) (${box.patrols.length}):</b> ${box.patrols.map(p => `#${escapeHtml(p.number||'')} ${escapeHtml(p.name)}`).join(', ')}
+                            </div>
+                            ${(box.vegetarian || box.gluten || box.lactose || box.halal || box.other) ? `
+                                <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                                    ${box.vegetarian ? `<span class="badge" style="background:#C8E6C9; color:#1B5E20;">🥗 ${box.vegetarian} Vega</span>` : ''}
+                                    ${box.gluten ? `<span class="badge" style="background:#FFE0B2; color:#E65100;">🌾 ${box.gluten} Glutenvr.</span>` : ''}
+                                    ${box.lactose ? `<span class="badge" style="background:#BBDEFB; color:#0D47A1;">🥛 ${box.lactose} Lactosevr.</span>` : ''}
+                                    ${box.halal ? `<span class="badge" style="background:#F8BBD0; color:#880E4F;">🥩 ${box.halal} Halal</span>` : ''}
+                                    ${box.other ? `<span class="badge" style="background:#E1BEE7; color:#4A148C;">⚠️ ${box.other} Allergie</span>` : ''}
+                                </div>
+                            ` : `<div style="font-size:12px; color:#2E7D32;">✓ Geen specifieke dieetwensen.</div>`}
+                        </div>
+                    `).join('')}
+                </div>
 
-            html += `</div>`;
+                <h3 style="margin-bottom:12px;">👥 PaRoBa Dieet Details (${filteredPatrols.length})</h3>
+                <div class="card-grid" style="margin-bottom:24px;">
+                    ${filteredPatrols.map(p => {
+                        const membersWithDiet = (p.members || []).filter(m => (m.dietNotes && m.dietNotes.trim().length > 0) || (perms.canViewMedicalNotes && m.medicalNotes && m.medicalNotes.trim().length > 0));
+                        return `
+                            <div class="card">
+                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                    <b>#${escapeHtml(p.number||'')} ${escapeHtml(p.name)}</b>
+                                    <span class="badge">${escapeHtml(p.subcamp || 'Geen subkamp')}</span>
+                                </div>
+                                <div style="font-size:12px; color:#666; margin-bottom:8px;">📦 ${escapeHtml(p.mealBox || 'N.v.t.')} | ${escapeHtml(p.scoutingGroup || '')}</div>
+                                ${membersWithDiet.length > 0 ? `
+                                    <div style="display:flex; flex-direction:column; gap:6px;">
+                                        ${membersWithDiet.map(m => `
+                                            <div style="background:#F5F5F5; padding:6px 10px; border-radius:8px; font-size:13px;">
+                                                <b>${escapeHtml(m.firstName || '')} ${escapeHtml(m.preposition || '')} ${escapeHtml(m.lastName || '')}</b> <span style="font-size:11px; color:#666;">(${escapeHtml(m.role || 'Lid')})</span>
+                                                ${m.dietNotes ? `<div style="color:#E65100; font-weight:bold; font-size:12px; margin-top:2px;">🥗 ${escapeHtml(m.dietNotes)}</div>` : ''}
+                                                ${perms.canViewMedicalNotes && m.medicalNotes ? `<div style="color:#C62828; font-size:12px; margin-top:2px;">💊 ${escapeHtml(m.medicalNotes)}</div>` : ''}
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                ` : `<div style="font-size:12px; color:#2E7D32;">✓ Geen specifieke dieetwensen gemeld.</div>`}
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
             wrapper.innerHTML += html;
         }
 
@@ -3153,6 +3180,7 @@
                             <b>📍 Groep:</b> ${escapeHtml(p.scoutingGroup || 'Onbekend')} (${escapeHtml(p.city || '')})<br>
                             <b>⛺ Subkamp:</b> ${escapeHtml(p.subcamp || 'Onbekend')}<br>
                             <b>📦 Maaltijdbox:</b> ${escapeHtml(p.mealBox || 'Geen')}<br>
+                            ${p.emergencyPhone ? `<b>☎️ Noodnummer PaRoBa:</b> ${escapeHtml(p.emergencyPhone)}<br>` : ''}
                             ${(perms && perms.canViewScoutDetailsAndAllergies && contact.name) ? `<b>👤 Contactpersoon:</b> ${escapeHtml(contact.name)} (${escapeHtml(contact.phone || 'Geen nr')})<br>` : ''}
                         </div>
 
@@ -3161,7 +3189,7 @@
                             <div style="display:flex; flex-direction:column; gap:8px;">
                                 ${sortedMembers.map(m => `
                                     <div class="member-card">
-                                        <b>${escapeHtml(m.firstName)} ${escapeHtml(m.lastName)}</b> (${escapeHtml(m.role || 'Lid')})
+                                        <b>${escapeHtml(m.firstName || '')} ${m.preposition ? escapeHtml(m.preposition) + ' ' : ''}${escapeHtml(m.lastName || '')}</b> (${escapeHtml(m.role || 'Lid')})
                                         ${m.birthDate ? `<span class="member-subtext"> - Geb: ${escapeHtml(m.birthDate)}</span>` : ''}
                                         ${m.phone ? `<div style="color:#2E7D32; font-size:12px; margin-top:2px;">📞 Tel: ${escapeHtml(m.phone)}</div>` : ''}
                                         ${m.dietNotes ? `<div style="color:#E65100; font-size:12px; margin-top:4px;">🥗 Dieet: ${escapeHtml(m.dietNotes)}</div>` : ''}

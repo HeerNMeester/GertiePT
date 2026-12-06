@@ -106,6 +106,12 @@ service cloud.firestore {
         allow write: if isApprovedUser();
       }
 
+      // Scores (Legacy / CSV scores)
+      match /scores/{scoreId} {
+        allow read: if isApprovedUser();
+        allow write: if isApprovedUser();
+      }
+
       // Audit Logs
       match /auditLogs/{logId} {
         allow read: if isAdmin();
