@@ -212,16 +212,38 @@ class CampViewModel : ViewModel() {
     fun refreshFirestoreCounters() {
         val edId = _activeEditionId.value
         val user = _currentJuryMember.value
-        if (edId.isBlank() || user?.isAdmin != true) return
+        if (edId.isBlank() || !getPermissionForUser(user).canViewAdmin) return
         try {
             db.collection("editions").document(edId)
                 .collection("deviceStats")
                 .get()
                 .addOnSuccessListener { snapshot ->
                     if (snapshot != null) {
-                        processSnapshotReads(snapshot)
+                        if (!snapshot.metadata.isFromCache) {
+                            incrementReads(maxOf(1, snapshot.size()))
+                        }
                         val list = snapshot.toObjects(DeviceStats::class.java)
                         _allDeviceStats.value = list
+                    }
+                }
+        } catch (_: Exception) {}
+    }
+
+    fun refreshAuditLogs() {
+        val edId = _activeEditionId.value
+        val user = _currentJuryMember.value
+        if (edId.isBlank() || !getPermissionForUser(user).canViewAdmin) return
+        try {
+            db.collection("editions").document(edId)
+                .collection("auditLogs")
+                .get()
+                .addOnSuccessListener { snapshot ->
+                    if (snapshot != null) {
+                        if (!snapshot.metadata.isFromCache) {
+                            incrementReads(maxOf(1, snapshot.size()))
+                        }
+                        val list = snapshot.toObjects(ScoreAuditLog::class.java)
+                        _scoreAuditLogs.value = list.sortedByDescending { it.newSavedTimestamp }
                     }
                 }
         } catch (_: Exception) {}
@@ -320,10 +342,7 @@ class CampViewModel : ViewModel() {
     private var hasReceivedEditionsSnapshot = false
     private var hasReceivedActiveEditionConfig = false
     private var globalConfiguredEditionId: String? = null
-    private var auditListenerAttachTime = 0L
-    private var momentScoresBacking: List<ScoreEntry> = emptyList()
-    private var legacyScoresBacking: List<ScoreEntry> = emptyList()
-    private var legacyScoresLoadedForEdition: String? = null
+    private var lastSubcollectionPermissionKey: String? = null
 
     private val authStateListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
         handleFirebaseUser(firebaseAuth.currentUser)
@@ -341,7 +360,6 @@ class CampViewModel : ViewModel() {
 
         try {
             auth.addAuthStateListener(authStateListener)
-            handleFirebaseUser(auth.currentUser)
         } catch (_: Exception) {
             _authUiState.value = AuthUiState.SignedOut
         }
@@ -379,11 +397,15 @@ class CampViewModel : ViewModel() {
         globalListeners.forEach { it.remove() }
         globalListeners.clear()
         realtimeSyncStartedForAdmin = null
+        hasReceivedEditionsSnapshot = false
+        hasReceivedActiveEditionConfig = false
+        globalConfiguredEditionId = null
 
         activeEditionListeners.forEach { it.remove() }
         activeEditionListeners.clear()
         lastSubcollectionEditionId = null
         lastSubcollectionUserId = null
+        lastSubcollectionPermissionKey = null
 
         _currentJuryMember.value = null
         _users.value = emptyList()
@@ -423,11 +445,15 @@ class CampViewModel : ViewModel() {
         globalListeners.forEach { it.remove() }
         globalListeners.clear()
         realtimeSyncStartedForAdmin = null
+        hasReceivedEditionsSnapshot = false
+        hasReceivedActiveEditionConfig = false
+        globalConfiguredEditionId = null
 
         activeEditionListeners.forEach { it.remove() }
         activeEditionListeners.clear()
         lastSubcollectionEditionId = null
         lastSubcollectionUserId = null
+        lastSubcollectionPermissionKey = null
     }
 
     private fun attachUserProfileListener(firebaseUser: FirebaseUser, isBootstrap: Boolean) {
@@ -455,7 +481,7 @@ class CampViewModel : ViewModel() {
                             _currentJuryMember.value = fallbackProfile
                             _authUiState.value = AuthUiState.Authenticated(fallbackProfile)
                             startRealtimeSync(isAdmin = true)
-                            if (_activeEditionId.value.isNotBlank()) {
+                            if (hasReceivedEditionsSnapshot && hasReceivedActiveEditionConfig && _activeEditionId.value.isNotBlank()) {
                                 listenToActiveEditionSubcollections(_activeEditionId.value)
                             }
                         } else {
@@ -463,6 +489,10 @@ class CampViewModel : ViewModel() {
                         }
                     }
                     return@addSnapshotListener
+                }
+
+                if (snapshot != null && !snapshot.metadata.isFromCache) {
+                    incrementReads(1)
                 }
 
                 if (snapshot == null || !snapshot.exists()) {
@@ -478,10 +508,11 @@ class CampViewModel : ViewModel() {
                             avatarColorHex = getTeamColorHex("OrganisatieTeam")
                         )
                         db.collection("users").document(uid).set(bootstrapProfile)
+                        incrementWrites(1)
                         _currentJuryMember.value = bootstrapProfile
                         _authUiState.value = AuthUiState.Authenticated(bootstrapProfile)
                         startRealtimeSync(isAdmin = true)
-                        if (_activeEditionId.value.isNotBlank()) {
+                        if (hasReceivedEditionsSnapshot && hasReceivedActiveEditionConfig && _activeEditionId.value.isNotBlank()) {
                             listenToActiveEditionSubcollections(_activeEditionId.value)
                         }
                         return@addSnapshotListener
@@ -501,6 +532,7 @@ class CampViewModel : ViewModel() {
                             avatarColorHex = getTeamColorHex("Handjes")
                         )
                         db.collection("users").document(uid).set(pendingProfile)
+                        incrementWrites(1)
                         _authUiState.value = AuthUiState.PendingApproval(pendingProfile)
                     }
                     return@addSnapshotListener
@@ -519,10 +551,11 @@ class CampViewModel : ViewModel() {
                         avatarColorHex = getTeamColorHex("OrganisatieTeam")
                     )
                     db.collection("users").document(uid).set(upgraded)
+                    incrementWrites(1)
                     _currentJuryMember.value = upgraded
                     _authUiState.value = AuthUiState.Authenticated(upgraded)
                     startRealtimeSync(isAdmin = true)
-                    if (_activeEditionId.value.isNotBlank()) {
+                    if (hasReceivedEditionsSnapshot && hasReceivedActiveEditionConfig && _activeEditionId.value.isNotBlank()) {
                         listenToActiveEditionSubcollections(_activeEditionId.value)
                     }
                     return@addSnapshotListener
@@ -545,7 +578,7 @@ class CampViewModel : ViewModel() {
                 _currentJuryMember.value = profile
                 _authUiState.value = AuthUiState.Authenticated(profile)
                 startRealtimeSync(isAdmin = profile.isAdmin)
-                if (_activeEditionId.value.isNotBlank()) {
+                if (hasReceivedEditionsSnapshot && hasReceivedActiveEditionConfig && _activeEditionId.value.isNotBlank()) {
                     listenToActiveEditionSubcollections(_activeEditionId.value)
                 }
             }
@@ -585,7 +618,12 @@ class CampViewModel : ViewModel() {
                     if (snapshot != null && !snapshot.isEmpty) {
                         processSnapshotReads(snapshot)
                         val list = snapshot.toObjects(RolePermission::class.java)
-                        if (list.isNotEmpty()) _rolePermissions.value = list
+                        if (list.isNotEmpty()) {
+                            _rolePermissions.value = list
+                            if (hasReceivedEditionsSnapshot && hasReceivedActiveEditionConfig && _activeEditionId.value.isNotBlank()) {
+                                listenToActiveEditionSubcollections(_activeEditionId.value)
+                            }
+                        }
                     } else if (snapshot != null && snapshot.isEmpty && isAdmin) {
                         SampleData.defaultRolePermissions.forEach { perm ->
                             db.collection("rolePermissions").document(perm.roleName).set(perm)
@@ -606,18 +644,13 @@ class CampViewModel : ViewModel() {
                         val list = snapshot.toObjects(CampEdition::class.java)
                         if (list.isNotEmpty()) {
                             _campEditions.value = list
-
-                            val preferredId = userSelectedEditionId ?: prefs?.getString("active_edition_id", null) ?: _activeEditionId.value
-                            val targetId = if (list.any { it.id == preferredId }) preferredId else list.first().id
-
-                            if (_activeEditionId.value != targetId || activeEditionListeners.isEmpty()) {
-                                _activeEditionId.value = targetId
-                                val ed = list.find { it.id == targetId } ?: list.first()
-                                syncActiveEditionState(ed)
-                                listenToActiveEditionSubcollections(targetId)
+                            hasReceivedEditionsSnapshot = true
+                            if (hasReceivedActiveEditionConfig) {
+                                resolveAndListenActiveEdition()
                             }
                         }
                     } else if (snapshot != null && snapshot.isEmpty) {
+                        hasReceivedEditionsSnapshot = true
                         _campEditions.value = emptyList()
                         _activeEditionId.value = ""
                         _subcamps.value = emptyList()
@@ -637,22 +670,37 @@ class CampViewModel : ViewModel() {
                 if (error != null || snapshot == null) return@addSnapshotListener
                 try {
                     if (!snapshot.metadata.isFromCache) incrementReads(1)
-                    val globalActiveId = snapshot.getString("activeEditionId")
-                    if (!globalActiveId.isNullOrBlank() && globalActiveId != _activeEditionId.value) {
-                        val list = _campEditions.value
-                        if (list.any { it.id == globalActiveId }) {
-                            _activeEditionId.value = globalActiveId
-                            prefs?.edit()?.putString("active_edition_id", globalActiveId)?.apply()
-                            val ed = list.find { it.id == globalActiveId }
-                            if (ed != null) {
-                                syncActiveEditionState(ed)
-                            }
-                            listenToActiveEditionSubcollections(globalActiveId)
-                        }
+                    hasReceivedActiveEditionConfig = true
+                    globalConfiguredEditionId = snapshot.getString("activeEditionId")?.takeIf { it.isNotBlank() }
+                    if (hasReceivedEditionsSnapshot) {
+                        resolveAndListenActiveEdition()
                     }
                 } catch (_: Exception) {}
             }
         )
+    }
+
+    private fun resolveAndListenActiveEdition() {
+        val list = _campEditions.value
+        if (list.isEmpty()) return
+
+        val preferredId = globalConfiguredEditionId
+            ?: userSelectedEditionId
+            ?: prefs?.getString("active_edition_id", null)
+            ?: _activeEditionId.value
+
+        val targetId = if (list.any { it.id == preferredId }) preferredId else list.first().id
+
+        if (globalConfiguredEditionId != null && globalConfiguredEditionId == targetId) {
+            prefs?.edit()?.putString("active_edition_id", targetId)?.apply()
+        }
+
+        if (_activeEditionId.value != targetId || activeEditionListeners.isEmpty()) {
+            _activeEditionId.value = targetId
+            val ed = list.find { it.id == targetId } ?: list.first()
+            syncActiveEditionState(ed)
+            listenToActiveEditionSubcollections(targetId)
+        }
     }
 
     private var lastSubcollectionEditionId: String? = null
@@ -662,22 +710,26 @@ class CampViewModel : ViewModel() {
         if (editionId.isBlank()) return
         val user = _currentJuryMember.value
         val userId = user?.id ?: ""
+        val permission = getPermissionForUser(user)
+        val canSeePatrols = permission.canViewPatrols || permission.canViewScoutDetailsAndAllergies || permission.canViewJury || user?.role?.contains("Kook", ignoreCase = true) == true
+        val permissionKey = "${permission.canViewProgram}_${canSeePatrols}_${permission.canViewJury}_${permission.canViewAdmin}"
 
-        // Guard: Voorkom dat luisteraars bij opstarten 3x achter elkaar gesloopt en opnieuw ingesteld worden
-        if (lastSubcollectionEditionId == editionId && lastSubcollectionUserId == userId && activeEditionListeners.isNotEmpty()) {
+        // Guard: Voorkom dat luisteraars bij opstarten dubbel of onnodig gesloopt en opnieuw ingesteld worden
+        if (lastSubcollectionEditionId == editionId && lastSubcollectionUserId == userId && lastSubcollectionPermissionKey == permissionKey && activeEditionListeners.isNotEmpty()) {
             return
         }
 
         lastSubcollectionEditionId = editionId
         lastSubcollectionUserId = userId
+        lastSubcollectionPermissionKey = permissionKey
 
         activeEditionListeners.forEach { it.remove() }
         activeEditionListeners.clear()
 
         val edRef = db.collection("editions").document(editionId)
-        val permission = getPermissionForUser(user)
 
-        // 1. Subkampen (Gebundeld 1 read met fallback)
+        // 1. Subkampen (Gebundeld 1 read met eenmalige fallback)
+        var subcampsFallbackDone = false
         activeEditionListeners.add(
             edRef.collection("data").document("subcamps").addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
@@ -686,11 +738,21 @@ class CampViewModel : ViewModel() {
                     val bundle = snapshot.toObject(SubcampsBundle::class.java)
                     if (bundle != null && bundle.list.isNotEmpty()) {
                         _subcamps.value = bundle.list
-                    } else if (_subcamps.value.isEmpty()) {
+                    } else if (!subcampsFallbackDone && _subcamps.value.isEmpty()) {
+                        subcampsFallbackDone = true
                         edRef.collection("subcamps").get().addOnSuccessListener { subSnap ->
-                            if (subSnap != null && !subSnap.isEmpty) {
-                                val list = subSnap.toObjects(Subcamp::class.java)
-                                if (list.isNotEmpty()) _subcamps.value = list
+                            if (subSnap != null) {
+                                if (!subSnap.metadata.isFromCache) incrementReads(maxOf(1, subSnap.size()))
+                                if (!subSnap.isEmpty) {
+                                    val list = subSnap.toObjects(Subcamp::class.java)
+                                    if (list.isNotEmpty()) {
+                                        _subcamps.value = list
+                                        if (permission.canViewAdmin) {
+                                            edRef.collection("data").document("subcamps").set(SubcampsBundle(list))
+                                            incrementWrites(1)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -698,22 +760,45 @@ class CampViewModel : ViewModel() {
             }
         )
 
-        // 2. PaRoBa's (Inladen indien rechten voor PaRoBa's, Kookstaf, Jury of Admin)
-        if (permission.canViewPatrols || permission.canViewScoutDetailsAndAllergies || permission.canViewJury || user?.role?.contains("Kook", ignoreCase = true) == true) {
+        // 2. PaRoBa's (Gebundeld in data/patrols: 1 read met eenmalige fallback)
+        if (canSeePatrols) {
+            var patrolsFallbackDone = false
             activeEditionListeners.add(
-                edRef.collection("patrols").addSnapshotListener { snapshot, error ->
+                edRef.collection("data").document("patrols").addSnapshotListener { snapshot, error ->
                     if (error != null || snapshot == null) return@addSnapshotListener
                     try {
-                        processSnapshotReads(snapshot)
-                        val list = snapshot.toObjects(Patrol::class.java)
-                        if (list.isNotEmpty()) _patrols.value = list
+                        if (!snapshot.metadata.isFromCache) incrementReads(1)
+                        val bundle = snapshot.toObject(PatrolsBundle::class.java)
+                        if (bundle != null && bundle.list.isNotEmpty()) {
+                            _patrols.value = bundle.list
+                        } else if (!patrolsFallbackDone && _patrols.value.isEmpty()) {
+                            patrolsFallbackDone = true
+                            edRef.collection("patrols").get().addOnSuccessListener { patSnap ->
+                                if (patSnap != null) {
+                                    if (!patSnap.metadata.isFromCache) incrementReads(maxOf(1, patSnap.size()))
+                                    if (!patSnap.isEmpty) {
+                                        val list = patSnap.toObjects(Patrol::class.java)
+                                        if (list.isNotEmpty()) {
+                                            _patrols.value = list
+                                            if (permission.canViewAdmin) {
+                                                edRef.collection("data").document("patrols").set(PatrolsBundle(list))
+                                                incrementWrites(1)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     } catch (_: Exception) {}
                 }
             )
+        } else {
+            _patrols.value = emptyList()
         }
 
-        // 3. Programma (Gebundeld 1 read met fallback)
+        // 3. Programma (Gebundeld 1 read met eenmalige fallback)
         if (permission.canViewProgram) {
+            var programsFallbackDone = false
             activeEditionListeners.add(
                 edRef.collection("data").document("schedule").addSnapshotListener { snapshot, error ->
                     if (error != null || snapshot == null) return@addSnapshotListener
@@ -722,12 +807,21 @@ class CampViewModel : ViewModel() {
                         val bundle = snapshot.toObject(ProgramsBundle::class.java)
                         if (bundle != null && bundle.list.isNotEmpty()) {
                             _programs.value = bundle.list
-                        } else if (_programs.value.isEmpty()) {
+                        } else if (!programsFallbackDone && _programs.value.isEmpty()) {
+                            programsFallbackDone = true
                             edRef.collection("programs").get().addOnSuccessListener { progSnap ->
-                                if (progSnap != null && !progSnap.isEmpty) {
-                                    _programs.value = progSnap.toObjects(Program::class.java)
-                                } else if (_programs.value.isEmpty()) {
-                                    _programs.value = SampleData.defaultPrograms
+                                if (progSnap != null) {
+                                    if (!progSnap.metadata.isFromCache) incrementReads(maxOf(1, progSnap.size()))
+                                    if (!progSnap.isEmpty) {
+                                        val list = progSnap.toObjects(Program::class.java)
+                                        _programs.value = list
+                                        if (permission.canViewAdmin && list.isNotEmpty()) {
+                                            edRef.collection("data").document("schedule").set(ProgramsBundle(list))
+                                            incrementWrites(1)
+                                        }
+                                    } else if (_programs.value.isEmpty()) {
+                                        _programs.value = SampleData.defaultPrograms
+                                    }
                                 }
                             }
                         }
@@ -738,8 +832,9 @@ class CampViewModel : ViewModel() {
             _programs.value = emptyList()
         }
 
-        // 4. Jury Gegevens (Aspecten, Scores, Sleutel gebundeld) - ALLEEN ALS GEBRUIKER JURY/ADMIN IS!
+        // 4. Jury Gegevens (Aspecten, MomentScores, Sleutel gebundeld) - ALLEEN ALS GEBRUIKER JURY/ADMIN IS!
         if (permission.canViewJury) {
+            var aspectsFallbackDone = false
             activeEditionListeners.add(
                 edRef.collection("data").document("aspects").addSnapshotListener { snapshot, error ->
                     if (error != null || snapshot == null) return@addSnapshotListener
@@ -748,12 +843,21 @@ class CampViewModel : ViewModel() {
                         val bundle = snapshot.toObject(AspectsBundle::class.java)
                         if (bundle != null && bundle.list.isNotEmpty()) {
                             _aspects.value = bundle.list
-                        } else if (_aspects.value.isEmpty()) {
+                        } else if (!aspectsFallbackDone && _aspects.value.isEmpty()) {
+                            aspectsFallbackDone = true
                             edRef.collection("aspects").get().addOnSuccessListener { aspSnap ->
-                                if (aspSnap != null && !aspSnap.isEmpty) {
-                                    _aspects.value = aspSnap.toObjects(ScoringAspect::class.java)
-                                } else if (_aspects.value.isEmpty()) {
-                                    _aspects.value = SampleData.defaultAspects
+                                if (aspSnap != null) {
+                                    if (!aspSnap.metadata.isFromCache) incrementReads(maxOf(1, aspSnap.size()))
+                                    if (!aspSnap.isEmpty) {
+                                        val list = aspSnap.toObjects(ScoringAspect::class.java)
+                                        _aspects.value = list
+                                        if (permission.canViewAdmin && list.isNotEmpty()) {
+                                            edRef.collection("data").document("aspects").set(AspectsBundle(list))
+                                            incrementWrites(1)
+                                        }
+                                    } else if (_aspects.value.isEmpty()) {
+                                        _aspects.value = SampleData.defaultAspects
+                                    }
                                 }
                             }
                         }
@@ -761,6 +865,7 @@ class CampViewModel : ViewModel() {
                 }
             )
 
+            var weightsFallbackDone = false
             activeEditionListeners.add(
                 edRef.collection("data").document("weights").addSnapshotListener { snapshot, error ->
                     if (error != null || snapshot == null) return@addSnapshotListener
@@ -769,12 +874,21 @@ class CampViewModel : ViewModel() {
                         val bundle = snapshot.toObject(WeightsBundle::class.java)
                         if (bundle != null && bundle.list.isNotEmpty()) {
                             _categoryWeights.value = bundle.list
-                        } else if (_categoryWeights.value.isEmpty()) {
+                        } else if (!weightsFallbackDone && _categoryWeights.value.isEmpty()) {
+                            weightsFallbackDone = true
                             edRef.collection("categoryWeights").get().addOnSuccessListener { wSnap ->
-                                if (wSnap != null && !wSnap.isEmpty) {
-                                    _categoryWeights.value = wSnap.toObjects(CategoryWeight::class.java)
-                                } else if (_categoryWeights.value.isEmpty()) {
-                                    _categoryWeights.value = SampleData.defaultCategoryWeights
+                                if (wSnap != null) {
+                                    if (!wSnap.metadata.isFromCache) incrementReads(maxOf(1, wSnap.size()))
+                                    if (!wSnap.isEmpty) {
+                                        val list = wSnap.toObjects(CategoryWeight::class.java)
+                                        _categoryWeights.value = list
+                                        if (permission.canViewAdmin && list.isNotEmpty()) {
+                                            edRef.collection("data").document("weights").set(WeightsBundle(list))
+                                            incrementWrites(1)
+                                        }
+                                    } else if (_categoryWeights.value.isEmpty()) {
+                                        _categoryWeights.value = SampleData.defaultCategoryWeights
+                                    }
                                 }
                             }
                         }
@@ -807,24 +921,7 @@ class CampViewModel : ViewModel() {
                             }
                         }
 
-                        if (expandedScores.isNotEmpty()) {
-                            val current = _scores.value
-                            _scores.value = (expandedScores + current).distinctBy { "${it.patrolId}_${it.aspectId}_${it.judgeName}" }
-                        }
-                    } catch (_: Exception) {}
-                }
-            )
-
-            activeEditionListeners.add(
-                edRef.collection("scores").addSnapshotListener { snapshot, error ->
-                    if (error != null || snapshot == null) return@addSnapshotListener
-                    try {
-                        processSnapshotReads(snapshot)
-                        val list = snapshot.toObjects(ScoreEntry::class.java)
-                        if (list.isNotEmpty()) {
-                            val current = _scores.value
-                            _scores.value = (list + current).distinctBy { "${it.patrolId}_${it.aspectId}_${it.judgeName}" }
-                        }
+                        _scores.value = expandedScores
                     } catch (_: Exception) {}
                 }
             )
@@ -848,34 +945,10 @@ class CampViewModel : ViewModel() {
             _calculatedSummary.value = CalculatedSummary()
         }
 
-        // 5. Audit Logs (ALLEEN INLADEN ALS GEBRUIKER BEHEERDERSRECHTEN HEEFT)
-        if (permission.canViewAdmin) {
-            activeEditionListeners.add(
-                edRef.collection("auditLogs").addSnapshotListener { snapshot, error ->
-                    if (error != null || snapshot == null) return@addSnapshotListener
-                    try {
-                        processSnapshotReads(snapshot)
-                        val list = snapshot.toObjects(ScoreAuditLog::class.java)
-                        _scoreAuditLogs.value = list.sortedByDescending { it.newSavedTimestamp }
-                    } catch (_: Exception) {}
-                }
-            )
-        } else {
+        // Audit Logs en Device Stats worden NIET meer permanent realtime beluisterd op de achtergrond;
+        // deze worden pas via een eenmalige .get() opgehaald zodra een admin de betreffende tab opent.
+        if (!permission.canViewAdmin) {
             _scoreAuditLogs.value = emptyList()
-        }
-
-        // 6. Device Stats (Alleen inladen voor beheerders)
-        if (permission.canViewAdmin) {
-            activeEditionListeners.add(
-                edRef.collection("deviceStats").addSnapshotListener { snapshot, error ->
-                    if (error != null || snapshot == null) return@addSnapshotListener
-                    try {
-                        val list = snapshot.toObjects(DeviceStats::class.java)
-                        _allDeviceStats.value = list
-                    } catch (_: Exception) {}
-                }
-            )
-        } else {
             _allDeviceStats.value = emptyList()
         }
     }
@@ -896,6 +969,7 @@ class CampViewModel : ViewModel() {
             if (edition.subcamps.isNotEmpty()) edRef.collection("data").document("subcamps").set(SubcampsBundle(edition.subcamps))
             if (edition.aspects.isNotEmpty()) edRef.collection("data").document("aspects").set(AspectsBundle(edition.aspects))
             if (edition.programs.isNotEmpty()) edRef.collection("data").document("schedule").set(ProgramsBundle(edition.programs))
+            if (edition.patrols.isNotEmpty()) edRef.collection("data").document("patrols").set(PatrolsBundle(edition.patrols))
             if (edition.categoryWeights.isNotEmpty()) edRef.collection("data").document("weights").set(WeightsBundle(edition.categoryWeights))
 
             edition.subcamps.forEach { edRef.collection("subcamps").document(it.id).set(it) }
@@ -1646,11 +1720,35 @@ class CampViewModel : ViewModel() {
                 if (newPatrols.isNotEmpty()) {
                     val patRef = edRef.collection("patrols")
                     newPatrols.forEach { patRef.document(it.id).set(it) }
+                    edRef.collection("data").document("patrols").set(PatrolsBundle(_patrols.value))
+                    incrementWrites(newPatrols.size + 1)
                 }
 
                 if (parsedScores.isNotEmpty()) {
-                    val scoreRef = edRef.collection("scores")
-                    parsedScores.forEach { scoreRef.document(it.id).set(it) }
+                    val aspectById = parsedAspects.associateBy { it.id }
+                    val momentRef = edRef.collection("momentScores")
+                    val now = System.currentTimeMillis()
+                    val grouped = parsedScores.groupBy { s ->
+                        val moment = aspectById[s.aspectId]?.juryMoment?.trim()?.ifBlank { "Algemeen" } ?: "Algemeen"
+                        s.patrolId to moment
+                    }
+                    grouped.forEach { (key, entries) ->
+                        val (patrolId, juryMoment) = key
+                        val cleanMoment = juryMoment.replace(Regex("[^a-zA-Z0-9_]"), "_")
+                        val docId = "${patrolId}_${cleanMoment}_CSV_Import"
+                        val momentEntry = PatrolMomentScore(
+                            id = docId,
+                            patrolId = patrolId,
+                            juryMoment = juryMoment,
+                            judgeName = "CSV Import",
+                            pointsMap = entries.associate { it.aspectId to it.points },
+                            notesMap = entries.associate { it.aspectId to it.notes },
+                            timestamp = now,
+                            firstSavedTimestamp = now
+                        )
+                        momentRef.document(docId).set(momentEntry)
+                    }
+                    incrementWrites(grouped.size)
                 }
             } catch (_: Exception) {}
         }
@@ -1661,7 +1759,10 @@ class CampViewModel : ViewModel() {
     fun addPatrol(patrol: Patrol) {
         updateActiveEditionData { e -> e.copy(patrols = e.patrols + patrol) }
         try {
-            db.collection("editions").document(_activeEditionId.value).collection("patrols").document(patrol.id).set(patrol)
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            edRef.collection("patrols").document(patrol.id).set(patrol)
+            edRef.collection("data").document("patrols").set(PatrolsBundle(_patrols.value))
+            incrementWrites(2)
         } catch (_: Exception) {}
     }
 
@@ -1670,7 +1771,10 @@ class CampViewModel : ViewModel() {
             e.copy(patrols = e.patrols.map { if (it.id == patrol.id) patrol else it })
         }
         try {
-            db.collection("editions").document(_activeEditionId.value).collection("patrols").document(patrol.id).set(patrol)
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            edRef.collection("patrols").document(patrol.id).set(patrol)
+            edRef.collection("data").document("patrols").set(PatrolsBundle(_patrols.value))
+            incrementWrites(2)
         } catch (_: Exception) {}
     }
 
@@ -1682,7 +1786,10 @@ class CampViewModel : ViewModel() {
             )
         }
         try {
-            db.collection("editions").document(_activeEditionId.value).collection("patrols").document(patrolId).delete()
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            edRef.collection("patrols").document(patrolId).delete()
+            edRef.collection("data").document("patrols").set(PatrolsBundle(_patrols.value))
+            incrementWrites(2)
         } catch (_: Exception) {}
     }
 
@@ -1690,13 +1797,16 @@ class CampViewModel : ViewModel() {
         val current = _patrols.value
         updateActiveEditionData { e -> e.copy(patrols = SampleData.defaultPatrols) }
         try {
-            val patRef = db.collection("editions").document(_activeEditionId.value).collection("patrols")
+            val edRef = db.collection("editions").document(_activeEditionId.value)
+            val patRef = edRef.collection("patrols")
             current.forEach { old ->
                 if (SampleData.defaultPatrols.none { it.id == old.id }) {
                     patRef.document(old.id).delete()
                 }
             }
             SampleData.defaultPatrols.forEach { patRef.document(it.id).set(it) }
+            edRef.collection("data").document("patrols").set(PatrolsBundle(SampleData.defaultPatrols))
+            incrementWrites(SampleData.defaultPatrols.size + 1)
         } catch (_: Exception) {}
     }
 
@@ -1741,10 +1851,13 @@ class CampViewModel : ViewModel() {
                     }
                 }
                 parsed.forEach { patRef.document(it.id).set(it) }
+                edRef.collection("data").document("patrols").set(PatrolsBundle(_patrols.value))
+                incrementWrites(parsed.size + 1)
 
                 if (subcampsChanged) {
                     edRef.collection("data").document("subcamps").set(SubcampsBundle(currentSubcamps))
                     currentSubcamps.forEach { edRef.collection("subcamps").document(it.id).set(it) }
+                    incrementWrites(currentSubcamps.size + 1)
                 }
             } catch (_: Exception) {}
         }
@@ -1875,7 +1988,6 @@ class CampViewModel : ViewModel() {
     }
 
     fun submitScore(patrolId: String, aspectId: String, points: Int, notes: String) {
-        val judgeName = _currentJuryMember.value?.name ?: "Anoniem"
         val aspect = _aspects.value.find { it.id == aspectId }
         val juryMoment = aspect?.juryMoment?.trim()?.ifBlank { "Algemeen" } ?: "Algemeen"
         

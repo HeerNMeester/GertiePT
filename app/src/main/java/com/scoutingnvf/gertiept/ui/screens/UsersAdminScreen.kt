@@ -84,6 +84,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -184,11 +185,17 @@ fun UsersAdminScreen(
     onToggleAuditNotifications: (Boolean) -> Unit = {},
     onToggleAuditLogging: (Boolean) -> Unit = {},
     onClearAuditLogs: () -> Unit = {},
+    onRefreshAuditLogs: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedTabIndex by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(selectedTabIndex) {
+        if (selectedTabIndex == 5) onRefreshAuditLogs()
+        if (selectedTabIndex == 6) onRefreshFirestoreCounters()
+    }
 
     var showAddEditionDialog by remember { mutableStateOf(false) }
     var editionToEdit by remember { mutableStateOf<CampEdition?>(null) }
@@ -495,7 +502,8 @@ fun UsersAdminScreen(
                         loggingEnabled = auditLoggingEnabled,
                         onToggleNotifications = onToggleAuditNotifications,
                         onToggleLogging = onToggleAuditLogging,
-                        onClearLogs = onClearAuditLogs
+                        onClearLogs = onClearAuditLogs,
+                        onRefreshLogs = onRefreshAuditLogs
                     )
                 }
 
@@ -2328,6 +2336,7 @@ fun ScoreAuditLogAdminTab(
     onToggleNotifications: (Boolean) -> Unit,
     onToggleLogging: (Boolean) -> Unit,
     onClearLogs: () -> Unit,
+    onRefreshLogs: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -2343,11 +2352,29 @@ fun ScoreAuditLogAdminTab(
             )
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Score-Wijzigingen & Audit Logboek",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Score-Wijzigingen & Audit Logboek",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    OutlinedButton(
+                        onClick = onRefreshLogs,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Verversen", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
                 Text(
                     text = "Leden van het OT krijgen een melding wanneer een ingevulde score meer dan 15 minuten na eerste opslag wordt aangepast.",
                     style = MaterialTheme.typography.bodySmall,

@@ -889,7 +889,8 @@ fun GertieApp(
                             onRefreshFirestoreCounters = { viewModel.refreshFirestoreCounters() },
                             onToggleAuditNotifications = { viewModel.toggleAuditNotifications(it) },
                             onToggleAuditLogging = { viewModel.toggleAuditLogging(it) },
-                            onClearAuditLogs = { viewModel.clearAuditLogs() }
+                            onClearAuditLogs = { viewModel.clearAuditLogs() },
+                            onRefreshAuditLogs = { viewModel.refreshAuditLogs() }
                         )
                     }
                 }

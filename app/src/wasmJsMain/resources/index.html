@@ -214,6 +214,7 @@
         };
         firebase.initializeApp(firebaseConfig);
         const db = firebase.firestore();
+        db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
         const auth = firebase.auth();
 
         const BOOTSTRAP_ADMIN_EMAILS = ['rsw@scoutingnvf.nl', 'secretaris@scoutingnvf.nl'];
@@ -358,24 +359,80 @@
         let webReadsCount = 0;
         let webWritesCount = 0;
         let lastWebStatsSync = 0;
+        let lastSyncedWebReads = -1;
+        let lastSyncedWebWrites = -1;
+
+        function initDailyWebCounters() {
+            try {
+                const todayStr = new Date().toLocaleDateString('sv');
+                const savedDate = localStorage.getItem('gertie_web_counters_date') || '';
+                if (savedDate !== todayStr) {
+                    webReadsCount = 0;
+                    webWritesCount = 0;
+                    localStorage.setItem('gertie_web_counters_date', todayStr);
+                    localStorage.setItem('gertie_web_reads_count', '0');
+                    localStorage.setItem('gertie_web_writes_count', '0');
+                } else {
+                    webReadsCount = parseInt(localStorage.getItem('gertie_web_reads_count') || '0', 10) || 0;
+                    webWritesCount = parseInt(localStorage.getItem('gertie_web_writes_count') || '0', 10) || 0;
+                }
+            } catch (e) {}
+        }
+        initDailyWebCounters();
+
+        function saveWebCountersToStorage() {
+            try {
+                localStorage.setItem('gertie_web_counters_date', new Date().toLocaleDateString('sv'));
+                localStorage.setItem('gertie_web_reads_count', String(webReadsCount));
+                localStorage.setItem('gertie_web_writes_count', String(webWritesCount));
+            } catch (e) {}
+        }
 
         function trackWebRead(count = 1) {
+            if (!count || count <= 0) return;
+            initDailyWebCounters();
             webReadsCount += count;
+            saveWebCountersToStorage();
             syncWebDeviceStats();
         }
 
         function trackWebWrite(count = 1) {
+            if (!count || count <= 0) return;
+            initDailyWebCounters();
             webWritesCount += count;
+            saveWebCountersToStorage();
             syncWebDeviceStats();
+        }
+
+        function processWebSnapshotReads(snap) {
+            if (!snap || (snap.metadata && snap.metadata.fromCache)) return;
+            const changes = typeof snap.docChanges === 'function' ? snap.docChanges() : [];
+            const count = changes.filter(c => c.type !== 'removed').length;
+            if (count > 0) trackWebRead(count);
+        }
+
+        function processWebQueryGetReads(snap) {
+            if (!snap || (snap.metadata && snap.metadata.fromCache)) return;
+            trackWebRead(Math.max(1, snap.size || 0));
+        }
+
+        function processWebDocRead(doc) {
+            if (!doc || (doc.metadata && doc.metadata.fromCache)) return;
+            trackWebRead(1);
         }
 
         function syncWebDeviceStats(force = false) {
             const now = Date.now();
+            if (!force && webReadsCount === lastSyncedWebReads && webWritesCount === lastSyncedWebWrites) return;
             if (!force && now - lastWebStatsSync < 180000) return;
-            lastWebStatsSync = now;
 
             const edId = activeEditionId || (allEditions[0] && allEditions[0].id);
-            if (!edId || !currentUser) return;
+            if (!edId || !currentUser || !currentUser.approved) return;
+
+            lastWebStatsSync = now;
+            lastSyncedWebReads = webReadsCount;
+            lastSyncedWebWrites = webWritesCount;
+
             const deviceId = "web_" + (currentUser.id || "guest").slice(0, 12);
             const name = currentUser.name || "Web Browser";
             const role = currentUser.role || "";
@@ -617,6 +674,7 @@
         let lastGlobalIsAdmin = null;
         let lastEditionListeningId = null;
         let lastEditionListeningUid = null;
+        let lastEditionPermsKey = null;
 
         function escapeHtml(value) {
             if (value === null || value === undefined) return '';
@@ -652,6 +710,7 @@
             editionUnsubs = [];
             lastEditionListeningId = null;
             lastEditionListeningUid = null;
+            lastEditionPermsKey = null;
             patrols = [];
             aspects = [];
             legacyScoresList = [];
@@ -741,6 +800,7 @@
 
             if (userDocUnsub) { try { userDocUnsub(); } catch(e){} }
             userDocUnsub = db.collection("users").doc(fbUser.uid).onSnapshot(doc => {
+                processWebDocRead(doc);
                 let profile = null;
 
                 if (!doc.exists) {
@@ -853,6 +913,7 @@
             if (isAdmin) {
                 globalUnsubs.push(
                     db.collection("users").onSnapshot(snap => {
+                        processWebSnapshotReads(snap);
                         users = [];
                         snap.forEach(doc => users.push(doc.data()));
                         render();
@@ -864,12 +925,16 @@
 
             globalUnsubs.push(
                 db.collection("rolePermissions").onSnapshot(snap => {
+                    processWebSnapshotReads(snap);
                     rolePermissions = [];
                     snap.forEach(doc => rolePermissions.push(doc.data()));
                     if (authState === 'authenticated' && !hasSetInitialTab) {
                         const perms = getUserPermission();
                         currentTab = (perms && perms.canViewJury) ? 'scoring' : 'program';
                         hasSetInitialTab = true;
+                    }
+                    if (activeEditionId) {
+                        listenActiveEdition(activeEditionId);
                     }
                     render();
                 })
@@ -879,6 +944,7 @@
 
             globalUnsubs.push(
                 db.collection("systemConfig").doc("activeEdition").onSnapshot(doc => {
+                    processWebDocRead(doc);
                     hasReceivedSystemConfig = true;
                     if (doc.exists && doc.data().activeEditionId) {
                         activeEditionId = doc.data().activeEditionId;
@@ -892,6 +958,7 @@
 
             globalUnsubs.push(
                 db.collection("editions").onSnapshot(snap => {
+                    processWebSnapshotReads(snap);
                     allEditions = [];
                     snap.forEach(doc => allEditions.push(doc.data()));
                     if (hasReceivedSystemConfig && !activeEditionId && allEditions.length > 0) {
@@ -911,146 +978,202 @@
                     combinedMap[key] = s;
                 }
             });
-            legacyScoresList.forEach(s => {
-                const key = `${s.patrolId}_${s.aspectId}_${s.judgeName || ''}`.toLowerCase();
-                if (!combinedMap[key]) {
-                    combinedMap[key] = s;
-                }
-            });
             scores = Object.values(combinedMap);
         }
 
         function listenActiveEdition(edId) {
             if (!edId) return;
+            const perms = getUserPermission();
+            if (!perms) {
+                clearEditionListeners();
+                return;
+            }
             const uid = currentUser ? currentUser.id : "guest";
-            if (lastEditionListeningId === edId && lastEditionListeningUid === uid && editionUnsubs.length > 0) return;
+            const permsKey = JSON.stringify(perms);
+            if (lastEditionListeningId === edId && lastEditionListeningUid === uid && lastEditionPermsKey === permsKey && editionUnsubs.length > 0) return;
             clearEditionListeners();
             lastEditionListeningId = edId;
             lastEditionListeningUid = uid;
+            lastEditionPermsKey = permsKey;
 
             const edRef = db.collection("editions").doc(edId);
+            const roleLower = (currentUser && currentUser.role ? currentUser.role : '').toLowerCase();
 
-            // Subkampen
+            // 1. Subkampen (gebundeld in 1 document, eenmalige .get() fallback alleen indien bundle ontbreekt/leeg is)
+            let subcampsFallbackDone = false;
             editionUnsubs.push(
                 edRef.collection("data").doc("subcamps").onSnapshot(doc => {
-                    if (doc.exists && doc.data().list && doc.data().list.length > 0) { subcamps = doc.data().list; render(); }
-                })
-            );
-            editionUnsubs.push(
-                edRef.collection("subcamps").onSnapshot(snap => {
-                    const list = [];
-                    snap.forEach(d => list.push(d.data()));
-                    if (list.length > 0 || subcamps.length === 0) { subcamps = list; render(); }
-                })
-            );
-
-            // PaRoBa's
-            editionUnsubs.push(
-                edRef.collection("patrols").onSnapshot(snap => { patrols = []; snap.forEach(doc => patrols.push(doc.data())); render(); })
-            );
-
-            // Programma (Draaiboek)
-            editionUnsubs.push(
-                edRef.collection("data").doc("schedule").onSnapshot(doc => {
-                    if (doc.exists && doc.data().list && doc.data().list.length > 0) { programs = doc.data().list; render(); }
-                })
-            );
-            editionUnsubs.push(
-                edRef.collection("programs").onSnapshot(snap => {
-                    const list = [];
-                    snap.forEach(d => list.push(d.data()));
-                    if (list.length > 0 || programs.length === 0) { programs = list; render(); }
+                    processWebDocRead(doc);
+                    const data = doc.exists ? doc.data() : null;
+                    if (data && Array.isArray(data.list) && data.list.length > 0) {
+                        subcamps = data.list;
+                        render();
+                    } else if (!subcampsFallbackDone && subcamps.length === 0) {
+                        subcampsFallbackDone = true;
+                        edRef.collection("subcamps").get().then(snap => {
+                            processWebQueryGetReads(snap);
+                            const list = [];
+                            snap.forEach(d => list.push(d.data()));
+                            if (list.length > 0) {
+                                subcamps = list;
+                                if (currentUser && currentUser.isAdmin) syncSubcampsBundle();
+                                render();
+                            }
+                        }).catch(() => {});
+                    }
                 })
             );
 
-            // Jury data (Aspecten, Scores, Sleutel)
-            editionUnsubs.push(
-                edRef.collection("data").doc("aspects").onSnapshot(doc => {
-                    if (doc.exists && doc.data().list && doc.data().list.length > 0) { aspects = doc.data().list; render(); }
-                })
-            );
-            editionUnsubs.push(
-                edRef.collection("aspects").onSnapshot(snap => {
-                    const list = [];
-                    snap.forEach(d => list.push(d.data()));
-                    if (list.length > 0 || aspects.length === 0) { aspects = list; render(); }
-                })
-            );
-
-            // Individual Scores collection
-            editionUnsubs.push(
-                edRef.collection("scores").onSnapshot(snap => {
-                    legacyScoresList = [];
-                    snap.forEach(doc => {
-                        const s = doc.data();
-                        if (s && s.patrolId && s.aspectId) {
-                            const scoreId = s.id || `${s.patrolId}_${s.aspectId}_${s.judgeName}`;
-                            legacyScoresList.push(Object.assign({}, s, { id: scoreId }));
+            // 2. PaRoBa's (gebundeld in data/patrols, alleen voor rollen met toegang)
+            if (perms.canViewPatrols || perms.canViewScoutDetailsAndAllergies || perms.canViewJury || roleLower.includes('kook')) {
+                let patrolsFallbackDone = false;
+                editionUnsubs.push(
+                    edRef.collection("data").doc("patrols").onSnapshot(doc => {
+                        processWebDocRead(doc);
+                        const data = doc.exists ? doc.data() : null;
+                        if (data && Array.isArray(data.list) && data.list.length > 0) {
+                            patrols = data.list;
+                            render();
+                        } else if (!patrolsFallbackDone && patrols.length === 0) {
+                            patrolsFallbackDone = true;
+                            edRef.collection("patrols").get().then(snap => {
+                                processWebQueryGetReads(snap);
+                                const list = [];
+                                snap.forEach(d => list.push(d.data()));
+                                if (list.length > 0) {
+                                    patrols = list;
+                                    if (currentUser && currentUser.isAdmin) syncPatrolsBundle();
+                                    render();
+                                }
+                            }).catch(() => {});
                         }
-                    });
-                    rebuildScores();
-                    render();
-                })
-            );
+                    })
+                );
+            } else {
+                patrols = [];
+            }
 
-            // Moment Scores collection
-            editionUnsubs.push(
-                edRef.collection("momentScores").onSnapshot(snap => {
-                    momentScoresList = [];
-                    snap.forEach(doc => {
-                        const ms = doc.data();
-                        if (ms && ms.pointsMap) {
-                            Object.keys(ms.pointsMap).forEach(aspectId => {
-                                const scoreId = `${ms.id}_${aspectId}`;
-                                momentScoresList.push({
-                                    id: scoreId,
-                                    patrolId: ms.patrolId,
-                                    aspectId: aspectId,
-                                    judgeName: ms.judgeName || "",
-                                    points: ms.pointsMap[aspectId],
-                                    notes: (ms.notesMap && ms.notesMap[aspectId]) || "",
-                                    timestamp: ms.timestamp || Date.now(),
-                                    firstSavedTimestamp: ms.firstSavedTimestamp || Date.now()
-                                });
-                            });
+            // 3. Programma / Draaiboek (gebundeld in data/schedule, alleen indien rechten)
+            if (perms.canViewProgram) {
+                let programsFallbackDone = false;
+                editionUnsubs.push(
+                    edRef.collection("data").doc("schedule").onSnapshot(doc => {
+                        processWebDocRead(doc);
+                        const data = doc.exists ? doc.data() : null;
+                        if (data && Array.isArray(data.list) && data.list.length > 0) {
+                            programs = data.list;
+                            render();
+                        } else if (!programsFallbackDone && programs.length === 0) {
+                            programsFallbackDone = true;
+                            edRef.collection("programs").get().then(snap => {
+                                processWebQueryGetReads(snap);
+                                const list = [];
+                                snap.forEach(d => list.push(d.data()));
+                                if (list.length > 0) {
+                                    programs = list;
+                                    if (currentUser && currentUser.isAdmin) syncProgramsBundle();
+                                    render();
+                                }
+                            }).catch(() => {});
                         }
-                    });
-                    rebuildScores();
-                    render();
-                })
-            );
+                    })
+                );
+            } else {
+                programs = [];
+            }
 
+            // 4. Jury data (Aspecten, Sleutel, MomentScores, Summary) - ALLEEN indien rechten (canViewJury)!
+            if (perms.canViewJury) {
+                let aspectsFallbackDone = false;
+                editionUnsubs.push(
+                    edRef.collection("data").doc("aspects").onSnapshot(doc => {
+                        processWebDocRead(doc);
+                        const data = doc.exists ? doc.data() : null;
+                        if (data && Array.isArray(data.list) && data.list.length > 0) {
+                            aspects = data.list;
+                            render();
+                        } else if (!aspectsFallbackDone && aspects.length === 0) {
+                            aspectsFallbackDone = true;
+                            edRef.collection("aspects").get().then(snap => {
+                                processWebQueryGetReads(snap);
+                                const list = [];
+                                snap.forEach(d => list.push(d.data()));
+                                if (list.length > 0) {
+                                    aspects = list;
+                                    if (currentUser && currentUser.isAdmin) syncAspectsBundle();
+                                    render();
+                                }
+                            }).catch(() => {});
+                        }
+                    })
+                );
+
+                let weightsFallbackDone = false;
                 editionUnsubs.push(
                     edRef.collection("data").doc("weights").onSnapshot(doc => {
-                        if (doc.exists && doc.data().list && doc.data().list.length > 0) { categoryWeights = doc.data().list; render(); }
-                    })
-                );
-                editionUnsubs.push(
-                    edRef.collection("categoryWeights").onSnapshot(snap => {
-                        if (categoryWeights.length === 0) { categoryWeights = []; snap.forEach(d => categoryWeights.push(d.data())); render(); }
+                        processWebDocRead(doc);
+                        const data = doc.exists ? doc.data() : null;
+                        if (data && Array.isArray(data.list) && data.list.length > 0) {
+                            categoryWeights = data.list;
+                            render();
+                        } else if (!weightsFallbackDone && categoryWeights.length === 0) {
+                            weightsFallbackDone = true;
+                            edRef.collection("categoryWeights").get().then(snap => {
+                                processWebQueryGetReads(snap);
+                                const list = [];
+                                snap.forEach(d => list.push(d.data()));
+                                if (list.length > 0) {
+                                    categoryWeights = list;
+                                    if (currentUser && currentUser.isAdmin) syncWeightsBundle();
+                                    render();
+                                }
+                            }).catch(() => {});
+                        }
                     })
                 );
 
                 editionUnsubs.push(
-                edRef.collection("calculatedState").doc("summary").onSnapshot(doc => {
-                    if (doc.exists) calculatedSummary = doc.data();
-                    render();
-                })
-            );
+                    edRef.collection("momentScores").onSnapshot(snap => {
+                        processWebSnapshotReads(snap);
+                        momentScoresList = [];
+                        snap.forEach(doc => {
+                            const ms = doc.data();
+                            if (ms && ms.pointsMap) {
+                                Object.keys(ms.pointsMap).forEach(aspectId => {
+                                    const scoreId = `${ms.id}_${aspectId}`;
+                                    momentScoresList.push({
+                                        id: scoreId,
+                                        patrolId: ms.patrolId,
+                                        aspectId: aspectId,
+                                        judgeName: ms.judgeName || "",
+                                        points: ms.pointsMap[aspectId],
+                                        notes: (ms.notesMap && ms.notesMap[aspectId]) || "",
+                                        timestamp: ms.timestamp || Date.now(),
+                                        firstSavedTimestamp: ms.firstSavedTimestamp || Date.now()
+                                    });
+                                });
+                            }
+                        });
+                        rebuildScores();
+                        render();
+                    })
+                );
 
-            editionUnsubs.push(
-                edRef.collection("auditLogs").onSnapshot(snap => {
-                    auditLogs = []; snap.forEach(doc => auditLogs.push(doc.data()));
-                    auditLogs.sort((a,b) => b.newSavedTimestamp - a.newSavedTimestamp);
-                    if(currentTab === 'admin') render();
-                })
-            );
-            editionUnsubs.push(
-                edRef.collection("deviceStats").onSnapshot(snap => {
-                    allDeviceStats = []; snap.forEach(doc => allDeviceStats.push(doc.data()));
-                    if(currentTab === 'admin') render();
-                })
-            );
+                editionUnsubs.push(
+                    edRef.collection("calculatedState").doc("summary").onSnapshot(doc => {
+                        processWebDocRead(doc);
+                        if (doc.exists) calculatedSummary = doc.data();
+                        render();
+                    })
+                );
+            } else {
+                aspects = [];
+                legacyScoresList = [];
+                momentScoresList = [];
+                scores = [];
+                categoryWeights = [];
+                calculatedSummary = { scoresMap: {}, timestamp: 0 };
+            }
         }
 
         function getUserPermission() {
@@ -1230,6 +1353,10 @@
             currentTab = tab;
             if (tab !== 'scoring') selectedMoment = null;
             if (tab !== 'key') isKeyEditing = false;
+            if (tab === 'admin') {
+                if (adminSubTab === 'audit') loadAuditLogsWeb();
+                else if (adminSubTab === 'firebase') refreshFirebaseStatsWeb();
+            }
             render();
         }
 
@@ -1620,6 +1747,7 @@
                 db.collection("editions").doc(activeEditionId)
                   .collection("momentScores").doc(docId).set(momentEntry)
                   .then(() => {
+                      trackWebWrite(1);
                       alert("Alle scores gebundeld opgeslagen voor deze PaRoBa!");
                       recalculateTotalScores(true);
                   })
@@ -1800,11 +1928,11 @@
             });
 
             const edRef = db.collection("editions").doc(activeEditionId);
-            edRef.collection("data").doc("weights").set({ list: updatedList });
+            edRef.collection("data").doc("weights").set({ list: updatedList }).then(() => trackWebWrite(1)).catch(() => {});
 
             const cwRef = edRef.collection("categoryWeights");
             updatedList.forEach(w => {
-                cwRef.doc(w.categoryName).set(w);
+                cwRef.doc(w.categoryName).set(w).then(() => trackWebWrite(1)).catch(() => {});
             });
 
             categoryWeights = updatedList;
@@ -1828,6 +1956,7 @@
 
             db.collection("editions").doc(activeEditionId).collection("calculatedState").doc("summary").set(summaryObj)
                 .then(() => {
+                    trackWebWrite(1);
                     calculatedSummary = summaryObj;
                     if (!silent) alert("Totaalscores herberekend voor alle PaRoBa's!");
                     render();
@@ -2247,15 +2376,15 @@
                 <h2>🛡️ Beheerderspaneel</h2>
 
                 <div class="chip-group" style="margin-bottom:16px;">
-                    <button class="chip ${adminSubTab==='editions'?'active':''}" onclick="adminSubTab='editions'; render();">Kampen</button>
-                    <button class="chip ${adminSubTab==='users'?'active':''}" onclick="adminSubTab='users'; render();">Gebruikers</button>
-                    <button class="chip ${adminSubTab==='subcamps'?'active':''}" onclick="adminSubTab='subcamps'; render();">Subkampen</button>
-                    <button class="chip ${adminSubTab==='aspects'?'active':''}" onclick="adminSubTab='aspects'; render();">Onderdelen (Aspecten)</button>
-                    <button class="chip ${adminSubTab==='patrols_admin'?'active':''}" onclick="adminSubTab='patrols_admin'; render();">PaRoBa Beheer & CSV</button>
-                    <button class="chip ${adminSubTab==='program'?'active':''}" onclick="adminSubTab='program'; render();">Draaiboek Beheer</button>
-                    <button class="chip ${adminSubTab==='permissions'?'active':''}" onclick="adminSubTab='permissions'; render();">Rollen & Rechten</button>
-                    <button class="chip ${adminSubTab==='audit'?'active':''}" onclick="adminSubTab='audit'; render();">Score Logboek</button>
-                    <button class="chip ${adminSubTab==='firebase'?'active':''}" onclick="adminSubTab='firebase'; render();">🔥 Firebase Teller</button>
+                    <button class="chip ${adminSubTab==='editions'?'active':''}" onclick="switchAdminSubTab('editions')">Kampen</button>
+                    <button class="chip ${adminSubTab==='users'?'active':''}" onclick="switchAdminSubTab('users')">Gebruikers</button>
+                    <button class="chip ${adminSubTab==='subcamps'?'active':''}" onclick="switchAdminSubTab('subcamps')">Subkampen</button>
+                    <button class="chip ${adminSubTab==='aspects'?'active':''}" onclick="switchAdminSubTab('aspects')">Onderdelen (Aspecten)</button>
+                    <button class="chip ${adminSubTab==='patrols_admin'?'active':''}" onclick="switchAdminSubTab('patrols_admin')">PaRoBa Beheer & CSV</button>
+                    <button class="chip ${adminSubTab==='program'?'active':''}" onclick="switchAdminSubTab('program')">Draaiboek Beheer</button>
+                    <button class="chip ${adminSubTab==='permissions'?'active':''}" onclick="switchAdminSubTab('permissions')">Rollen & Rechten</button>
+                    <button class="chip ${adminSubTab==='audit'?'active':''}" onclick="switchAdminSubTab('audit')">Score Logboek</button>
+                    <button class="chip ${adminSubTab==='firebase'?'active':''}" onclick="switchAdminSubTab('firebase')">🔥 Firebase Teller</button>
                 </div>
             `;
 
@@ -2549,7 +2678,12 @@
             } else if (adminSubTab === 'audit') {
                 html += `
                     <div class="card">
-                        <h3 style="margin-top:0;">📜 Score Logboek (Fraude Check)</h3>
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                            <h3 style="margin:0;">📜 Score Logboek (Fraude Check)</h3>
+                            <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="loadAuditLogsWeb()">
+                                <span class="material-icons" style="font-size:16px;">refresh</span> Verversen
+                            </button>
+                        </div>
                         <p style="font-size:13px; color:#666; margin-bottom:12px;">Alle scorewijzigingen die > 15 minuten na eerste opslag plaatsvonden.</p>
                 `;
                 if(auditLogs.length === 0) {
@@ -2599,22 +2733,37 @@
 
         function syncSubcampsBundle() {
             if (!activeEditionId) return;
-            db.collection("editions").doc(activeEditionId).collection("data").doc("subcamps").set({ list: subcamps }).catch(()=>{});
+            db.collection("editions").doc(activeEditionId).collection("data").doc("subcamps").set({ list: subcamps })
+                .then(() => trackWebWrite(1))
+                .catch(()=>{});
+        }
+
+        function syncPatrolsBundle() {
+            if (!activeEditionId) return;
+            db.collection("editions").doc(activeEditionId).collection("data").doc("patrols").set({ list: patrols })
+                .then(() => trackWebWrite(1))
+                .catch(()=>{});
         }
 
         function syncProgramsBundle() {
             if (!activeEditionId) return;
-            db.collection("editions").doc(activeEditionId).collection("data").doc("schedule").set({ list: programs }).catch(()=>{});
+            db.collection("editions").doc(activeEditionId).collection("data").doc("schedule").set({ list: programs })
+                .then(() => trackWebWrite(1))
+                .catch(()=>{});
         }
 
         function syncAspectsBundle() {
             if (!activeEditionId) return;
-            db.collection("editions").doc(activeEditionId).collection("data").doc("aspects").set({ list: aspects }).catch(()=>{});
+            db.collection("editions").doc(activeEditionId).collection("data").doc("aspects").set({ list: aspects })
+                .then(() => trackWebWrite(1))
+                .catch(()=>{});
         }
 
         function syncWeightsBundle() {
             if (!activeEditionId) return;
-            db.collection("editions").doc(activeEditionId).collection("data").doc("weights").set({ list: categoryWeights }).catch(()=>{});
+            db.collection("editions").doc(activeEditionId).collection("data").doc("weights").set({ list: categoryWeights })
+                .then(() => trackWebWrite(1))
+                .catch(()=>{});
         }
 
         function adminSaveBadgeUrl(url) {
@@ -2819,6 +2968,8 @@
             patrols.push(newPatrol);
             db.collection("editions").doc(activeEditionId).collection("patrols").doc(newPatrol.id).set(newPatrol)
                 .then(() => {
+                    trackWebWrite(1);
+                    syncPatrolsBundle();
                     alert("PaRoBa " + name + " toegevoegd!");
                     render();
                 })
@@ -2829,7 +2980,11 @@
             if (!activeEditionId || !confirm("PaRoBa en bijbehorende gegevens verwijderen?")) return;
             patrols = patrols.filter(p => p.id !== patrolId);
             db.collection("editions").doc(activeEditionId).collection("patrols").doc(patrolId).delete()
-                .then(() => render())
+                .then(() => {
+                    trackWebWrite(1);
+                    syncPatrolsBundle();
+                    render();
+                })
                 .catch(e => alert(e.message));
         }
 
@@ -2837,7 +2992,8 @@
             if (!activeEditionId || !confirm("Weet je zeker dat je alle PaRoBa's wilt herstellen naar de standaard RSW ploegen?")) return;
             patrols = [...DEFAULT_SAMPLE_PATROLS];
             const patRef = db.collection("editions").doc(activeEditionId).collection("patrols");
-            patrols.forEach(p => patRef.doc(p.id).set(p));
+            patrols.forEach(p => patRef.doc(p.id).set(p).then(() => trackWebWrite(1)).catch(() => {}));
+            syncPatrolsBundle();
             alert("PaRoBa's hersteld naar standaard!");
             render();
         }
@@ -3243,15 +3399,48 @@
                 .catch(err => alert("Fout bij schakelen: " + err.message));
         }
 
+        function switchAdminSubTab(tab) {
+            adminSubTab = tab;
+            if (tab === 'audit') {
+                loadAuditLogsWeb();
+            } else if (tab === 'firebase') {
+                refreshFirebaseStatsWeb();
+            } else {
+                render();
+            }
+        }
+
+        function loadAuditLogsWeb() {
+            const perms = getUserPermission();
+            const edId = activeEditionId || (allEditions[0] && allEditions[0].id);
+            if (!edId || !perms || !perms.canViewAdmin) {
+                render();
+                return;
+            }
+            db.collection("editions").doc(edId).collection("auditLogs").get()
+                .then(snap => {
+                    processWebQueryGetReads(snap);
+                    auditLogs = [];
+                    snap.forEach(doc => auditLogs.push(doc.data()));
+                    auditLogs.sort((a, b) => (b.newSavedTimestamp || 0) - (a.newSavedTimestamp || 0));
+                    render();
+                })
+                .catch(() => {
+                    render();
+                });
+        }
+
         function refreshFirebaseStatsWeb() {
+            const perms = getUserPermission();
             syncWebDeviceStats(true);
             const edId = activeEditionId || (allEditions[0] && allEditions[0].id);
-            if (!edId) {
+            if (!edId || !perms || !perms.canViewAdmin) {
                 render();
                 return;
             }
             db.collection("editions").doc(edId).collection("deviceStats").get()
                 .then(snap => {
+                    processWebQueryGetReads(snap);
                     allDeviceStats = [];
                     snap.forEach(doc => allDeviceStats.push(doc.data()));
                     render();
@@ -3268,6 +3457,7 @@
 
             db.collection("editions").doc(edId).collection("deviceStats").get()
                 .then(snap => {
+                    processWebQueryGetReads(snap);
                     const batch = db.batch();
                     snap.forEach(doc => {
                         batch.update(doc.ref, { readsCount: 0, writesCount: 0, lastUpdatedTimestamp: Date.now() });
@@ -3275,6 +3465,11 @@
                     return batch.commit();
                 })
                 .then(() => {
+                    webReadsCount = 0;
+                    webWritesCount = 0;
+                    lastSyncedWebReads = 0;
+                    lastSyncedWebWrites = 0;
+                    saveWebCountersToStorage();
                     alert("Firebase tellers gereset naar 0!");
                     refreshFirebaseStatsWeb();
                 })
