@@ -1007,19 +1007,30 @@
             if (currentUser.isAdmin) return { canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: true, canViewJury: true, canViewAdmin: true };
 
             const p = rolePermissions.find(r => (r.roleName || '').trim().toLowerCase() === (currentUser.role || '').trim().toLowerCase());
+            if (p) {
+                return {
+                    canViewProgram: !!p.canViewProgram,
+                    canViewPatrols: !!p.canViewPatrols,
+                    canViewJury: !!p.canViewJury,
+                    canViewScoutDetailsAndAllergies: !!p.canViewScoutDetailsAndAllergies,
+                    canViewMedicalNotes: !!p.canViewMedicalNotes,
+                    canViewAdmin: !!p.canViewAdmin
+                };
+            }
 
             const r = (currentUser.role || '').toLowerCase();
             const isKook = r.includes("kook");
             const isSubkamp = r.includes("subkamp");
             const isOrganisatie = r.includes("organisatie");
+            const isJury = r.includes("jury");
 
             return {
                 canViewProgram: true,
-                canViewPatrols: true,
-                canViewJury: (p && p.canViewJury !== undefined) ? p.canViewJury : true,
-                canViewScoutDetailsAndAllergies: (p && p.canViewScoutDetailsAndAllergies !== undefined) ? p.canViewScoutDetailsAndAllergies : (isKook || isSubkamp || isOrganisatie),
-                canViewMedicalNotes: (p && p.canViewMedicalNotes !== undefined) ? p.canViewMedicalNotes : (isSubkamp || isOrganisatie),
-                canViewAdmin: (p && p.canViewAdmin !== undefined) ? p.canViewAdmin : isOrganisatie
+                canViewPatrols: isKook || isSubkamp || isOrganisatie || isJury,
+                canViewJury: isOrganisatie || isJury,
+                canViewScoutDetailsAndAllergies: isKook || isSubkamp || isOrganisatie,
+                canViewMedicalNotes: isSubkamp || isOrganisatie,
+                canViewAdmin: isOrganisatie
             };
         }
 
@@ -1565,6 +1576,43 @@
             }
         }
 
+        function getPatrolWeightedScoreTotal(patrol) {
+            if (!patrol) return 0;
+            const currentAspects = getActiveAspects();
+            const weights = getCompleteCategoryWeights();
+            const weightsMap = {};
+            weights.forEach(w => {
+                weightsMap[w.categoryName.trim().toLowerCase()] = w.percentage;
+            });
+
+            const categories = [...new Set(currentAspects.map(a => a.category).filter(Boolean))];
+            let totalWeighted = 0.0;
+
+            categories.forEach(category => {
+                const catAspects = currentAspects.filter(a => (a.category || '').trim().toLowerCase() === category.trim().toLowerCase());
+                const catMaxRaw = catAspects.reduce((sum, a) => sum + (a.maxPoints || 0), 0);
+
+                if (catMaxRaw > 0) {
+                    let catEarnedRaw = 0;
+                    catAspects.forEach(aspect => {
+                        const s = getScoreForWeb(patrol.id, aspect.id);
+                        if (s && s.points !== undefined) {
+                            catEarnedRaw += (s.points || 0);
+                        }
+                    });
+
+                    const normCat = category.trim().toLowerCase();
+                    const percentage = weightsMap[normCat] !== undefined ? weightsMap[normCat] : 10;
+                    const catMaxWeighted = (percentage / 100.0) * 1337.0;
+                    const catEarnedWeighted = (catEarnedRaw / catMaxRaw) * catMaxWeighted;
+
+                    totalWeighted += catEarnedWeighted;
+                }
+            });
+
+            return Math.round(totalWeighted);
+        }
+
         function getPatrolScoreTotal(patrol) {
             if (!patrol) return 0;
 
@@ -1584,15 +1632,7 @@
                 }
             }
 
-            const cleanP = (patrol.number || patrol.id || "").replace(/\D/g, "");
-            const matchingScores = scores.filter(s => {
-                if (!s || !s.patrolId) return false;
-                if (s.patrolId === patrol.id) return true;
-                const cleanS = (s.patrolId || "").replace(/\D/g, "");
-                return cleanP && cleanS && cleanP === cleanS;
-            });
-
-            return matchingScores.reduce((sum, s) => sum + (s.points || 0), 0);
+            return getPatrolWeightedScoreTotal(patrol);
         }
 
         function renderLeaderboard(wrapper) {
@@ -1601,7 +1641,7 @@
 
             const currentPatrols = getActivePatrols();
             const activeEd = allEditions.find(e => e.id === activeEditionId);
-            const isVisible = activeEd ? (activeEd.isLeaderboardVisible !== false) : true;
+            const isVisible = activeEd ? (activeEd.isLeaderboardVisible === true) : false;
             const isAdmin = currentUser && currentUser.isAdmin;
 
             if (!isAdmin && !isVisible) {
@@ -1690,15 +1730,16 @@
             if (!confirm("Weet je zeker dat je de sleutel-weging wilt herstellen naar de standaardwaarden?")) return;
 
             const defaults = [
-                { categoryName: "Kampement", percentage: 15 },
-                { categoryName: "Hike", percentage: 20 },
-                { categoryName: "Maaltijd", percentage: 15 },
-                { categoryName: "Op/Afbouw", percentage: 10 },
-                { categoryName: "Thema", percentage: 10 },
-                { categoryName: "Spel", percentage: 10 },
-                { categoryName: "Logboek", percentage: 10 },
-                { categoryName: "Uniform", percentage: 5 },
-                { categoryName: "Tijd", percentage: 5 }
+                { categoryName: "Kampement", percentage: 16.5 },
+                { categoryName: "Hike", percentage: 16.0 },
+                { categoryName: "Maaltijd", percentage: 16.0 },
+                { categoryName: "Op/Afbouw", percentage: 10.0 },
+                { categoryName: "Thema", percentage: 10.0 },
+                { categoryName: "Spellen", percentage: 17.0 },
+                { categoryName: "Logboek", percentage: 8.0 },
+                { categoryName: "Uniform", percentage: 2.0 },
+                { categoryName: "Tijd", percentage: 2.5 },
+                { categoryName: "Rust", percentage: 2.0 }
             ];
 
             draftWeights = {};
@@ -1731,9 +1772,9 @@
         function recalculateTotalScores(silent = false) {
             if (!activeEditionId) return;
             const scoresMap = {};
-            patrols.forEach(p => {
-                const pScores = scores.filter(s => s.patrolId === p.id);
-                scoresMap[p.id] = pScores.reduce((sum, s) => sum + (s.points || 0), 0);
+            const currentPatrols = getActivePatrols();
+            currentPatrols.forEach(p => {
+                scoresMap[p.id] = getPatrolWeightedScoreTotal(p);
             });
 
             const summaryObj = {
@@ -2175,7 +2216,7 @@
             `;
 
             if (adminSubTab === 'editions') {
-                const isLeaderboardVisible = activeEd ? (activeEd.isLeaderboardVisible !== false) : true;
+                const isLeaderboardVisible = activeEd ? (activeEd.isLeaderboardVisible === true) : false;
                 const safeBadgeUrl = activeEd ? (activeEd.badgeImageUrl || '') : '';
 
                 html += `
@@ -2787,15 +2828,132 @@
             };
         }
 
-        function adminImportPatrolsCsv(csvContent) {
-            if (!activeEditionId || !csvContent || !csvContent.trim()) return alert("Plak eerst CSV-data.");
-            const lines = csvContent.split('\n').filter(l => l.trim().length > 0);
-            let importedCount = 0;
-            const parsedPatrols = [];
+        function parsePatrolsFromCsvJs(csvContent) {
+            if (!csvContent || !csvContent.trim()) return [];
+            const cleanCsv = csvContent.replace(/^\uFEFF/, "");
+            const lines = cleanCsv.split(/\r?\n/).filter(l => l.trim().length > 0);
+            if (lines.length === 0) return [];
 
-            lines.forEach((line, idx) => {
-                const tokens = line.split(';').map(t => t.trim().replace(/^"|"$/g, ''));
-                if (tokens.length >= 3 && !tokens[0].toLowerCase().includes("groep") && !tokens[0].toLowerCase().includes("scoutinggroep")) {
+            function splitCsvLine(line) {
+                const result = [];
+                let cur = '';
+                let inQuotes = false;
+                for (let i = 0; i < line.length; i++) {
+                    const c = line[i];
+                    if (c === '"') {
+                        inQuotes = !inQuotes;
+                    } else if ((c === ';' || c === ',') && !inQuotes) {
+                        result.push(cur.trim().replace(/^"|"$/g, ''));
+                        cur = '';
+                    } else {
+                        cur += c;
+                    }
+                }
+                result.push(cur.trim().replace(/^"|"$/g, ''));
+                return result;
+            }
+
+            const headerTokens = splitCsvLine(lines[0]).map(t => t.toLowerCase());
+
+            const subkampIdx = headerTokens.findIndex(t => t === 'subkamp');
+            const ploegnrIdx = headerTokens.findIndex(t => t === 'ploegnr' || t === 'ploegnummer' || t === 'ploeg_nr');
+            const ploegnaamIdx = headerTokens.findIndex(t => t === 'ploegnaam' || t === 'parobanaam' || t === 'naam');
+            const groepsnaamIdx = headerTokens.findIndex(t => t === 'groepsnaam' || t === 'scoutinggroep' || t === 'groep');
+            const plaatsIdx = headerTokens.findIndex(t => t === 'plaats' || t === 'stad');
+            const maaltijdboxIdx = headerTokens.findIndex(t => t === 'maaltijdbox' || t === 'box');
+            const contactNaamIdx = headerTokens.findIndex(t => t === 'contactnaam' || t === 'contactpersoon');
+            const contactTelIdx = headerTokens.findIndex(t => t === 'contacttel' || t === 'contacttelefoon');
+            const contactEmailIdx = headerTokens.findIndex(t => t === 'contactemail' || t === 'contactmail');
+
+            const voornaamIdx = headerTokens.findIndex(t => t === 'voornaam');
+            const achternaamIdx = headerTokens.findIndex(t => t === 'achternaam');
+            const rolIdx = headerTokens.findIndex(t => t === 'rol' || t === 'functie');
+            const geboortedatumIdx = headerTokens.findIndex(t => t === 'geboortedatum' || t === 'gebdatum');
+            const scoutTelIdx = headerTokens.findIndex(t => t === 'scouttel' || t === 'scouttelefoon' || t === 'deelnemertel' || t === 'tel');
+            const dieetIdx = headerTokens.findIndex(t => t.includes('dieet') || t.includes('voeding'));
+            const medischIdx = headerTokens.findIndex(t => t.includes('medisch') || t.includes('allergie'));
+
+            const isTabularCsv = ploegnaamIdx >= 0 || (voornaamIdx >= 0 && achternaamIdx >= 0);
+
+            if (isTabularCsv) {
+                const dataLines = lines.slice(1);
+                const patrolMap = {};
+                const colors = [0xFFE65100, 0xFF1976D2, 0xFF388E3C, 0xFFD32F2F, 0xFF7B1FA2, 0xFF00796B];
+
+                dataLines.forEach((line, idx) => {
+                    const tokens = splitCsvLine(line);
+                    if (tokens.length === 0) return;
+
+                    const ploegnaam = ploegnaamIdx >= 0 ? (tokens[ploegnaamIdx] || '') : '';
+                    const rawPloegnr = ploegnrIdx >= 0 ? (tokens[ploegnrIdx] || '') : '';
+                    const digits = rawPloegnr.replace(/\D/g, '');
+                    const ploegnr = digits ? digits.padStart(2, '0') : rawPloegnr;
+
+                    const key = ploegnr ? `nr_${ploegnr}` : (ploegnaam ? `name_${ploegnaam}` : null);
+                    if (!key) return;
+
+                    let subkamp = subkampIdx >= 0 ? (tokens[subkampIdx] || 'Subkamp Oranje') : 'Subkamp Oranje';
+                    if (!subkamp.toLowerCase().startsWith('subkamp')) subkamp = 'Subkamp ' + subkamp;
+
+                    const groepsnaam = groepsnaamIdx >= 0 ? (tokens[groepsnaamIdx] || '') : '';
+                    const plaats = plaatsIdx >= 0 ? (tokens[plaatsIdx] || '') : '';
+                    const maaltijdbox = maaltijdboxIdx >= 0 ? (tokens[maaltijdboxIdx] || '') : '';
+
+                    const cNaam = contactNaamIdx >= 0 ? (tokens[contactNaamIdx] || '') : '';
+                    const cTel = contactTelIdx >= 0 ? (tokens[contactTelIdx] || '') : '';
+                    const cEmail = contactEmailIdx >= 0 ? (tokens[contactEmailIdx] || '') : '';
+
+                    if (!patrolMap[key]) {
+                        const patIdx = Object.keys(patrolMap).length;
+                        patrolMap[key] = {
+                            id: `patrol_csv_${Date.now()}_${patIdx}`,
+                            number: ploegnr || String(patIdx + 1).padStart(2, '0'),
+                            name: ploegnaam || `PaRoBa ${ploegnr}`,
+                            scoutingGroup: groepsnaam,
+                            city: plaats,
+                            subcamp: subkamp,
+                            colorHex: colors[patIdx % colors.length],
+                            mealBox: maaltijdbox || `Box ${patIdx + 1}`,
+                            contactPerson: { name: cNaam, phone: cTel, email: cEmail },
+                            members: [],
+                            membersCount: 0
+                        };
+                    }
+
+                    const voornaam = voornaamIdx >= 0 ? (tokens[voornaamIdx] || '') : '';
+                    const achternaam = achternaamIdx >= 0 ? (tokens[achternaamIdx] || '') : '';
+                    const rol = rolIdx >= 0 ? (tokens[rolIdx] || 'Lid') : 'Lid';
+                    const birth = geboortedatumIdx >= 0 ? (tokens[geboortedatumIdx] || '') : '';
+                    const scoutTel = scoutTelIdx >= 0 ? (tokens[scoutTelIdx] || '') : '';
+                    const dieet = dieetIdx >= 0 ? (tokens[dieetIdx] || '') : '';
+                    const medisch = medischIdx >= 0 ? (tokens[medischIdx] || '') : '';
+
+                    if (voornaam || achternaam) {
+                        const mId = `m_${Date.now()}_${idx}_${patrolMap[key].members.length}`;
+                        patrolMap[key].members.push({
+                            id: mId,
+                            firstName: voornaam,
+                            lastName: achternaam,
+                            role: rol || 'Lid',
+                            birthDate: birth,
+                            phone: scoutTel,
+                            dietNotes: dieet,
+                            medicalNotes: medisch
+                        });
+                        patrolMap[key].membersCount = patrolMap[key].members.length;
+                    }
+                });
+
+                return Object.values(patrolMap);
+            }
+
+            const parsedPatrols = [];
+            const hasHeader = lines[0].toLowerCase().includes("groep") || lines[0].toLowerCase().includes("naam") || lines[0].toLowerCase().includes("ploeg");
+            const dataLines = hasHeader ? lines.slice(1) : lines;
+
+            dataLines.forEach((line, idx) => {
+                const tokens = splitCsvLine(line);
+                if (tokens.length >= 3) {
                     const group = tokens[0] || "Scoutinggroep";
                     const subcamp = tokens[1] || "Subkamp Algemeen";
                     const patrolName = tokens[2] || `Ploeg ${idx + 1}`;
@@ -2803,12 +2961,8 @@
                     const aplName = tokens[4] || "";
                     const membersRaw = tokens[5] || "";
                     const datesRaw = tokens[6] || "";
-                    const dietRaw = tokens[7] || "";
-                    const medicalRaw = tokens[8] || "";
 
-                    const notes = classifyScoutNotesJs(dietRaw, medicalRaw, "");
                     const membersList = [];
-
                     if (plName) {
                         membersList.push({
                             id: `m_${Date.now()}_${idx}_pl`,
@@ -2816,8 +2970,8 @@
                             lastName: plName.split(' ').slice(1).join(' ') || '',
                             role: 'Ploegleider (PL)',
                             birthDate: datesRaw.split(',')[0] || '',
-                            dietNotes: notes.dietNotes,
-                            medicalNotes: notes.medicalNotes
+                            dietNotes: tokens[7] || '',
+                            medicalNotes: tokens[8] || ''
                         });
                     }
                     if (aplName) {
@@ -2827,14 +2981,12 @@
                             lastName: aplName.split(' ').slice(1).join(' ') || '',
                             role: 'Assistent ploegleider (APL)',
                             birthDate: datesRaw.split(',')[1] || '',
-                            dietNotes: notes.dietNotes,
-                            medicalNotes: notes.medicalNotes
+                            dietNotes: '',
+                            medicalNotes: ''
                         });
                     }
-
                     const otherNames = membersRaw.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
                     const dateParts = datesRaw.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
-
                     otherNames.forEach((name, mIdx) => {
                         membersList.push({
                             id: `m_${Date.now()}_${idx}_${mIdx}`,
@@ -2842,33 +2994,40 @@
                             lastName: name.split(' ').slice(1).join(' ') || '',
                             role: 'Lid',
                             birthDate: dateParts[mIdx + 2] || '',
-                            dietNotes: notes.dietNotes,
-                            medicalNotes: notes.medicalNotes
+                            dietNotes: '',
+                            medicalNotes: ''
                         });
                     });
 
-                    const pat = {
+                    parsedPatrols.push({
                         id: `patrol_csv_${Date.now()}_${idx}`,
                         number: String(idx + 1).padStart(2, '0'),
                         name: patrolName,
                         scoutingGroup: group,
-                        subcamp: subcamp,
+                        subcamp: subcamp.toLowerCase().startsWith('subkamp') ? subcamp : 'Subkamp ' + subcamp,
                         mealBox: `Box ${idx + 1}`,
                         membersCount: membersList.length,
                         members: membersList
-                    };
-
-                    parsedPatrols.push(pat);
-                    importedCount++;
+                    });
                 }
             });
+
+            return parsedPatrols;
+        }
+
+        function adminImportPatrolsCsv(csvContent) {
+            if (!activeEditionId || !csvContent || !csvContent.trim()) return alert("Plak eerst CSV-data.");
+            const parsedPatrols = parsePatrolsFromCsvJs(csvContent);
 
             if (parsedPatrols.length > 0) {
                 patrols = parsedPatrols;
                 const patRef = db.collection("editions").doc(activeEditionId).collection("patrols");
                 parsedPatrols.forEach(p => patRef.doc(p.id).set(p));
-                alert(`${importedCount} PaRoBa's succesvol geïmporteerd!`);
+                syncPatrolsBundle();
+                alert(`${parsedPatrols.length} PaRoBa's succesvol geïmporteerd!`);
                 render();
+            } else {
+                alert("Geen geldige PaRoBa's gevonden in het CSV-bestand.");
             }
         }
 
@@ -2915,10 +3074,14 @@
         function adminResetRolePermissionsToDefault() {
             if (!confirm("Rollen & Rechten herstellen naar de standaard fabrieksinstellingen?")) return;
             const defaults = [
-                { roleName: "OrganisatieTeam", canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: true, canViewJury: true, canViewAdmin: true },
-                { roleName: "JuryTeam", canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: true, canViewAdmin: false },
-                { roleName: "Subkampleiding", canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: true, canViewJury: false, canViewAdmin: false },
-                { roleName: "Handjes", canViewProgram: true, canViewPatrols: false, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: false, canViewAdmin: false }
+                { roleName: "OrganisatieTeam", canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: true, canViewJury: true, canViewAdmin: true, description: "Admin & OT mogen alles zien en beheren." },
+                { roleName: "JuryTeam", canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: true, canViewAdmin: false, description: "Mag PaRoBa's en Jury-onderdelen zien, maar GEEN allergieën, scout-details en medicatie." },
+                { roleName: "Subkampleiding", canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: true, canViewJury: false, canViewAdmin: false, description: "Mag alles van de PaRoBa op het subkamp zien inclusief medische bijzonderheden." },
+                { roleName: "Kookstaf", canViewProgram: true, canViewPatrols: true, canViewScoutDetailsAndAllergies: true, canViewMedicalNotes: false, canViewJury: false, canViewAdmin: false, description: "Mag de aantallen scouts, maaltijdboxen en allergieën/dieetwensen zien (GEEN medicatie)." },
+                { roleName: "Spelteam", canViewProgram: true, canViewPatrols: false, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: false, canViewAdmin: false, description: "Mag alleen het programma zien." },
+                { roleName: "Theaterteam", canViewProgram: true, canViewPatrols: false, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: false, canViewAdmin: false, description: "Mag alleen het programma zien." },
+                { roleName: "Hiketeam", canViewProgram: true, canViewPatrols: false, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: false, canViewAdmin: false, description: "Mag alleen het programma zien." },
+                { roleName: "Handjes", canViewProgram: true, canViewPatrols: false, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: false, canViewAdmin: false, description: "Mag alleen het programma zien." }
             ];
             defaults.forEach(p => db.collection("rolePermissions").doc(p.roleName).set(p));
             rolePermissions = defaults;
@@ -2944,56 +3107,6 @@
             categoryWeights.forEach(cw => cwRef.doc(cw.categoryName).set(cw));
             syncWeightsBundle();
             alert("Wegingen hersteld naar standaard!");
-            render();
-        }
-
-            const newItem = {
-                id: "prog_" + Date.now(),
-                title: title,
-                date: date,
-                startTime: startTime,
-                endTime: endTime,
-                location: location,
-                description: description,
-                requiredTeams: []
-            };
-
-            db.collection("editions").doc(activeEditionId).collection("programs").doc(newItem.id).set(newItem)
-                .then(() => { alert("Programma item toegevoegd!"); render(); })
-                .catch(e => alert("Fout bij toevoegen: " + e.message));
-        }
-
-        function adminDeleteProgramItem(itemId) {
-            if (!activeEditionId || !confirm("Programma-item verwijderen?")) return;
-            db.collection("editions").doc(activeEditionId).collection("programs").doc(itemId).delete()
-                .then(() => render())
-                .catch(e => alert(e.message));
-        }
-
-        function adminImportProgramCsv(csvContent) {
-            if (!activeEditionId || !csvContent || !csvContent.trim()) return alert("Plak eerst CSV-data.");
-            const lines = csvContent.split('\n').filter(l => l.trim().length > 0);
-            let importedCount = 0;
-
-            lines.forEach((line, idx) => {
-                const tokens = line.split(';').map(t => t.trim().replace(/^"|"$/g, ''));
-                if (tokens.length >= 4 && !tokens[0].toLowerCase().includes("datum")) {
-                    const prog = {
-                        id: "prog_csv_" + Date.now() + "_" + idx,
-                        date: tokens[0] || "",
-                        startTime: tokens[1] || "",
-                        endTime: tokens[2] || "",
-                        title: tokens[3] || "Programma Item",
-                        description: tokens[4] || "",
-                        location: tokens[5] || "",
-                        requiredTeams: tokens.slice(6).filter(Boolean)
-                    };
-                    db.collection("editions").doc(activeEditionId).collection("programs").doc(prog.id).set(prog);
-                    importedCount++;
-                }
-            });
-
-            alert(`${importedCount} programma-items succesvol geïmporteerd!`);
             render();
         }
 
@@ -3078,16 +3191,6 @@
             auth.sendPasswordResetEmail(email)
               .then(() => alert(`Resetmail verstuurd naar ${email}!`))
               .catch(e => alert(mapAuthErrorWeb(e)));
-        }
-
-        function adminAddSubcamp(name) {
-            if(!name || !name.trim()) return alert("Vul een naam in");
-            const cleanName = name.trim().toLowerCase().startsWith("subkamp") ? name.trim() : "Subkamp " + name.trim();
-            const newSub = { id: "sub_" + Date.now(), name: cleanName, colorHex: 0xFF1976D2 };
-            subcamps.push(newSub);
-            db.collection("editions").doc(activeEditionId).collection("data").doc("subcamps").set({ list: subcamps })
-              .then(() => { alert("Subkamp " + cleanName + " toegevoegd!"); render(); })
-              .catch(e => alert(e.message));
         }
 
         function switchGlobalEdition(newId) {
@@ -3180,7 +3283,6 @@
                             <b>📍 Groep:</b> ${escapeHtml(p.scoutingGroup || 'Onbekend')} (${escapeHtml(p.city || '')})<br>
                             <b>⛺ Subkamp:</b> ${escapeHtml(p.subcamp || 'Onbekend')}<br>
                             <b>📦 Maaltijdbox:</b> ${escapeHtml(p.mealBox || 'Geen')}<br>
-                            ${p.emergencyPhone ? `<b>☎️ Noodnummer PaRoBa:</b> ${escapeHtml(p.emergencyPhone)}<br>` : ''}
                             ${(perms && perms.canViewScoutDetailsAndAllergies && contact.name) ? `<b>👤 Contactpersoon:</b> ${escapeHtml(contact.name)} (${escapeHtml(contact.phone || 'Geen nr')})<br>` : ''}
                         </div>
 
@@ -3192,6 +3294,7 @@
                                         <b>${escapeHtml(m.firstName || '')} ${m.preposition ? escapeHtml(m.preposition) + ' ' : ''}${escapeHtml(m.lastName || '')}</b> (${escapeHtml(m.role || 'Lid')})
                                         ${m.birthDate ? `<span class="member-subtext"> - Geb: ${escapeHtml(m.birthDate)}</span>` : ''}
                                         ${m.phone ? `<div style="color:#2E7D32; font-size:12px; margin-top:2px;">📞 Tel: ${escapeHtml(m.phone)}</div>` : ''}
+                                        ${m.emergencyPhone ? `<div style="color:#C62828; font-size:12px; margin-top:2px;">🚨 Noodnr: ${escapeHtml(m.emergencyPhone)}</div>` : ''}
                                         ${m.dietNotes ? `<div style="color:#E65100; font-size:12px; margin-top:4px;">🥗 Dieet: ${escapeHtml(m.dietNotes)}</div>` : ''}
                                         ${(perms.canViewMedicalNotes && m.medicalNotes) ? `<div style="color:#C62828; font-size:12px; margin-top:2px;">💊 Medisch: ${escapeHtml(m.medicalNotes)}</div>` : ''}
                                     </div>
