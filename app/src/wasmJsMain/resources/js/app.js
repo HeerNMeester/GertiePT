@@ -328,6 +328,7 @@ function registerWithEmailWeb() {
 
             return db.collection("users").doc(uid).set(profile)
                 .then(() => {
+                    trackWebWrite(1);
                     return res.user.sendEmailVerification().catch(e => console.warn("Email verification error:", e));
                 })
                 .then(() => {
@@ -433,7 +434,11 @@ function adminSaveBadgeUrl(url) {
     if (!activeEditionId) return;
     const cleanUrl = (url || '').trim();
     db.collection("editions").doc(activeEditionId).update({ badgeImageUrl: cleanUrl })
-        .then(() => { alert("Kampbadge afbeeldings-URL opgeslagen!"); render(); })
+        .then(() => {
+            trackWebWrite(1);
+            alert("Kampbadge afbeeldings-URL opgeslagen!");
+            render();
+        })
         .catch(e => alert("Fout bij opslaan: " + e.message));
 }
 
@@ -462,6 +467,7 @@ function adminAddProgramItem() {
     programs.push(newItem);
     db.collection("editions").doc(activeEditionId).collection("programs").doc(newItem.id).set(newItem)
         .then(() => {
+            trackWebWrite(1);
             syncProgramsBundle();
             alert("Programma item toegevoegd!");
             render();
@@ -474,6 +480,7 @@ function adminDeleteProgramItem(itemId) {
     programs = programs.filter(p => p.id !== itemId);
     db.collection("editions").doc(activeEditionId).collection("programs").doc(itemId).delete()
         .then(() => {
+            trackWebWrite(1);
             syncProgramsBundle();
             render();
         })
@@ -482,7 +489,9 @@ function adminDeleteProgramItem(itemId) {
 
 function adminClearAllPrograms() {
     if (!activeEditionId || !confirm("Weet je zeker dat je alle programma-items wilt verwijderen?")) return;
+    const count = programs.length;
     programs.forEach(p => db.collection("editions").doc(activeEditionId).collection("programs").doc(p.id).delete());
+    trackWebWrite(count);
     programs = [];
     syncProgramsBundle();
     alert("Alle programma-items gewist!");
@@ -494,6 +503,7 @@ function adminResetProgramToDefault() {
     programs = [...DEFAULT_SAMPLE_PROGRAMS];
     const progRef = db.collection("editions").doc(activeEditionId).collection("programs");
     programs.forEach(p => progRef.doc(p.id).set(p));
+    trackWebWrite(DEFAULT_SAMPLE_PROGRAMS.length);
     syncProgramsBundle();
     alert("Draaiboek hersteld naar standaard!");
     render();
@@ -523,6 +533,7 @@ function adminImportProgramCsv(csvContent) {
         }
     });
 
+    if (importedCount > 0) trackWebWrite(importedCount);
     syncProgramsBundle();
     alert(`${importedCount} programma-items succesvol geïmporteerd!`);
     render();
@@ -550,6 +561,7 @@ function adminAddAspectItem() {
     aspects.push(newAspect);
     db.collection("editions").doc(activeEditionId).collection("aspects").doc(newAspect.id).set(newAspect)
         .then(() => {
+            trackWebWrite(1);
             syncAspectsBundle();
             alert("Onderdeel " + name + " toegevoegd!");
             render();
@@ -562,6 +574,7 @@ function adminDeleteAspectItem(aspectId) {
     aspects = aspects.filter(a => a.id !== aspectId);
     db.collection("editions").doc(activeEditionId).collection("aspects").doc(aspectId).delete()
         .then(() => {
+            trackWebWrite(1);
             syncAspectsBundle();
             render();
         })
@@ -573,6 +586,7 @@ function adminResetAspectsToDefault() {
     aspects = [...DEFAULT_SAMPLE_ASPECTS];
     const aspRef = db.collection("editions").doc(activeEditionId).collection("aspects");
     aspects.forEach(a => aspRef.doc(a.id).set(a));
+    trackWebWrite(DEFAULT_SAMPLE_ASPECTS.length);
     syncAspectsBundle();
     alert("Aspecten hersteld naar standaard!");
     render();
@@ -600,6 +614,7 @@ function adminImportAspectsCsv(csvContent) {
         }
     });
 
+    if (importedCount > 0) trackWebWrite(importedCount);
     syncAspectsBundle();
     alert(`${importedCount} aspecten succesvol geïmporteerd!`);
     render();
@@ -669,6 +684,7 @@ function adminImportPatrolsCsv(csvContent) {
         patrols = parsedPatrols;
         const patRef = db.collection("editions").doc(activeEditionId).collection("patrols");
         parsedPatrols.forEach(p => patRef.doc(p.id).set(p));
+        trackWebWrite(parsedPatrols.length);
         syncPatrolsBundle();
         alert(`${parsedPatrols.length} PaRoBa's succesvol geïmporteerd!`);
         render();
@@ -684,6 +700,7 @@ function adminAddSubcamp(name) {
     subcamps.push(newSub);
     db.collection("editions").doc(activeEditionId).collection("subcamps").doc(newSub.id).set(newSub)
       .then(() => {
+          trackWebWrite(1);
           syncSubcampsBundle();
           alert("Subkamp " + cleanName + " toegevoegd!");
           render();
@@ -696,6 +713,7 @@ function adminDeleteSubcamp(subId) {
     subcamps = subcamps.filter(s => s.id !== subId);
     db.collection("editions").doc(activeEditionId).collection("subcamps").doc(subId).delete()
         .then(() => {
+            trackWebWrite(1);
             syncSubcampsBundle();
             render();
         })
@@ -712,6 +730,7 @@ function adminResetSubcampsToDefault() {
     ];
     const subRef = db.collection("editions").doc(activeEditionId).collection("subcamps");
     subcamps.forEach(s => subRef.doc(s.id).set(s));
+    trackWebWrite(4);
     syncSubcampsBundle();
     alert("Subkampen hersteld naar standaard!");
     render();
@@ -730,6 +749,7 @@ function adminResetRolePermissionsToDefault() {
         { roleName: "Handjes", canViewProgram: true, canViewPatrols: false, canViewScoutDetailsAndAllergies: false, canViewMedicalNotes: false, canViewJury: false, canViewAdmin: false, description: "Mag alleen het programma zien." }
     ];
     defaults.forEach(p => db.collection("rolePermissions").doc(p.roleName).set(p));
+    trackWebWrite(defaults.length);
     rolePermissions = defaults;
     alert("Rollen & Rechten hersteld naar standaard!");
     render();
@@ -751,6 +771,7 @@ function adminResetCategoryWeightsToDefault() {
     ];
     const cwRef = db.collection("editions").doc(activeEditionId).collection("categoryWeights");
     categoryWeights.forEach(cw => cwRef.doc(cw.categoryName).set(cw));
+    trackWebWrite(categoryWeights.length);
     syncWeightsBundle();
     alert("Wegingen hersteld naar standaard!");
     render();
@@ -768,7 +789,11 @@ function adminSaveRolePermission(role) {
     };
 
     db.collection("rolePermissions").doc(role).set(p)
-        .then(() => { alert(`Rechten voor ${role} opgeslagen!`); render(); })
+        .then(() => {
+            trackWebWrite(1);
+            alert(`Rechten voor ${role} opgeslagen!`);
+            render();
+        })
         .catch(e => alert(e.message));
 }
 
@@ -802,7 +827,10 @@ function adminAddUser(name, email, role) {
                     avatarColorHex: getTeamColorHexNumber(cleanRole)
                 }));
         })
-        .then(() => auth.sendPasswordResetEmail(cleanEmail))
+        .then(() => {
+            trackWebWrite(1);
+            return auth.sendPasswordResetEmail(cleanEmail);
+        })
         .then(() => {
             alert("Gebruiker " + cleanName + " aangemaakt! Wachtwoord-instelmail is verstuurd naar " + cleanEmail);
             render();
@@ -815,7 +843,10 @@ function adminAddUser(name, email, role) {
 
 function adminApproveUser(userId, approved) {
     db.collection("users").doc(userId).update({ approved: !!approved })
-        .then(() => render())
+        .then(() => {
+            trackWebWrite(1);
+            render();
+        })
         .catch(e => alert(e.message));
 }
 
@@ -827,7 +858,10 @@ function adminDeleteUser(userId) {
     }
     if (!confirm(`Account van ${target.name} verwijderen uit de gebruikerslijst?`)) return;
     db.collection("users").doc(userId).delete()
-        .then(() => render())
+        .then(() => {
+            trackWebWrite(1);
+            render();
+        })
         .catch(e => alert(e.message));
 }
 
@@ -841,7 +875,10 @@ function adminSendPasswordReset(email) {
 
 function switchGlobalEdition(newId) {
     db.collection("systemConfig").doc("activeEdition").set({ activeEditionId: newId })
-        .then(() => alert("Kamp succesvol geschakeld voor alle gebruikers!"))
+        .then(() => {
+            trackWebWrite(1);
+            alert("Kamp succesvol geschakeld voor alle gebruikers!");
+        })
         .catch(err => alert("Fout bij schakelen: " + err.message));
 }
 
@@ -924,7 +961,10 @@ function adminResetFirebaseCounters() {
 
 function toggleLeaderboardWeb(visible) {
     db.collection("editions").doc(activeEditionId).update({ isLeaderboardVisible: visible })
-        .then(() => alert(visible ? "Klassement openbaar gemaakt voor alle juryleden!" : "Klassement verborgen voor juryleden!"))
+        .then(() => {
+            trackWebWrite(1);
+            alert(visible ? "Klassement openbaar gemaakt voor alle juryleden!" : "Klassement verborgen voor juryleden!");
+        })
         .catch(err => alert("Fout bij wijzigen: " + err.message));
 }
 
@@ -1362,7 +1402,7 @@ function listenActiveEdition(edId) {
         edRef.collection("data").doc("subcamps").onSnapshot(doc => {
             processWebDocRead(doc);
             const data = doc.exists ? doc.data() : null;
-            if (data && Array.isArray(data.list) && data.list.length > 0) {
+            if (doc.exists && data && Array.isArray(data.list)) {
                 subcamps = data.list;
                 render();
             } else if (!subcampsFallbackDone && subcamps.length === 0) {
@@ -1388,7 +1428,7 @@ function listenActiveEdition(edId) {
             edRef.collection("data").doc("patrols").onSnapshot(doc => {
                 processWebDocRead(doc);
                 const data = doc.exists ? doc.data() : null;
-                if (data && Array.isArray(data.list) && data.list.length > 0) {
+                if (doc.exists && data && Array.isArray(data.list)) {
                     patrols = data.list;
                     render();
                 } else if (!patrolsFallbackDone && patrols.length === 0) {
@@ -1417,7 +1457,7 @@ function listenActiveEdition(edId) {
             edRef.collection("data").doc("schedule").onSnapshot(doc => {
                 processWebDocRead(doc);
                 const data = doc.exists ? doc.data() : null;
-                if (data && Array.isArray(data.list) && data.list.length > 0) {
+                if (doc.exists && data && Array.isArray(data.list)) {
                     programs = data.list;
                     render();
                 } else if (!programsFallbackDone && programs.length === 0) {
@@ -1446,7 +1486,7 @@ function listenActiveEdition(edId) {
             edRef.collection("data").doc("aspects").onSnapshot(doc => {
                 processWebDocRead(doc);
                 const data = doc.exists ? doc.data() : null;
-                if (data && Array.isArray(data.list) && data.list.length > 0) {
+                if (doc.exists && data && Array.isArray(data.list)) {
                     aspects = data.list;
                     render();
                 } else if (!aspectsFallbackDone && aspects.length === 0) {
@@ -1470,7 +1510,7 @@ function listenActiveEdition(edId) {
             edRef.collection("data").doc("weights").onSnapshot(doc => {
                 processWebDocRead(doc);
                 const data = doc.exists ? doc.data() : null;
-                if (data && Array.isArray(data.list) && data.list.length > 0) {
+                if (doc.exists && data && Array.isArray(data.list)) {
                     categoryWeights = data.list;
                     render();
                 } else if (!weightsFallbackDone && categoryWeights.length === 0) {
