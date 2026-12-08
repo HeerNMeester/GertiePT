@@ -311,18 +311,17 @@ function registerWithEmailWeb() {
     auth.createUserWithEmailAndPassword(email, pass)
         .then(res => {
             const uid = res.user.uid;
-            const isBootstrap = BOOTSTRAP_ADMIN_EMAILS.includes(email.toLowerCase());
-            const isAdminRole = role.toLowerCase().includes("organisatie") || isBootstrap;
-            const isJuryRole = role.toLowerCase().includes("jury") || isAdminRole;
 
+            // Volgens firestore.rules mag een gebruiker zichzelf alleen registreren met deze vlaggen op false.
+            // Dit komt overeen met de Android-app logica in CampViewModel.kt.
             const profile = {
                 id: uid,
                 name: name,
                 email: email,
                 role: role,
-                isAdmin: isAdminRole,
-                isJury: isJuryRole,
-                approved: isBootstrap,
+                isAdmin: false,
+                isJury: false,
+                approved: false,
                 avatarColorHex: getTeamColorHexNumber(role)
             };
 
@@ -334,11 +333,7 @@ function registerWithEmailWeb() {
                 .then(() => {
                     authBusy = false;
                     authInfo = 'Account aangemaakt! Er is een verificatiemail gestuurd naar ' + email + '.';
-                    if (isBootstrap) {
-                        authState = 'needsVerification';
-                    } else {
-                        authState = 'needsVerification';
-                    }
+                    authState = 'needsVerification';
                     render();
                 });
         })
