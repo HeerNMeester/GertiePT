@@ -4,40 +4,67 @@
 ---
 
 ## 📖 Inhoudsopgave
-1. [Inleiding & Inloggen](#1-inleiding--inloggen)
-2. [Navigatie & Vormgeving (Material You & Kamp-Embleem)](#2-navigatie--vormgeving-material-you--kamp-embleem)
-3. [Jurysysteem & Scoren](#3-jurysysteem--scoren)
-4. [Klassement & Sleutel/Weging](#4-klassement--sleutelweging)
-5. [Draaiboek & 15-Minuten Herinneringen](#5-draaiboek--15-minuten-herinneringen)
-6. [PaRoBa's & LSW Deelname-Eisen](#6-parobas--lsw-deelname-eisen)
-7. [Kookstaf Overzicht & Maaltijdboxen](#7-kookstaf-overzicht--maaltijdboxen)
-8. [Beheerderspaneel (OT Admin) & Firebase Teller](#8-beheerderspaneel-ot-admin--firebase-teller)
-9. [Web-App (PWA & iPhone Toegang)](#9-web-app-pwa--iphone-toegang)
-10. [CSV Bestandsstructuren & Import Formaten](#10-csv-bestandsstructuren--import-formaten)
-11. [Performance, Netwerk & Offline Synchronisatie](#11-performance-netwerk--offline-synchronisatie)
+1. [Inleiding & Inloggen / Registreren](#1-inleiding--inloggen--registreren)
+2. [Bring Your Own Firebase (Eigen Omgeving Koppelen & Eerste Claim)](#2-bring-your-own-firebase-eigen-omgeving-koppelen--eerste-claim)
+3. [Navigatie & Vormgeving (Material You & Kamp-Embleem)](#3-navigatie--vormgeving-material-you--kamp-embleem)
+4. [Jurysysteem & Scoren](#4-jurysysteem--scoren)
+5. [Klassement & Sleutel/Weging](#5-klassement--sleutelweging)
+6. [Draaiboek & 15-Minuten Herinneringen](#6-draaiboek--15-minuten-herinneringen)
+7. [PaRoBa's & LSW Deelname-Eisen](#7-parobas--lsw-deelname-eisen)
+8. [Kookstaf Overzicht & Maaltijdboxen](#8-kookstaf-overzicht--maaltijdboxen)
+9. [Beheerderspaneel (OT Admin), Hoofd-Admin & Firebase Teller](#9-beheerderspaneel-ot-admin-hoofd-admin--firebase-teller)
+10. [Web-App (PWA & iPhone Toegang)](#10-web-app-pwa--iphone-toegang)
+11. [CSV Bestandsstructuren & Import Formaten](#11-csv-bestandsstructuren--import-formaten)
+12. [Performance, Beveiliging & Offline Synchronisatie](#12-performance-beveiliging--offline-synchronisatie)
 
 ---
 
-## 1. Inleiding & Inloggen
+## 1. Inleiding & Inloggen / Registreren
 
 **GERTIE-PT** is de overkoepelende Android- en Web-toepassing voor de administratie, jurering, maaltijdbesturing en draaiboekbewaking van Scouting Kampen (zoals de Regionale Scouting Wedstrijden - RSW en Landelijke Scouting Wedstrijden - LSW).
 
 ### 🔑 Inloggen
 1. Open de app **GERTIE-PT** (op Android of via de webbrowser).
-2. Selecteer je **naam** uit de lijst van geregistreerde medewerkers.
-3. Vul je **pincode** in.
-4. Tik op **Inloggen**.
+2. Vul je **e-mailadres** en **wachtwoord** in.
+3. Tik op **Inloggen**.
 
-> **Eerste keer inloggen:** Nieuwe accounts worden door de Beheerder aangemaakt. Bij de eerste keer inloggen vraagt de app direct om een persoonlijke nieuwe pincode in te stellen.
+### 📝 Account Aanvragen (Nieuwe Vrijwilligers)
+1. Schakel op het inlogscherm over naar het tabblad **Registreren** (of *Account aanvragen*).
+2. Vul je **voor- en achternaam**, **e-mailadres**, gewenste **rol** (bijv. *JuryTeam*, *Kookstaf*, *Spelteam*) en een wachtwoord in.
+3. Tik op **Account aanvragen**.
+4. Je ontvangt automatisch een **verificatiemail**. Klik op de link in de mail om je e-mailadres te verifiëren.
+5. Na verificatie staat je account in de stand **Wachten op goedkeuring**. Een Beheerder (OrganisatieTeam) keurt je account goed in het Beheerderspaneel voordat je toegang krijgt tot de kampgegevens.
 
 ---
 
-## 2. Navigatie & Vormgeving (Material You & Kamp-Embleem)
+## 2. Bring Your Own Firebase (Eigen Omgeving Koppelen & Eerste Claim)
+
+GERTIE-PT ondersteunt **multitenancy op runtime**: elke scoutingregio of -groep kan dezelfde gehoste Web-app of gecompileerde Android-APK gebruiken met hun **eigen Firebase-omgeving** — zonder de broncode te hoeven aanpassen of opnieuw te compileren!
+
+### 🔄 Schakelen tussen Firebase Omgevingen
+Onderaan het inlogscherm (zowel op Web als op Android) staat een kaart met de **actieve omgeving** (standaard: *Scouting NVF*).
+* Tik op **"Ander Firebase koppelen"**.
+* Plak een **Koppel-link** (`?connect=...`) of de **JSON-configuratie** uit jouw eigen Firebase Console.
+* De app schakelt direct over naar jouw gekozen database. *(Laat de invoer leeg en klik OK om terug te gaan naar de Standaard NVF-omgeving).*
+
+### 👑 Eerste Gebruiker: Een Nieuwe Omgeving Claimen als Hoofd-Admin
+Wanneer een nieuwe scoutinggroep hun eigen, lege Firebase-project koppelt:
+1. Maak een gratis Firebase-project aan op [console.firebase.google.com](https://console.firebase.google.com) (met *Authentication E-mail/Wachtwoord* en *Firestore Database* in productiemodus).
+2. Plak de inhoud van `firestore.rules` uit de broncode in het tabblad *Rules* van Firestore en klik op **Publiceren**.
+3. Registreer je account via GERTIE-PT op de gekoppelde omgeving en verifieer je e-mailadres.
+4. Op het wachttijdscherm herkent de app automatisch dat de omgeving nog **geen eigenaar** heeft en toont de knop:
+   **"👑 Activeer mij als Hoofd-admin"**.
+5. Klik hierop: de app registreert jouw account onmiddellijk in de database als **Hoofd-admin (Master-Admin)** met alle rechten! Zodra de claim is voltooid, is de omgeving beveiligt en kan niemand anders de claim meer overnemen.
+
+---
+
+## 3. Navigatie & Vormgeving (Material You & Kamp-Embleem)
 
 ### 🎨 Material You & Donker Thema
 GERTIE-PT ondersteunt de nieuwste **Material You (Dynamic Color)** designtaal van Android:
 * Knoppen, achtergronden en kaarten passen hun kleuren automatisch aan op de achtergrondfoto en systeemkleuren van het Android-toestel.
 * De app schakelt automatisch mee tussen **Lichte Modus (Light Mode)** en **Donkere Modus (Dark Mode)**.
+* De web-app en de puntenlijst-uitvouwkaarten schalen automatisch mee in Dark Mode voor optimale leesbaarheid.
 
 ### 🛡️ Kamp-Embleem & Badge
 Elk kamp/jaartal (bijv. *RSW 2027*) kan worden voorzien van een eigen **Kamp-Embleem / Badge Afbeelding URL**. Het officiële kamplogo wordt getoond in de header van het navigatiemenu en bij het kampenbeheer.
@@ -47,19 +74,20 @@ Het hoofdmenu open je via de menuknop (≡) of het ondernavigatiemenu op de web-
 * **Bovenaan:** Kamp-Embleem badge, GERTIE-PT Logo & actieve kamp-editie.
 * **Jury-onderdelen (Jury / Admin):**
   * 🗳️ **Scoren:** Punten en opmerkingen invoeren per jurymoment.
-  * 🏆 **Klassement:** Totaalstand van de PaRoBa's met top-3 podium.
+  * 🏆 **Klassement:** Totaalstand van de PaRoBa's met top-3 podium en uitvouwbare samenvatting per hoofdonderdeel.
   * 🔑 **Sleutel:** Wegingspercentages over 1337 punten herberekenen.
+  * 📋 **Onderdelen:** Jurymomenten en beoordelingsonderdelen inzien/beheren.
 * **Algemeen:**
   * 📅 **Programma:** Draaiboek met tijden, locaties, dag-badges en teamtaken.
   * 👥 **PaRoBa's:** Patrouilles/Rondes/Baks, contactpersonen, LSW-checks en leden.
   * 🍳 **Kookstaf:** Maaltijdboxen overzicht, aantallen, allergieën en dieetwensen.
 * **Beheer (alleen voor Beheerders / OT):**
-  * 🛡️ **Beheer:** Gebruikers, kampen, CSV-imports, rechten, score-logboek en de **Firebase Teller**.
+  * 🛡️ **Beheer:** Gebruikers, kampen, CSV-imports, rechten, score-logboek, omgeving delen en de **Firebase Teller**.
 * **Onderaan:** Versienummer, build-datum en de rode **Uitloggen**-knop.
 
 ---
 
-## 3. Jurysysteem & Scoren
+## 4. Jurysysteem & Scoren
 
 Het scorescherm werkt met een snelle en lichte **2-stappen flow** om vertraging tijdens het jureren te voorkomen.
 
@@ -83,11 +111,12 @@ Bij het klikken op **"Alles Opslaan"** bundelt de app alle cijfers en notities v
 
 ---
 
-## 4. Klassement & Sleutel/Weging
+## 5. Klassement & Sleutel/Weging
 
 ### 🏆 Klassement
 * Berekent de totaalstand op schaal van **1337 punten** (volgens de ubernerd van de RSW).
 * Inclusief top-3 **Kamppodium** (Goud, Zilver, Brons).
+* **Uitvouwbare Puntenlijst per Hoofdonderdeel:** Tik op een patrouille-kaart in het klassement (zowel in de Android-app als de Web-app) om de relatief behaalde punten en percentages per categorie (*Kampement*, *Hike*, *Maaltijd*, etc.) in te zien.
 * **Live Fallback:** Mocht de centrale samenvatting nog niet berekend zijn, dan rekent het klassement automatisch de actuele live-scores door.
 
 ### 🔑 Sleutel & Weging
@@ -97,7 +126,7 @@ Bij het klikken op **"Alles Opslaan"** bundelt de app alle cijfers en notities v
 
 ---
 
-## 5. Draaiboek & 15-Minuten Herinneringen
+## 6. Draaiboek & 15-Minuten Herinneringen
 
 ### 📅 Programmascherm
 * **Groepeert & Sorteert op Datum + Tijd:** Programma-items worden strikt chronologisch op datum en tijd weergegeven.
@@ -113,7 +142,7 @@ De app controleert op de achtergrond welke taken bestemd zijn voor jouw rol (bij
 
 ---
 
-## 6. PaRoBa's & LSW Deelname-Eisen
+## 7. PaRoBa's & LSW Deelname-Eisen
 
 ### 👥 PaRoBa Overzicht
 * **Zoeken & Filteren:** Filter op subkamp (bijv. *Subkamp Oranje*) of zoek op nummer of groepsnaam.
@@ -129,7 +158,7 @@ De app toont automatisch een waarschuwing (`⚠️ LSW`) op de kaart en in het d
 
 ---
 
-## 7. Kookstaf Overzicht & Maaltijdboxen
+## 8. Kookstaf Overzicht & Maaltijdboxen
 
 Het scherm **Kookstaf** is speciaal ingericht voor de maaltijdvoorziening en foeragering:
 
@@ -148,11 +177,20 @@ Het scherm **Kookstaf** is speciaal ingericht voor de maaltijdvoorziening en foe
 
 ---
 
-## 8. Beheerderspaneel (OT Admin) & Firebase Teller
+## 9. Beheerderspaneel (OT Admin), Hoofd-Admin & Firebase Teller
 
 Beheerders (Admin / OrganisatieTeam) hebben toegang tot het tabblad **Beheer**.
 
 Tabs: **Kampen** | **Gebruikers** | **Subkampen** | **Programma CSV** | **Rollen & Rechten** | **Score Logboek** | **🔥 Firebase Teller**
+
+### 👑 Hoofd-Admin (Master-Admin) Bescherming
+* **Onuitwisbaar:** Een Hoofd-admin (opgeslagen in `/systemConfig/owner` in Firestore) kan door geen enkele gewone admin worden verwijderd of gedegradeerd. Dit is zowel in de app-interface als server-side in `firestore.rules` afgedwongen.
+* **Herstel & Uitbreiding:** Een Hoofd-admin kan in Firestore eventueel extra Hoofd-admins toevoegen aan de array `masterAdminUids`.
+
+### 🔗 Omgeving Delen
+In **Beheer ➔ Gebruikers** staat een kaart **"🔗 Omgeving Delen"**.
+* Klik op het **Kopieer-icoon** om de unieke koppel-link (`https://gertie-rswnvf.web.app/?connect=...`) naar je klembord te kopiëren.
+* Stuur deze link in de WhatsApp-groep van je staf en juryleden: wanneer zij de link openen op hun telefoon of PC, schakelt hun app **automatisch in 1 klik** over naar de juiste kampomgeving!
 
 ### 🎪 Kampen / Edities
 * **Meerdere edities beheren:** Maak een nieuwe editie aan (bijv. *RSW 2028*), voeg optioneel een **Kamp-Embleem URL** toe, of schakel over naar een ander kamp.
@@ -162,19 +200,19 @@ Tabs: **Kampen** | **Gebruikers** | **Subkampen** | **Programma CSV** | **Rollen
 Stel per rol (bijv. *Theaterteam*, *Kookstaf*, *Subkampleiding*) in welke schermen toegankelijk zijn. De app laadt uitsluitend de database-gegevens in waar de rol recht op heeft.
 
 ### 📜 Score Logboek (Audit)
-* Registreert overzichtelijk alle score-herzieningen en wijzigingen voor het OrganisatieTeam.
+* Registreert overzichtelijk alle score-herzieningen en wijzigingen (meer dan 15 minuten na eerste opslag) voor het OrganisatieTeam.
 
 ### 🔥 Firebase Request Teller (Geauthenticeerd & Gefilterd)
-Toont in een eigen tabblad het live netwerk- en quota-verbruik:
-* **📖 Reads Meter:** Telt uitsluitend **echte downloads van de Firebase-server** vergeleken met de gratis daglimiet van **50.000**. *(Gegevens die gratis uit het lokale telefoongeheugen worden gelezen kosten 0 server-reads).*
+Toont in een eigen tabblad het live netwerk- en quota-verbruik (ge-scoped per actieve Firebase-omgeving):
+* **📖 Reads Meter:** Telt uitsluitend **echte downloads van de Firebase-server** vergeleken met de gratis daglimiet van **50.000**. *(Gegevens die gratis uit het lokale geheugen worden gelezen kosten 0 server-reads).*
 * **✏️ Writes Meter:** Telt alle bewaarde wijzigingen vergeleken met de gratis daglimiet van **20.000**.
 * **Project Totaal (Alle Toestellen Samen):** Berekent de opgetelde som van alle actieve telefoons, tablets en webgebruikers op het kampterrein.
 * **`🔄 Verversen` Knop:** Herlaadt de meest actuele stand van alle actieve toestellen.
-* **🕛 Automatische Dagelijkse Reset:** De teller reset elke nacht om middernacht (00:00 uur) automatisch naar 0, synchroon met de daglimiet-cyclus van Google.
+* **🕛 Automatische Dagelijkse Reset:** De teller reset elke nacht om middernacht (00:00 uur) automatisch naar 0.
 
 ---
 
-## 9. Web-App (PWA & iPhone Toegang)
+## 10. Web-App (PWA & iPhone Toegang)
 
 Voor medewerkers en juryleden met een **iPhone of iPad** (of voor gebruik op laptops en PC's) is er een volledige Web-App beschikbaar op:
 👉 **`https://gertie-rswnvf.web.app`**
@@ -182,10 +220,11 @@ Voor medewerkers en juryleden met een **iPhone of iPad** (of voor gebruik op lap
 * **PWA Ondersteuning:** iPhone-gebruikers tikken in Safari op *"Deel-knop"* ➔ *"Zet op beeldscherm"* om de app op hun startscherm te installeren.
 * **Responsive Desktop Layout:** Op laptops en tablets schaalt de web-app automatisch naar een overzichtelijke **2- of 3-koloms grid-indeling**.
 * **Rol-Gefilterd:** Toont op basis van de ingelogde rol alleen de toegestane tabbladen.
+* **Omgeving Koppelen via Link:** Webgebruikers hoeven niets in te typen: tikken op een ge partageerde `?connect=` link stelt hun omgeving automatisch en blijvend in.
 
 ---
 
-## 10. CSV Bestandsstructuren & Import Formaten
+## 11. CSV Bestandsstructuren & Import Formaten
 
 Beheerders kunnen GERTIE-PT snel vullen via CSV-bestanden (geëxporteerd uit Excel of het landelijke inschrijfsysteem). 
 
@@ -266,12 +305,13 @@ Jurymoment;Categorie;Onderdeel;MaxPunten;Toelichting
 
 ---
 
-## 11. Performance, Netwerk & Offline Synchronisatie
+## 12. Performance, Beveiliging & Offline Synchronisatie
 
 GERTIE-PT is gebouwd voor maximale betrouwbaarheid onder zware omstandigheden op een kampterrein:
 
-* **⚡ Offline-First Architecture:** Alles wordt eerst lokaal op de telefoon opgeslagen in een SQLite-database. Geen bereik in het bos? Je kunt gewoon doorgaan met scoren.
-* **📦 Document Aggregatie:** Vaste gegevens (zoals het draaiboek of onderdelen) worden gebundeld in 1 document verstuurd. Dit vermindert het netwerkverkeer en de laadtijd met meer dan **90%**.
+* **⚡ Offline-First Architecture:** Alles wordt eerst lokaal op de telefoon opgeslagen in een SQLite-database (op Android) of IndexedDB (op Web). Geen bereik in het bos? Je kunt gewoon doorgaan met scoren.
+* **🔐 Geauthenticeerde Beveiliging:** Inloggen verloopt via Firebase Authentication (E-mail & Wachtwoord). Zelf-geregistreerde accounts krijgen standaard 0 rechten totdat ze door een beheerder worden goedgekeurd.
+* **🛡️ Eigenaarsbescherming:** `systemConfig/owner` beschermt Hoofd-admins tegen onbedoeld wissen of degraderen.
+* **📦 Document Aggregatie:** Vaste gegevens (zoals het draaiboek of onderdelen) worden gebundeld verstuurd. Dit vermindert het netwerkverkeer met meer dan **90%**.
 * **🎯 Rol-Gefilterde Luisteraars:** Gebruikers laden alleen de gegevens in waar hun specifieke rol om vraagt (bijv. Kookstaf laadt 0 juryscores in).
-* **🛡️ Opstart-Guard:** Voorkomt het herhaaldelijk vernietigen en opnieuw opstarten van luisteraars bij het inloggen. Opstarten kost bij een herhaalde sessie **0 Reads**.
 * **🔄 Automatische Sync:** Zodra een telefoon weer bereik heeft via Wi-Fi of 4G/5G, worden alle bewaarde gegevens op de achtergrond automatisch gesynchroniseerd met de centrale cloud.
