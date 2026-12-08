@@ -283,12 +283,21 @@ De CSV-parser converteert vrijwel alle datumnotaties automatisch naar een geldig
 
 ### C. Jurymomenten & Beoordelingsonderdelen CSV Structuur (`Onderdelen CSV`)
 
-Gebruik dit formaat om beoordelingsonderdelen en jurymomenten in te laden.
+Gebruik dit formaat om beoordelingsonderdelen en jurymomenten in te laden via **Menu ➔ Beheer ➔ Onderdelen CSV** (of via het scherm Onderdelen).
 
 #### Header-regel (verplicht, puntkomma-gescheiden `;`):
 ```csv
 Jurymoment;Categorie;Onderdeel;MaxPunten;Toelichting
 ```
+
+#### Kolomtoelichting:
+| Kolomkop | Verplicht | Voorbeeld | Toelichting |
+| :--- | :---: | :--- | :--- |
+| **Jurymoment** | Ja | `01 Vrijdagavond` | Naam of nummering van het jurymoment. Bepaalt de groepering en volgorde in de jury-app. |
+| **Categorie** | Ja | `Op/Afbouw` | Categorie waartoe het onderdeel behoort (bijv. `Op/Afbouw`, `Kampement`, `Hike`, `Maaltijd`, `Thema`, `Logboek`, `Spellen`, `Uniform`, `Tijd`, `Rust`). |
+| **Onderdeel** | Ja | `Materiaalzorg & Tentopbouw` | Naam of korte omschrijving van het beoordelingspunt. |
+| **MaxPunten** | Ja | `8` of `16` | Het maximaal te behalen aantal punten voor dit onderdeel. |
+| **Toelichting** | Nee | `Wordt er zorgvuldig omgegaan met tenten en pionierhout?` | Extra toelichting of instructie voor de jury. |
 
 ---
 
