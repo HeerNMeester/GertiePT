@@ -244,16 +244,16 @@ function renderLeaderboard(wrapper) {
             const catFraction = catRawMax > 0 ? Math.min(1, catRawEarned / catRawMax) : 0;
 
             categoriesHtml += `
-                <div style="background:#f5f5f5; padding:8px; border-radius:8px; margin-top:8px;">
+                <div class="sub-box" style="padding:8px; border-radius:8px; margin-top:8px; border:none;">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <div>
                             <b style="font-size:14px;">${escapeHtml(cat)}</b>
-                            <span style="font-size:11px; color:#666; margin-left:4px;">(${catScoredCount}/${catTotalCount} vrg)</span>
+                            <span style="font-size:11px; opacity:0.7; margin-left:4px;">(${catScoredCount}/${catTotalCount} vrg)</span>
                         </div>
-                        <b style="font-size:13px; color:#2E7D32;">${catWeightedEarned.toFixed(1)} / ${catWeightedMax.toFixed(1)} ptn (${Math.round(catFraction * 100)}%)</b>
+                        <b style="font-size:13px; color:#4CAF50;">${catWeightedEarned.toFixed(1)} / ${catWeightedMax.toFixed(1)} ptn (${Math.round(catFraction * 100)}%)</b>
                     </div>
-                    <div style="background:#e0e0e0; height:4px; border-radius:2px; margin-top:4px; width:100%; overflow:hidden;">
-                        <div style="background:#2E7D32; height:100%; width:${catFraction * 100}%;"></div>
+                    <div style="background:rgba(128,128,128,0.3); height:4px; border-radius:2px; margin-top:4px; width:100%; overflow:hidden;">
+                        <div style="background:#4CAF50; height:100%; width:${catFraction * 100}%;"></div>
                     </div>
                 </div>
             `;
@@ -266,14 +266,14 @@ function renderLeaderboard(wrapper) {
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <div>
                         <b style="font-size:16px;">#${idx + 1} ${escapeHtml(item.patrol.name)}</b>
-                        <div style="font-size:13px; color:#666;">${escapeHtml(item.patrol.scoutingGroup || '')}</div>
+                        <div style="font-size:13px; opacity:0.7;">${escapeHtml(item.patrol.scoutingGroup || '')}</div>
                     </div>
                     <div style="text-align:right;">
                         <b style="font-size:20px; color:#1565C0;">${escapeHtml(item.points)} ptn</b>
-                        <div style="font-size:12px; color:#666; margin-top:2px;">Bekijk details ▼</div>
+                        <div style="font-size:12px; opacity:0.7; margin-top:2px;">Bekijk details ▼</div>
                     </div>
                 </div>
-                <div id="${toggleId}" style="display:none; margin-top:12px; border-top:1px solid #eee; padding-top:8px;">
+                <div id="${toggleId}" style="display:none; margin-top:12px; border-top:1px solid rgba(128,128,128,0.3); padding-top:8px;">
                     <div style="font-size:12px; font-weight:bold; color:#1565C0; margin-bottom:8px;">Samenvatting per Hoofdonderdeel:</div>
                     ${categoriesHtml}
                 </div>
