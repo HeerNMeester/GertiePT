@@ -310,9 +310,10 @@ class CampViewModel : ViewModel() {
 
     private fun incrementReads(count: Int) {
         if (count <= 0) return
+        val projectId = _activeTenantConfig.value.projectId
         _firestoreReadsCount.update { current ->
             val updated = current + count
-            prefs?.edit()?.putLong("firestore_reads_count", updated)?.apply()
+            prefs?.edit()?.putLong("${projectId}_firestore_reads_count", updated)?.apply()
             updated
         }
         syncDeviceStatsToFirestore()
@@ -320,9 +321,10 @@ class CampViewModel : ViewModel() {
 
     private fun incrementWrites(count: Int = 1) {
         if (count <= 0) return
+        val projectId = _activeTenantConfig.value.projectId
         _firestoreWritesCount.update { current ->
             val updated = current + count
-            prefs?.edit()?.putLong("firestore_writes_count", updated)?.apply()
+            prefs?.edit()?.putLong("${projectId}_firestore_writes_count", updated)?.apply()
             updated
         }
         syncDeviceStatsToFirestore()
@@ -431,6 +433,10 @@ class CampViewModel : ViewModel() {
         lastSubcollectionPermissionKey = null
 
         _currentJuryMember.value = null
+        _activeEditionId.value = ""
+        userSelectedEditionId = null
+        _masterAdminUids.value = emptySet()
+        _canClaimAsMasterAdmin.value = false
         _users.value = emptyList()
         _campEditions.value = emptyList()
         _subcamps.value = emptyList()
@@ -541,6 +547,29 @@ class CampViewModel : ViewModel() {
                 if (snapshot == null || !snapshot.exists()) {
                     if (!firebaseUser.isEmailVerified) {
                         _authUiState.value = AuthUiState.NeedsEmailVerification(email)
+                    } else if (isMasterAdmin) {
+                        // FIX BUG 6: als isMasterAdmin && !doc.exists(), maak direct zijn goedgekeurde OrganisatieTeam profiel aan!
+                        val savedName = firebaseUser.displayName?.takeIf { it.isNotBlank() }
+                            ?: _currentJuryMember.value?.name?.takeIf { it.isNotBlank() }
+                            ?: email.substringBefore("@")
+                        val masterProfile = JuryMember(
+                            id = uid,
+                            name = savedName,
+                            email = email,
+                            role = "OrganisatieTeam",
+                            isAdmin = true,
+                            isJury = true,
+                            approved = true,
+                            avatarColorHex = getTeamColorHex("OrganisatieTeam")
+                        )
+                        db.collection("users").document(uid).set(masterProfile)
+                        incrementWrites(1)
+                        _currentJuryMember.value = masterProfile
+                        _authUiState.value = AuthUiState.Authenticated(masterProfile)
+                        startRealtimeSync(isAdmin = true)
+                        if (hasReceivedEditionsSnapshot && hasReceivedActiveEditionConfig && _activeEditionId.value.isNotBlank()) {
+                            listenToActiveEditionSubcollections(_activeEditionId.value)
+                        }
                     } else {
                         val pendingProfile = JuryMember(
                             id = uid,
@@ -552,10 +581,8 @@ class CampViewModel : ViewModel() {
                             approved = false,
                             avatarColorHex = getTeamColorHex("Handjes")
                         )
-                        if (!isMasterAdmin) {
-                            db.collection("users").document(uid).set(pendingProfile)
-                            incrementWrites(1)
-                        }
+                        db.collection("users").document(uid).set(pendingProfile)
+                        incrementWrites(1)
                         _authUiState.value = AuthUiState.PendingApproval(pendingProfile)
                     }
                     return@addSnapshotListener
@@ -2164,15 +2191,26 @@ class CampViewModel : ViewModel() {
     fun switchTenant(context: Context, newConfig: com.scoutingnvf.gertiept.data.FirebaseTenantConfig?) {
         com.scoutingnvf.gertiept.data.FirebaseTenantManager.saveConfig(context, newConfig)
         clearAllDataAndListeners()
+        _authUiState.value = AuthUiState.SignedOut
         bindToActiveTenant(context)
+        initSessionPersistence(context)
     }
 
-    fun claimProjectAsMasterAdmin() {
-        val user = auth.currentUser ?: return
-        if (!user.isEmailVerified) return
+    fun claimProjectAsMasterAdmin(onResult: (Result<Unit>) -> Unit = {}) {
+        val user = auth.currentUser ?: run {
+            onResult(Result.failure(IllegalStateException("Niet ingelogd.")))
+            return
+        }
+        if (!user.isEmailVerified) {
+            onResult(Result.failure(IllegalStateException("E-mailadres is nog niet geverifieerd.")))
+            return
+        }
 
         val uid = user.uid
         val email = user.email?.trim().orEmpty()
+        val savedName = user.displayName?.takeIf { it.isNotBlank() }
+            ?: _currentJuryMember.value?.name?.takeIf { it.isNotBlank() }
+            ?: email.substringBefore("@")
         
         val ownerData = mapOf(
             "masterAdminUids" to listOf(uid),
@@ -2186,7 +2224,7 @@ class CampViewModel : ViewModel() {
                 
                 val profile = JuryMember(
                     id = uid,
-                    name = user.displayName?.takeIf { it.isNotBlank() } ?: email.substringBefore("@"),
+                    name = savedName,
                     email = email,
                     role = "OrganisatieTeam",
                     isAdmin = true,
@@ -2204,7 +2242,14 @@ class CampViewModel : ViewModel() {
                         _currentJuryMember.value = profile
                         _authUiState.value = AuthUiState.Authenticated(profile)
                         startRealtimeSync(isAdmin = true)
+                        onResult(Result.success(Unit))
                     }
+                    .addOnFailureListener { ex ->
+                        onResult(Result.failure(ex))
+                    }
+            }
+            .addOnFailureListener { ex ->
+                onResult(Result.failure(ex))
             }
     }
 }

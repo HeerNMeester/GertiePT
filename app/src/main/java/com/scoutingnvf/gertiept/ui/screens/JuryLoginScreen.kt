@@ -82,7 +82,7 @@ fun JuryLoginScreen(
     authUiState: AuthUiState,
     activeTenantConfig: com.scoutingnvf.gertiept.data.FirebaseTenantConfig = com.scoutingnvf.gertiept.data.FirebaseTenantConfig.default(),
     canClaimAsMasterAdmin: Boolean = false,
-    onClaimMasterAdmin: () -> Unit = {},
+    onClaimMasterAdmin: (onResult: (Result<Unit>) -> Unit) -> Unit = {},
     onSwitchTenant: (com.scoutingnvf.gertiept.data.FirebaseTenantConfig?) -> Unit = {},
     onLogin: (email: String, password: String, onResult: (Result<Unit>) -> Unit) -> Unit,
     onRegister: (name: String, email: String, password: String, requestedRole: String, onResult: (Result<Unit>) -> Unit) -> Unit,
@@ -308,7 +308,14 @@ fun JuryLoginScreen(
                                         )
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Button(
-                                            onClick = onClaimMasterAdmin,
+                                            onClick = {
+                                                isSubmitting = true
+                                                onClaimMasterAdmin { res ->
+                                                    isSubmitting = false
+                                                    res.onFailure { errorMessage = it.message }
+                                                }
+                                            },
+                                            enabled = !isSubmitting,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Text("Activeer mij als Hoofd-admin")

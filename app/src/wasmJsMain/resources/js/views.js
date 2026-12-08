@@ -711,8 +711,8 @@ function renderAdmin(wrapper) {
         const pendingUsers = users.filter(u => !u.approved);
         const approvedUsers = users.filter(u => u.approved);
 
-        const base64Config = btoa(JSON.stringify(activeTenantConfig));
-        const connectUrl = window.location.protocol + "//" + window.location.host + window.location.pathname + "?connect=" + base64Config;
+        const base64Config = safeBase64Encode(JSON.stringify(activeTenantConfig));
+        const connectUrl = window.location.protocol + "//" + window.location.host + window.location.pathname + "?connect=" + encodeURIComponent(base64Config);
 
         html += `
             <div class="card card-blue" style="margin-bottom:16px;">

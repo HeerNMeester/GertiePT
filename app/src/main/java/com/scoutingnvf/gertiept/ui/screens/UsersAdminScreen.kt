@@ -1319,20 +1319,21 @@ fun UsersAdminTab(
             }
         }
 
-        val base64Config = android.util.Base64.encodeToString(
-            """
-            {
-                "name": "${activeTenantConfig.name}",
-                "apiKey": "${activeTenantConfig.apiKey}",
-                "projectId": "${activeTenantConfig.projectId}",
-                "appId": "${activeTenantConfig.appId}",
-                "authDomain": "${activeTenantConfig.authDomain}",
-                "storageBucket": "${activeTenantConfig.storageBucket}"
-            }
-            """.trimIndent().toByteArray(Charsets.UTF_8),
-            android.util.Base64.NO_WRAP
+        val jsonConfig = org.json.JSONObject().apply {
+            put("name", activeTenantConfig.name)
+            put("apiKey", activeTenantConfig.apiKey)
+            put("projectId", activeTenantConfig.projectId)
+            put("appId", activeTenantConfig.appId)
+            put("authDomain", activeTenantConfig.authDomain)
+            put("storageBucket", activeTenantConfig.storageBucket)
+        }.toString()
+
+        val rawBase64 = android.util.Base64.encodeToString(
+            jsonConfig.toByteArray(Charsets.UTF_8),
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
         )
-        val connectUrl = "https://${activeTenantConfig.authDomain}/?connect=$base64Config"
+        val encodedConnectParam = java.net.URLEncoder.encode(rawBase64, "UTF-8")
+        val connectUrl = "https://gertie-rswnvf.web.app/?connect=$encodedConnectParam"
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

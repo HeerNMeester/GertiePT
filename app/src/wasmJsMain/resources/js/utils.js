@@ -57,19 +57,25 @@ function getRainbowColor(index, total) {
     return `hsl(${hue}, 80%, 45%)`;
 }
 
+function getWebCounterPrefix() {
+    const projId = (typeof activeTenantConfig !== 'undefined' && activeTenantConfig.projectId) ? activeTenantConfig.projectId : 'default';
+    return `gertie_${projId}_web_`;
+}
+
 function initDailyWebCounters() {
     try {
+        const prefix = getWebCounterPrefix();
         const todayStr = new Date().toLocaleDateString('sv');
-        const savedDate = localStorage.getItem('gertie_web_counters_date') || '';
+        const savedDate = localStorage.getItem(prefix + 'counters_date') || '';
         if (savedDate !== todayStr) {
             webReadsCount = 0;
             webWritesCount = 0;
-            localStorage.setItem('gertie_web_counters_date', todayStr);
-            localStorage.setItem('gertie_web_reads_count', '0');
-            localStorage.setItem('gertie_web_writes_count', '0');
+            localStorage.setItem(prefix + 'counters_date', todayStr);
+            localStorage.setItem(prefix + 'reads_count', '0');
+            localStorage.setItem(prefix + 'writes_count', '0');
         } else {
-            webReadsCount = parseInt(localStorage.getItem('gertie_web_reads_count') || '0', 10) || 0;
-            webWritesCount = parseInt(localStorage.getItem('gertie_web_writes_count') || '0', 10) || 0;
+            webReadsCount = parseInt(localStorage.getItem(prefix + 'reads_count') || '0', 10) || 0;
+            webWritesCount = parseInt(localStorage.getItem(prefix + 'writes_count') || '0', 10) || 0;
         }
     } catch (e) {}
 }
@@ -77,9 +83,10 @@ initDailyWebCounters();
 
 function saveWebCountersToStorage() {
     try {
-        localStorage.setItem('gertie_web_counters_date', new Date().toLocaleDateString('sv'));
-        localStorage.setItem('gertie_web_reads_count', String(webReadsCount));
-        localStorage.setItem('gertie_web_writes_count', String(webWritesCount));
+        const prefix = getWebCounterPrefix();
+        localStorage.setItem(prefix + 'counters_date', new Date().toLocaleDateString('sv'));
+        localStorage.setItem(prefix + 'reads_count', String(webReadsCount));
+        localStorage.setItem(prefix + 'writes_count', String(webWritesCount));
     } catch (e) {}
 }
 

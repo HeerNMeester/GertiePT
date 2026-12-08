@@ -1240,25 +1240,43 @@ function handleFirebaseAuthChange(fbUser) {
             const isMasterAdmin = masterAdminUids.includes(fbUser.uid);
 
             if (!doc.exists) {
-                // Nieuw account, maak profiel aan (altijd unapproved)
-                profile = {
-                    id: fbUser.uid,
-                    name: fbUser.displayName || email.split('@')[0],
-                    email: email,
-                    role: 'Handjes',
-                    isAdmin: false,
-                    isJury: false,
-                    approved: false,
-                    avatarColorHex: getTeamColorHexNumber('Handjes')
-                };
-                // Alleen aanmaken als het nog niet bestaat en we niet masteradmin worden direct (dat regelt claim)
-                if (!isMasterAdmin) {
+                if (isMasterAdmin) {
+                    // FIX BUG 6: als isMasterAdmin && !doc.exists(), maak direct zijn goedgekeurde OrganisatieTeam profiel aan!
+                    const savedName = currentUser?.name || fbUser.displayName || (email ? email.split('@')[0] : 'OrganisatieTeam');
+                    profile = {
+                        id: fbUser.uid,
+                        name: savedName,
+                        email: email,
+                        role: 'OrganisatieTeam',
+                        isAdmin: true,
+                        isJury: true,
+                        approved: true,
+                        avatarColorHex: getTeamColorHexNumber('OrganisatieTeam')
+                    };
                     db.collection("users").doc(fbUser.uid).set(profile).catch(e => console.error(e));
+                    currentUser = profile;
+                    authState = 'authenticated';
+                    startFirebaseListeners(true);
+                    render();
+                    return;
+                } else {
+                    // Nieuw account, maak profiel aan (altijd unapproved)
+                    profile = {
+                        id: fbUser.uid,
+                        name: fbUser.displayName || email.split('@')[0],
+                        email: email,
+                        role: 'Handjes',
+                        isAdmin: false,
+                        isJury: false,
+                        approved: false,
+                        avatarColorHex: getTeamColorHexNumber('Handjes')
+                    };
+                    db.collection("users").doc(fbUser.uid).set(profile).catch(e => console.error(e));
+                    currentUser = profile;
+                    authState = 'pendingApproval';
+                    render();
+                    return;
                 }
-                currentUser = profile;
-                authState = 'pendingApproval';
-                render();
-                return;
             } else {
                 profile = Object.assign({ id: fbUser.uid }, doc.data());
             }
@@ -1302,7 +1320,8 @@ function handleFirebaseAuthChange(fbUser) {
 
     }).catch(err => {
         console.error("Fout bij laden systemConfig/owner:", err);
-        authError = "Kan systeemconfiguratie niet laden.";
+        authError = "Kan systeemconfiguratie niet laden: " + err.message;
+        authState = 'signedOut';
         render();
     });
 }
@@ -1321,9 +1340,13 @@ function claimProjectAsOwnerWeb() {
     db.collection("systemConfig").doc("owner").set(ownerData)
         .then(() => {
             trackWebWrite(1);
+            projectHasOwner = true;
+            masterAdminUids = [firebaseUser.uid];
+
+            const savedName = currentUser?.name || firebaseUser.displayName || (firebaseUser.email ? firebaseUser.email.split('@')[0] : 'OrganisatieTeam');
             const profile = {
                 id: firebaseUser.uid,
-                name: firebaseUser.displayName || (firebaseUser.email ? firebaseUser.email.split('@')[0] : 'OrganisatieTeam'),
+                name: savedName,
                 email: firebaseUser.email || '',
                 role: 'OrganisatieTeam',
                 isAdmin: true,
@@ -1335,10 +1358,8 @@ function claimProjectAsOwnerWeb() {
         })
         .then(() => {
             trackWebWrite(1);
-            projectHasOwner = true;
-            masterAdminUids = [firebaseUser.uid];
             authBusy = false;
-            // Dit triggert automatisch de onSnapshot en zet authState naar 'authenticated'
+            render();
         })
         .catch(err => {
             console.error("Fout bij claimen project:", err);
@@ -1642,18 +1663,27 @@ function promptSwitchEnvironment() {
 
     try {
         let parsed = null;
-        if (input.includes('?connect=')) {
-            const connectParam = new URLSearchParams(input.split('?')[1]).get('connect');
-            if (connectParam) {
-                parsed = JSON.parse(atob(connectParam));
-            }
-        } else {
-            // Probeer als ruwe JSON of JS object
-            const jsonStr = input.replace(/([a-zA-Z0-9_]+)\s*:/g, '"$1":').replace(/'/g, '"');
-            const match = jsonStr.match(/\{[^}]+\}/);
-            if (match) {
-                parsed = JSON.parse(match[0]);
-            }
+        let jsonStr = input.trim();
+        if (jsonStr.includes('?connect=')) {
+            const rawConnect = jsonStr.substring(jsonStr.indexOf('?connect=') + 9).split('&')[0].split('#')[0];
+            const decodedUrl = decodeURIComponent(rawConnect);
+            const decodedJson = safeBase64Decode(decodedUrl) || safeBase64Decode(rawConnect);
+            if (decodedJson) jsonStr = decodedJson;
+        }
+
+        try {
+            parsed = JSON.parse(jsonStr);
+        } catch (_) {
+            let cleaned = jsonStr
+                .replace(/\/\/.*/g, "")
+                .replace(/\/\*[\s\S]*?\*\//g, "")
+                .replace(/([{,\n]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+                .replace(/'([^'\\]*(\\.[^'\\]*)*)'/g, '"$1"')
+                .replace(/,\s*([}\]])/g, "$1");
+
+            const match = cleaned.match(/\{[^}]+\}/);
+            if (match) cleaned = match[0];
+            parsed = JSON.parse(cleaned);
         }
 
         if (parsed && parsed.projectId && parsed.apiKey) {
@@ -1661,7 +1691,7 @@ function promptSwitchEnvironment() {
             localStorage.setItem('gertie_firebase_config', JSON.stringify(parsed));
             auth.signOut().then(() => location.reload());
         } else {
-            alert("Ongeldige configuratie. Controleer de invoer.");
+            alert("Ongeldige configuratie. Zorg dat apiKey en projectId aanwezig zijn.");
         }
     } catch (e) {
         alert("Fout bij verwerken van de configuratie: " + e.message);

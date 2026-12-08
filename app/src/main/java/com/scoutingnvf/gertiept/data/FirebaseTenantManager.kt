@@ -19,15 +19,19 @@ data class FirebaseTenantConfig(
     val isDefault: Boolean = false
 ) {
     companion object {
-        fun default() = FirebaseTenantConfig(
-            name = "Scouting NVF (Standaard)",
-            apiKey = "",
-            projectId = "gertie-rswnvf",
-            appId = "",
-            authDomain = "gertie-rswnvf.firebaseapp.com",
-            storageBucket = "gertie-rswnvf.firebasestorage.app",
-            isDefault = true
-        )
+        fun default(): FirebaseTenantConfig {
+            val appOptions = try { FirebaseApp.getInstance().options } catch (_: Exception) { null }
+            val projId = appOptions?.projectId?.takeIf { it.isNotBlank() } ?: "gertie-rswnvf"
+            return FirebaseTenantConfig(
+                name = "Scouting NVF (Standaard)",
+                apiKey = appOptions?.apiKey.orEmpty(),
+                projectId = projId,
+                appId = appOptions?.applicationId.orEmpty(),
+                authDomain = "$projId.firebaseapp.com",
+                storageBucket = appOptions?.storageBucket?.takeIf { it.isNotBlank() } ?: "$projId.firebasestorage.app",
+                isDefault = true
+            )
+        }
     }
 }
 
@@ -41,15 +45,19 @@ object FirebaseTenantManager {
         if (json != null) {
             try {
                 val obj = JSONObject(json)
-                return FirebaseTenantConfig(
-                    name = obj.optString("name", obj.getString("projectId")),
-                    apiKey = obj.getString("apiKey"),
-                    projectId = obj.getString("projectId"),
-                    appId = obj.optString("appId", ""),
-                    authDomain = obj.optString("authDomain", "${obj.getString("projectId")}.firebaseapp.com"),
-                    storageBucket = obj.optString("storageBucket", "${obj.getString("projectId")}.firebasestorage.app"),
-                    isDefault = false
-                )
+                val projId = obj.optString("projectId", "").trim()
+                val apiKey = obj.optString("apiKey", "").trim()
+                if (projId.isNotBlank() && apiKey.isNotBlank()) {
+                    return FirebaseTenantConfig(
+                        name = obj.optString("name", projId).ifBlank { projId },
+                        apiKey = apiKey,
+                        projectId = projId,
+                        appId = obj.optString("appId", "").trim(),
+                        authDomain = obj.optString("authDomain", "$projId.firebaseapp.com").ifBlank { "$projId.firebaseapp.com" },
+                        storageBucket = obj.optString("storageBucket", "$projId.firebasestorage.app").ifBlank { "$projId.firebasestorage.app" },
+                        isDefault = false
+                    )
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -81,18 +89,23 @@ object FirebaseTenantManager {
         }
 
         val appName = "tenant_${config.projectId}"
-        return try {
-            FirebaseApp.getInstance(appName)
-        } catch (e: IllegalStateException) {
-            val options = FirebaseOptions.Builder()
-                .setApiKey(config.apiKey)
-                .setApplicationId(if (config.appId.isNotEmpty()) config.appId else "1:123456789:android:abcdef123456")
-                .setProjectId(config.projectId)
-                .setDatabaseUrl("https://${config.projectId}.firebaseio.com")
-                .setStorageBucket(config.storageBucket)
-                .build()
-            FirebaseApp.initializeApp(context.applicationContext, options, appName)
+        val existing = try { FirebaseApp.getInstance(appName) } catch (_: Exception) { null }
+        if (existing != null) {
+            if (existing.options.apiKey != config.apiKey) {
+                try { existing.delete() } catch (_: Exception) {}
+            } else {
+                return existing
+            }
         }
+
+        val options = FirebaseOptions.Builder()
+            .setApiKey(config.apiKey)
+            .setApplicationId(if (config.appId.isNotBlank()) config.appId else "1:123456789:android:abcdef123456")
+            .setProjectId(config.projectId)
+            .setDatabaseUrl("https://${config.projectId}.firebaseio.com")
+            .setStorageBucket(config.storageBucket)
+            .build()
+        return FirebaseApp.initializeApp(context.applicationContext, options, appName)
     }
 
     fun getAuth(context: Context): FirebaseAuth {
@@ -107,26 +120,44 @@ object FirebaseTenantManager {
         try {
             var jsonStr = input.trim()
             if (jsonStr.contains("?connect=")) {
-                val base64 = jsonStr.substringAfter("?connect=")
-                jsonStr = String(Base64.decode(URLDecoder.decode(base64, "UTF-8"), Base64.DEFAULT))
-            } else if (!jsonStr.startsWith("{")) {
-                // Try parsing JS object
-                jsonStr = jsonStr.replace(Regex("([a-zA-Z0-9_]+)\\s*:"), "\"$1\":").replace("'", "\"")
-                val match = Regex("\\{[^}]+\\}").find(jsonStr)
-                if (match != null) {
-                    jsonStr = match.value
+                val rawConnect = jsonStr.substringAfter("?connect=").substringBefore("&").substringBefore("#")
+                val decodedUrl = URLDecoder.decode(rawConnect, "UTF-8")
+                jsonStr = try {
+                    String(Base64.decode(decodedUrl, Base64.URL_SAFE or Base64.NO_WRAP or Base64.DEFAULT))
+                } catch (_: Exception) {
+                    String(Base64.decode(rawConnect, Base64.URL_SAFE or Base64.NO_WRAP or Base64.DEFAULT))
                 }
             }
 
-            val obj = JSONObject(jsonStr)
-            if (obj.has("projectId") && obj.has("apiKey")) {
+            // Probeer direct als geldige JSON te parsen
+            val obj: JSONObject = try {
+                JSONObject(jsonStr)
+            } catch (_: Exception) {
+                // Als direct JSON parsen mislukt, probeer veilige JS-object schoonmaak
+                var cleaned = jsonStr
+                    .replace(Regex("//.*"), "")
+                    .replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
+                    .replace(Regex("([{,\\n]\\s*)([a-zA-Z0-9_]+)\\s*:"), "$1\"$2\":")
+                    .replace(Regex("'([^'\\\\]*(\\\\.[^'\\\\]*)*)'"), "\"$1\"")
+                    .replace(Regex(",\\s*([}\\]])"), "$1")
+
+                val match = Regex("\\{[^}]+\\}").find(cleaned)
+                if (match != null) {
+                    cleaned = match.value
+                }
+                JSONObject(cleaned)
+            }
+
+            val projId = obj.optString("projectId", "").trim()
+            val apiKey = obj.optString("apiKey", "").trim()
+            if (projId.isNotBlank() && apiKey.isNotBlank()) {
                 return FirebaseTenantConfig(
-                    name = obj.optString("name", obj.getString("projectId")),
-                    apiKey = obj.getString("apiKey"),
-                    projectId = obj.getString("projectId"),
-                    appId = obj.optString("appId", ""),
-                    authDomain = obj.optString("authDomain", "${obj.getString("projectId")}.firebaseapp.com"),
-                    storageBucket = obj.optString("storageBucket", "${obj.getString("projectId")}.firebasestorage.app"),
+                    name = obj.optString("name", projId).ifBlank { projId },
+                    apiKey = apiKey,
+                    projectId = projId,
+                    appId = obj.optString("appId", "").trim(),
+                    authDomain = obj.optString("authDomain", "$projId.firebaseapp.com").ifBlank { "$projId.firebaseapp.com" },
+                    storageBucket = obj.optString("storageBucket", "$projId.firebasestorage.app").ifBlank { "$projId.firebasestorage.app" },
                     isDefault = false
                 )
             }

@@ -265,8 +265,8 @@ fun GertieApp(
             authUiState = authUiState,
             activeTenantConfig = activeTenantConfig,
             canClaimAsMasterAdmin = canClaimAsMasterAdmin,
-            onClaimMasterAdmin = {
-                viewModel.claimProjectAsMasterAdmin()
+            onClaimMasterAdmin = { onResult ->
+                viewModel.claimProjectAsMasterAdmin(onResult)
             },
             onSwitchTenant = { newConfig ->
                 viewModel.switchTenant(context, newConfig)
