@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Cabin
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
@@ -49,7 +50,9 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -133,15 +136,12 @@ val subcampColorOptions = listOf(
     0xFFFBC02D  // Geel
 )
 
-private val adminProtectedEmails = setOf(
-    "rsw@scoutingnvf.nl",
-    "secretaris@scoutingnvf.nl"
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UsersAdminScreen(
     currentUserId: String,
+    masterAdminUids: Set<String>,
+    activeTenantConfig: com.scoutingnvf.gertiept.data.FirebaseTenantConfig,
     users: List<JuryMember>,
     subcamps: List<Subcamp> = SampleData.defaultSubcamps,
     patrols: List<Patrol> = emptyList(),
@@ -347,123 +347,17 @@ fun UsersAdminScreen(
                 }
 
                 1 -> {
-                    val pendingUsers = users.filter { !it.approved }.sortedBy { it.name }
-                    val approvedUsers = users.filter { it.approved }.sortedWith(
-                        compareBy(
-                            { -listOf(it.isAdmin, it.role.contains("Organisatie", ignoreCase = true), it.role.contains("Jury", ignoreCase = true)).count { bool -> bool } },
-                            { it.name }
-                        )
+                    UsersAdminTab(
+                        currentUserId = currentUserId,
+                        masterAdminUids = masterAdminUids,
+                        activeTenantConfig = activeTenantConfig,
+                        users = users,
+                        onApproveUser = onApproveUser,
+                        onRefreshUsers = onRefreshUsers,
+                        onEditUser = { userToEdit = it },
+                        onSendReset = { userToSendReset = it },
+                        onDeleteUser = { userToDelete = it }
                     )
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        ElevatedCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.elevatedCardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Gebruikers- & Medewerkersbeheer",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "${approvedUsers.size} goedgekeurd (${approvedUsers.count { it.isJury }} juryleden, ${approvedUsers.count { it.isAdmin }} beheerders)" +
-                                            if (pendingUsers.isNotEmpty()) " • ${pendingUsers.size} in afwachting" else "",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                IconButton(onClick = {
-                                    onRefreshUsers()
-                                    Toast.makeText(context, "Gebruikerslijst vernieuwd", Toast.LENGTH_SHORT).show()
-                                }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "Gebruikers vernieuwen",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 80.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            if (pendingUsers.isNotEmpty()) {
-                                item(key = "pending_header") {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.HourglassTop,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = "Wachten op goedkeuring (${pendingUsers.size})",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                                            )
-                                        }
-                                    }
-                                }
-
-                                items(pendingUsers, key = { "pending_${it.id}" }) { user ->
-                                    UserCard(
-                                        user = user,
-                                        isCurrentUser = user.id == currentUserId,
-                                        onApprove = {
-                                            onApproveUser(user, true)
-                                            Toast.makeText(context, "${user.name} goedgekeurd!", Toast.LENGTH_SHORT).show()
-                                        },
-                                        onEdit = { userToEdit = user },
-                                        onSendReset = { userToSendReset = user },
-                                        onDelete = { userToDelete = user }
-                                    )
-                                }
-
-                                item(key = "approved_header") {
-                                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                                }
-                            }
-
-                            items(approvedUsers, key = { it.id }) { user ->
-                                UserCard(
-                                    user = user,
-                                    isCurrentUser = user.id == currentUserId,
-                                    onApprove = {
-                                        onApproveUser(user, true)
-                                        Toast.makeText(context, "${user.name} goedgekeurd!", Toast.LENGTH_SHORT).show()
-                                    },
-                                    onEdit = { userToEdit = user },
-                                    onSendReset = { userToSendReset = user },
-                                    onDelete = { userToDelete = user }
-                                )
-                            }
-                        }
-                    }
                 }
 
                 2 -> {
@@ -585,6 +479,7 @@ fun UsersAdminScreen(
     if (userToEdit != null) {
         EditUserDialog(
             user = userToEdit!!,
+            masterAdminUids = masterAdminUids,
             onDismiss = { userToEdit = null },
             onConfirm = { updated ->
                 val result = onUpdateUser(updated)
@@ -1358,8 +1253,216 @@ fun PermissionToggleRow(
 }
 
 @Composable
+fun UsersAdminTab(
+    currentUserId: String,
+    masterAdminUids: Set<String>,
+    activeTenantConfig: com.scoutingnvf.gertiept.data.FirebaseTenantConfig,
+    users: List<JuryMember>,
+    onApproveUser: (JuryMember, Boolean) -> Unit,
+    onRefreshUsers: () -> Unit,
+    onEditUser: (JuryMember) -> Unit,
+    onSendReset: (JuryMember) -> Unit,
+    onDeleteUser: (JuryMember) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pendingUsers = remember(users) { users.filter { !it.approved }.sortedBy { it.name } }
+    val approvedUsers = remember(users) {
+        users.filter { it.approved }.sortedWith(
+            compareBy(
+                { -listOf(it.isAdmin, it.role.contains("Organisatie", ignoreCase = true), it.role.contains("Jury", ignoreCase = true)).count { bool -> bool } },
+                { it.name }
+            )
+        )
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        ElevatedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Gebruikers- & Medewerkersbeheer",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${approvedUsers.size} goedgekeurd (${approvedUsers.count { it.isJury }} juryleden, ${approvedUsers.count { it.isAdmin }} beheerders)" +
+                            if (pendingUsers.isNotEmpty()) " • ${pendingUsers.size} in afwachting" else "",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = {
+                    onRefreshUsers()
+                    Toast.makeText(context, "Gebruikerslijst vernieuwd", Toast.LENGTH_SHORT).show()
+                }) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Gebruikers vernieuwen",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        val base64Config = android.util.Base64.encodeToString(
+            """
+            {
+                "name": "${activeTenantConfig.name}",
+                "apiKey": "${activeTenantConfig.apiKey}",
+                "projectId": "${activeTenantConfig.projectId}",
+                "appId": "${activeTenantConfig.appId}",
+                "authDomain": "${activeTenantConfig.authDomain}",
+                "storageBucket": "${activeTenantConfig.storageBucket}"
+            }
+            """.trimIndent().toByteArray(Charsets.UTF_8),
+            android.util.Base64.NO_WRAP
+        )
+        val connectUrl = "https://${activeTenantConfig.authDomain}/?connect=$base64Config"
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 80.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item(key = "share_env_card") {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Omgeving delen",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Deel deze koppeling met jouw staf of juryleden zodat ze in deze omgeving ('${activeTenantConfig.name.takeIf { it.isNotBlank() } ?: activeTenantConfig.projectId}') inloggen:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = connectUrl,
+                                onValueChange = {},
+                                readOnly = true,
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = {
+                                    val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Koppel-link", connectUrl))
+                                    Toast.makeText(ctx, "Koppel-link gekopieerd!", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = "Kopiëren")
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (pendingUsers.isNotEmpty()) {
+                item(key = "pending_header") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.HourglassTop,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Wachten op goedkeuring (${pendingUsers.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                    }
+                }
+
+                items(pendingUsers, key = { "pending_${it.id}" }) { user ->
+                    UserCard(
+                        user = user,
+                        masterAdminUids = masterAdminUids,
+                        isCurrentUser = user.id == currentUserId,
+                        onApprove = {
+                            onApproveUser(user, true)
+                            Toast.makeText(context, "${user.name} goedgekeurd!", Toast.LENGTH_SHORT).show()
+                        },
+                        onEdit = { onEditUser(user) },
+                        onSendReset = { onSendReset(user) },
+                        onDelete = { onDeleteUser(user) }
+                    )
+                }
+
+                item(key = "approved_header") {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                }
+            }
+
+            items(approvedUsers, key = { it.id }) { user ->
+                UserCard(
+                    user = user,
+                    masterAdminUids = masterAdminUids,
+                    isCurrentUser = user.id == currentUserId,
+                    onApprove = {
+                        onApproveUser(user, true)
+                        Toast.makeText(context, "${user.name} goedgekeurd!", Toast.LENGTH_SHORT).show()
+                    },
+                    onEdit = { onEditUser(user) },
+                    onSendReset = { onSendReset(user) },
+                    onDelete = { onDeleteUser(user) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun UserCard(
     user: JuryMember,
+    masterAdminUids: Set<String>,
     isCurrentUser: Boolean,
     onApprove: () -> Unit,
     onEdit: () -> Unit,
@@ -1368,7 +1471,7 @@ fun UserCard(
     modifier: Modifier = Modifier
 ) {
     val teamColor = Color(getTeamColorHex(user.role))
-    val isBootstrapAdmin = user.email.trim().lowercase() in adminProtectedEmails
+    val isMasterAdmin = user.id in masterAdminUids
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -1453,7 +1556,7 @@ fun UserCard(
                         if (user.isAdmin) {
                             SuggestionChip(
                                 onClick = {},
-                                label = { Text(if (isBootstrapAdmin) "Hoofd-admin" else "Admin") },
+                                label = { Text(if (isMasterAdmin) "Hoofd-admin" else "Admin") },
                                 colors = SuggestionChipDefaults.suggestionChipColors(
                                     containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
                                     labelColor = MaterialTheme.colorScheme.onErrorContainer
@@ -1495,7 +1598,7 @@ fun UserCard(
                         }
                     }
 
-                    if (!isCurrentUser && !isBootstrapAdmin) {
+                    if (!isCurrentUser && !isMasterAdmin) {
                         IconButton(onClick = onDelete) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
@@ -1525,7 +1628,7 @@ fun UserCard(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Goedkeuren")
                     }
-                    if (!isCurrentUser && !isBootstrapAdmin) {
+                    if (!isCurrentUser && !isMasterAdmin) {
                         OutlinedButton(
                             onClick = onDelete,
                             shape = RoundedCornerShape(10.dp),
@@ -1724,14 +1827,15 @@ fun AddUserDialog(
 @Composable
 fun EditUserDialog(
     user: JuryMember,
+    masterAdminUids: Set<String>,
     onDismiss: () -> Unit,
     onConfirm: (JuryMember) -> Unit
 ) {
-    val isBootstrapAdmin = user.email.trim().lowercase() in adminProtectedEmails
+    val isMasterAdmin = user.id in masterAdminUids
     var name by remember { mutableStateOf(user.name) }
     var role by remember { mutableStateOf(user.role) }
-    var isAdmin by remember { mutableStateOf(user.isAdmin || isBootstrapAdmin) }
-    var approved by remember { mutableStateOf(user.approved || isBootstrapAdmin) }
+    var isAdmin by remember { mutableStateOf(user.isAdmin || isMasterAdmin) }
+    var approved by remember { mutableStateOf(user.approved || isMasterAdmin) }
     var dropdownExpanded by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -1766,13 +1870,13 @@ fun EditUserDialog(
 
                 ExposedDropdownMenuBox(
                     expanded = dropdownExpanded,
-                    onExpandedChange = { if (!isBootstrapAdmin) dropdownExpanded = !dropdownExpanded }
+                    onExpandedChange = { if (!isMasterAdmin) dropdownExpanded = !dropdownExpanded }
                 ) {
                     OutlinedTextField(
                         value = role,
                         onValueChange = {},
                         readOnly = true,
-                        enabled = !isBootstrapAdmin,
+                        enabled = !isMasterAdmin,
                         label = { Text("Functie / Rol *") },
                         leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded) },
@@ -1819,13 +1923,13 @@ fun EditUserDialog(
                 ) {
                     Checkbox(
                         checked = isAdmin && canBeAdmin,
-                        onCheckedChange = { if (canBeAdmin && !isBootstrapAdmin) isAdmin = it },
-                        enabled = canBeAdmin && !isBootstrapAdmin
+                        onCheckedChange = { if (canBeAdmin && !isMasterAdmin) isAdmin = it },
+                        enabled = canBeAdmin && !isMasterAdmin
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Column {
                         Text("Beheerder (toegang tot Beheer)")
-                        if (isBootstrapAdmin) {
+                        if (isMasterAdmin) {
                             Text(
                                 text = "Hoofd-admin status is beschermd.",
                                 style = MaterialTheme.typography.labelSmall,
@@ -1847,8 +1951,8 @@ fun EditUserDialog(
                 ) {
                     Checkbox(
                         checked = approved,
-                        onCheckedChange = { if (!isBootstrapAdmin) approved = it },
-                        enabled = !isBootstrapAdmin
+                        onCheckedChange = { if (!isMasterAdmin) approved = it },
+                        enabled = !isMasterAdmin
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Account goedgekeurd voor app-toegang")
@@ -1860,15 +1964,15 @@ fun EditUserDialog(
                 onClick = {
                     if (name.isNotBlank()) {
                         val canBeAdmin = role.contains("Organisatie", ignoreCase = true)
-                        val finalIsAdmin = isBootstrapAdmin || (isAdmin && canBeAdmin)
+                        val finalIsAdmin = isMasterAdmin || (isAdmin && canBeAdmin)
                         val computedIsJury = role.contains("Jury", ignoreCase = true) || canBeAdmin || finalIsAdmin
                         val updated = user.copy(
                             name = name.trim(),
-                            role = if (isBootstrapAdmin) "OrganisatieTeam" else role.trim(),
+                            role = if (isMasterAdmin) "OrganisatieTeam" else role.trim(),
                             isAdmin = finalIsAdmin,
                             isJury = computedIsJury,
-                            approved = if (isBootstrapAdmin) true else approved,
-                            avatarColorHex = getTeamColorHex(if (isBootstrapAdmin) "OrganisatieTeam" else role.trim())
+                            approved = if (isMasterAdmin) true else approved,
+                            avatarColorHex = getTeamColorHex(if (isMasterAdmin) "OrganisatieTeam" else role.trim())
                         )
                         onConfirm(updated)
                     }
@@ -2773,6 +2877,8 @@ fun UsersAdminScreenPreview() {
     GertieTheme {
         UsersAdminScreen(
             currentUserId = SampleData.defaultJuryMembers[0].id,
+            masterAdminUids = setOf(SampleData.defaultJuryMembers[0].id),
+            activeTenantConfig = com.scoutingnvf.gertiept.data.FirebaseTenantConfig.default(),
             users = SampleData.defaultJuryMembers,
             subcamps = SampleData.defaultSubcamps,
             programs = SampleData.defaultPrograms,

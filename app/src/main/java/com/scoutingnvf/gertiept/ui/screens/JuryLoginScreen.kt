@@ -80,6 +80,10 @@ import com.scoutingnvf.gertiept.ui.theme.GertieTheme
 @Composable
 fun JuryLoginScreen(
     authUiState: AuthUiState,
+    activeTenantConfig: com.scoutingnvf.gertiept.data.FirebaseTenantConfig = com.scoutingnvf.gertiept.data.FirebaseTenantConfig.default(),
+    canClaimAsMasterAdmin: Boolean = false,
+    onClaimMasterAdmin: () -> Unit = {},
+    onSwitchTenant: (com.scoutingnvf.gertiept.data.FirebaseTenantConfig?) -> Unit = {},
     onLogin: (email: String, password: String, onResult: (Result<Unit>) -> Unit) -> Unit,
     onRegister: (name: String, email: String, password: String, requestedRole: String, onResult: (Result<Unit>) -> Unit) -> Unit,
     onSendPasswordReset: (email: String, onResult: (Result<Unit>) -> Unit) -> Unit,
@@ -100,6 +104,7 @@ fun JuryLoginScreen(
     var isSubmitting by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
+    var showSwitchTenantDialog by remember { mutableStateOf(false) }
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -277,6 +282,39 @@ fun JuryLoginScreen(
                                 Icon(Icons.Default.Refresh, contentDescription = null)
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Status verversen")
+                            }
+
+                            if (canClaimAsMasterAdmin) {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = "Nieuwe, lege omgeving gedetecteerd",
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Omdat jij de eerste bent met een geverifieerd e-mailadres, kun je jezelf activeren als Hoofd-admin van dit project.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            textAlign = TextAlign.Center,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Button(
+                                            onClick = onClaimMasterAdmin,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("Activeer mij als Hoofd-admin")
+                                        }
+                                    }
+                                }
                             }
 
                             TextButton(onClick = onLogout) {
@@ -560,7 +598,94 @@ fun JuryLoginScreen(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+                // Bottom Tenant Indicator Card
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Omgeving: ${activeTenantConfig.name.takeIf { it.isNotBlank() } ?: activeTenantConfig.projectId}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = { showSwitchTenantDialog = true },
+                            modifier = Modifier.fillMaxWidth().height(36.dp)
+                        ) {
+                            Text("Ander Firebase koppelen", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
         }
+
+    if (showSwitchTenantDialog) {
+        var inputConfig by remember { mutableStateOf("") }
+        var parseError by remember { mutableStateOf<String?>(null) }
+
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showSwitchTenantDialog = false },
+            title = { Text("Firebase Omgeving Koppelen") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Plak hier de Koppel-link (?connect=...) of de JSON configuratie uit jouw Firebase Console:",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = inputConfig,
+                        onValueChange = { inputConfig = it; parseError = null },
+                        placeholder = { Text("Plak Koppel-link of JSON...") },
+                        modifier = Modifier.fillMaxWidth().height(120.dp),
+                        maxLines = 6
+                    )
+                    if (parseError != null) {
+                        Text(
+                            text = parseError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (inputConfig.isBlank()) {
+                            onSwitchTenant(null) // Reset naar standaard NVF
+                            showSwitchTenantDialog = false
+                        } else {
+                            val parsed = com.scoutingnvf.gertiept.data.FirebaseTenantManager.parseConfigString(inputConfig)
+                            if (parsed != null) {
+                                onSwitchTenant(parsed)
+                                showSwitchTenantDialog = false
+                            } else {
+                                parseError = "Ongeldige configuratie. Zorg dat apiKey en projectId aanwezig zijn."
+                            }
+                        }
+                    }
+                ) {
+                    Text("Opslaan & Koppelen")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSwitchTenantDialog = false }) {
+                    Text("Annuleren")
+                }
+            }
+        )
     }
 }
 

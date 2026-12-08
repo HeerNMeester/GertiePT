@@ -258,8 +258,19 @@ fun GertieApp(
 
     // Als jurylid/gebruiker niet is ingelogd of nog niet goedgekeurd, toon auth-scherm
     if (authUiState !is AuthUiState.Authenticated || currentJury == null) {
+        val activeTenantConfig by viewModel.activeTenantConfig.collectAsState()
+        val canClaimAsMasterAdmin by viewModel.canClaimAsMasterAdmin.collectAsState()
+
         JuryLoginScreen(
             authUiState = authUiState,
+            activeTenantConfig = activeTenantConfig,
+            canClaimAsMasterAdmin = canClaimAsMasterAdmin,
+            onClaimMasterAdmin = {
+                viewModel.claimProjectAsMasterAdmin()
+            },
+            onSwitchTenant = { newConfig ->
+                viewModel.switchTenant(context, newConfig)
+            },
             onLogin = { email, password, onResult ->
                 viewModel.loginWithEmail(email, password, onResult)
             },
@@ -841,8 +852,12 @@ fun GertieApp(
                     }
 
                     CampDestination.USERS -> {
+                        val activeTenantConfig by viewModel.activeTenantConfig.collectAsState()
+                        val masterAdminUids by viewModel.masterAdminUids.collectAsState()
                         UsersAdminScreen(
                             currentUserId = currentJury!!.id,
+                            masterAdminUids = masterAdminUids,
+                            activeTenantConfig = activeTenantConfig,
                             users = users,
                             subcamps = subcamps,
                             patrols = patrols,

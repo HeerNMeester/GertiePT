@@ -55,15 +55,20 @@ sealed interface AuthUiState {
 
 class CampViewModel : ViewModel() {
 
-    private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
-    private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
+    private lateinit var activeApp: FirebaseApp
+    private lateinit var db: FirebaseFirestore
+    private lateinit var auth: FirebaseAuth
     private var prefs: SharedPreferences? = null
     private var userSelectedEditionId: String? = null
 
-    private val bootstrapAdminEmails = setOf(
-        "rsw@scoutingnvf.nl",
-        "secretaris@scoutingnvf.nl"
-    )
+    private val _activeTenantConfig = MutableStateFlow(com.scoutingnvf.gertiept.data.FirebaseTenantConfig.default())
+    val activeTenantConfig: StateFlow<com.scoutingnvf.gertiept.data.FirebaseTenantConfig> = _activeTenantConfig.asStateFlow()
+
+    private val _masterAdminUids = MutableStateFlow<Set<String>>(emptySet())
+    val masterAdminUids: StateFlow<Set<String>> = _masterAdminUids.asStateFlow()
+
+    private val _canClaimAsMasterAdmin = MutableStateFlow(false)
+    val canClaimAsMasterAdmin: StateFlow<Boolean> = _canClaimAsMasterAdmin.asStateFlow()
 
     private val _authUiState = MutableStateFlow<AuthUiState>(AuthUiState.Loading)
     val authUiState: StateFlow<AuthUiState> = _authUiState.asStateFlow()
@@ -251,7 +256,8 @@ class CampViewModel : ViewModel() {
 
     fun checkAndResetDailyCounters() {
         val todayDateStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
-        val lastSavedDate = prefs?.getString("firestore_counters_date", "")
+        val projectId = _activeTenantConfig.value.projectId
+        val lastSavedDate = prefs?.getString("${projectId}_firestore_counters_date", "")
 
         if (lastSavedDate != todayDateStr) {
             _firestoreReadsCount.value = 0L
@@ -259,20 +265,21 @@ class CampViewModel : ViewModel() {
             lastSyncedReads = 0L
             lastSyncedWrites = 0L
             prefs?.edit()?.apply {
-                putString("firestore_counters_date", todayDateStr)
-                putLong("firestore_reads_count", 0L)
-                putLong("firestore_writes_count", 0L)
+                putString("${projectId}_firestore_counters_date", todayDateStr)
+                putLong("${projectId}_firestore_reads_count", 0L)
+                putLong("${projectId}_firestore_writes_count", 0L)
                 apply()
             }
         }
     }
 
     fun resetFirestoreCounters() {
+        val projectId = _activeTenantConfig.value.projectId
         _firestoreReadsCount.value = 0L
         _firestoreWritesCount.value = 0L
         lastSyncedReads = 0L
         lastSyncedWrites = 0L
-        prefs?.edit()?.putLong("firestore_reads_count", 0L)?.putLong("firestore_writes_count", 0L)?.apply()
+        prefs?.edit()?.putLong("${projectId}_firestore_reads_count", 0L)?.putLong("${projectId}_firestore_writes_count", 0L)?.apply()
 
         val edId = _activeEditionId.value
         val user = _currentJuryMember.value
@@ -349,6 +356,19 @@ class CampViewModel : ViewModel() {
     }
 
     init {
+        // Init happens in bindToActiveTenant
+    }
+
+    fun bindToActiveTenant(context: Context) {
+        try { auth.removeAuthStateListener(authStateListener) } catch (_: Exception) {}
+        
+        val config = com.scoutingnvf.gertiept.data.FirebaseTenantManager.getActiveConfig(context)
+        _activeTenantConfig.value = config
+        
+        activeApp = com.scoutingnvf.gertiept.data.FirebaseTenantManager.getActiveApp(context)
+        auth = com.scoutingnvf.gertiept.data.FirebaseTenantManager.getAuth(context)
+        db = com.scoutingnvf.gertiept.data.FirebaseTenantManager.getFirestore(context)
+        
         try {
             val settings = FirebaseFirestoreSettings.Builder()
                 .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
@@ -366,6 +386,8 @@ class CampViewModel : ViewModel() {
     }
 
     fun initSessionPersistence(context: Context) {
+        bindToActiveTenant(context)
+        
         prefs = context.getSharedPreferences("gertie_session", Context.MODE_PRIVATE)
         // Verwijder verouderde sessiesleutels uit SharedPreferences (voorkomt lokale privilege-escalatie)
         prefs?.edit()?.apply {
@@ -376,18 +398,19 @@ class CampViewModel : ViewModel() {
             apply()
         }
 
-        val savedEditionId = prefs?.getString("active_edition_id", null)
+        val projectId = _activeTenantConfig.value.projectId
+        val savedEditionId = prefs?.getString("${projectId}_active_edition_id", null)
         if (!savedEditionId.isNullOrBlank()) {
             userSelectedEditionId = savedEditionId
             _activeEditionId.value = savedEditionId
         }
 
-        _auditNotificationsEnabled.value = prefs?.getBoolean("audit_notifications_enabled", true) ?: true
-        _auditLoggingEnabled.value = prefs?.getBoolean("audit_logging_enabled", true) ?: true
+        _auditNotificationsEnabled.value = prefs?.getBoolean("${projectId}_audit_notifications_enabled", true) ?: true
+        _auditLoggingEnabled.value = prefs?.getBoolean("${projectId}_audit_logging_enabled", true) ?: true
 
         checkAndResetDailyCounters()
-        _firestoreReadsCount.value = prefs?.getLong("firestore_reads_count", 0L) ?: 0L
-        _firestoreWritesCount.value = prefs?.getLong("firestore_writes_count", 0L) ?: 0L
+        _firestoreReadsCount.value = prefs?.getLong("${projectId}_firestore_reads_count", 0L) ?: 0L
+        _firestoreWritesCount.value = prefs?.getLong("${projectId}_firestore_writes_count", 0L) ?: 0L
     }
 
     private fun clearAllDataAndListeners() {
@@ -425,20 +448,38 @@ class CampViewModel : ViewModel() {
         if (firebaseUser == null) {
             clearAllDataAndListeners()
             _authUiState.value = AuthUiState.SignedOut
+            _canClaimAsMasterAdmin.value = false
+            _masterAdminUids.value = emptySet()
             return
         }
 
         val email = firebaseUser.email?.trim().orEmpty()
-        val isBootstrap = email.lowercase() in bootstrapAdminEmails
 
-        // Bootstrap-admins MOETEN geverifieerd e-mailadres hebben voor firestore.rules
-        if (isBootstrap && !firebaseUser.isEmailVerified) {
+        if (!firebaseUser.isEmailVerified) {
             clearEditionAndGlobalListenersOnly()
             _authUiState.value = AuthUiState.NeedsEmailVerification(email)
             return
         }
 
-        attachUserProfileListener(firebaseUser, isBootstrap)
+        // Lees eigenaar (master-admin) document in systemConfig/owner
+        db.collection("systemConfig").document("owner").get()
+            .addOnSuccessListener { doc ->
+                if (!doc.exists()) {
+                    // Er is nog geen eigenaar, geef de eerste geverifieerde gebruiker de kans
+                    _masterAdminUids.value = emptySet()
+                    _canClaimAsMasterAdmin.value = true
+                } else {
+                    _canClaimAsMasterAdmin.value = false
+                    val uids = doc.get("masterAdminUids") as? List<String> ?: emptyList()
+                    _masterAdminUids.value = uids.toSet()
+                }
+                
+                attachUserProfileListener(firebaseUser)
+            }
+            .addOnFailureListener {
+                // Kon systemConfig/owner niet lezen, val terug naar profiel (offline cache/rules restrictie)
+                attachUserProfileListener(firebaseUser)
+            }
     }
 
     private fun clearEditionAndGlobalListenersOnly() {
@@ -456,13 +497,15 @@ class CampViewModel : ViewModel() {
         lastSubcollectionPermissionKey = null
     }
 
-    private fun attachUserProfileListener(firebaseUser: FirebaseUser, isBootstrap: Boolean) {
+    private fun attachUserProfileListener(firebaseUser: FirebaseUser) {
         currentUserDocListener?.remove()
         val uid = firebaseUser.uid
         val email = firebaseUser.email?.trim().orEmpty()
 
         currentUserDocListener = db.collection("users").document(uid)
             .addSnapshotListener { snapshot, error ->
+                val isMasterAdmin = uid in _masterAdminUids.value
+                
                 if (error != null) {
                     if (!firebaseUser.isEmailVerified) {
                         _authUiState.value = AuthUiState.NeedsEmailVerification(email)
@@ -471,13 +514,13 @@ class CampViewModel : ViewModel() {
                             id = uid,
                             name = firebaseUser.displayName?.takeIf { it.isNotBlank() } ?: email.substringBefore("@"),
                             email = email,
-                            role = if (isBootstrap) "OrganisatieTeam" else "Handjes",
-                            isAdmin = isBootstrap,
-                            isJury = isBootstrap,
-                            approved = isBootstrap,
-                            avatarColorHex = getTeamColorHex(if (isBootstrap) "OrganisatieTeam" else "Handjes")
+                            role = if (isMasterAdmin) "OrganisatieTeam" else "Handjes",
+                            isAdmin = isMasterAdmin,
+                            isJury = isMasterAdmin,
+                            approved = isMasterAdmin,
+                            avatarColorHex = getTeamColorHex(if (isMasterAdmin) "OrganisatieTeam" else "Handjes")
                         )
-                        if (isBootstrap) {
+                        if (isMasterAdmin) {
                             _currentJuryMember.value = fallbackProfile
                             _authUiState.value = AuthUiState.Authenticated(fallbackProfile)
                             startRealtimeSync(isAdmin = true)
@@ -496,28 +539,6 @@ class CampViewModel : ViewModel() {
                 }
 
                 if (snapshot == null || !snapshot.exists()) {
-                    if (isBootstrap && firebaseUser.isEmailVerified) {
-                        val bootstrapProfile = JuryMember(
-                            id = uid,
-                            name = firebaseUser.displayName?.takeIf { it.isNotBlank() } ?: "OrganisatieTeam",
-                            email = email,
-                            role = "OrganisatieTeam",
-                            isAdmin = true,
-                            isJury = true,
-                            approved = true,
-                            avatarColorHex = getTeamColorHex("OrganisatieTeam")
-                        )
-                        db.collection("users").document(uid).set(bootstrapProfile)
-                        incrementWrites(1)
-                        _currentJuryMember.value = bootstrapProfile
-                        _authUiState.value = AuthUiState.Authenticated(bootstrapProfile)
-                        startRealtimeSync(isAdmin = true)
-                        if (hasReceivedEditionsSnapshot && hasReceivedActiveEditionConfig && _activeEditionId.value.isNotBlank()) {
-                            listenToActiveEditionSubcollections(_activeEditionId.value)
-                        }
-                        return@addSnapshotListener
-                    }
-
                     if (!firebaseUser.isEmailVerified) {
                         _authUiState.value = AuthUiState.NeedsEmailVerification(email)
                     } else {
@@ -531,8 +552,10 @@ class CampViewModel : ViewModel() {
                             approved = false,
                             avatarColorHex = getTeamColorHex("Handjes")
                         )
-                        db.collection("users").document(uid).set(pendingProfile)
-                        incrementWrites(1)
+                        if (!isMasterAdmin) {
+                            db.collection("users").document(uid).set(pendingProfile)
+                            incrementWrites(1)
+                        }
                         _authUiState.value = AuthUiState.PendingApproval(pendingProfile)
                     }
                     return@addSnapshotListener
@@ -540,8 +563,8 @@ class CampViewModel : ViewModel() {
 
                 val profile = snapshot.toObject(JuryMember::class.java)?.copy(id = uid) ?: return@addSnapshotListener
 
-                // Zorg dat geverifieerde bootstrap-admins altijd admin & approved blijven
-                if (isBootstrap && firebaseUser.isEmailVerified && (!profile.isAdmin || !profile.approved)) {
+                // Zorg dat master-admins altijd admin & approved blijven
+                if (isMasterAdmin && (!profile.isAdmin || !profile.approved)) {
                     val upgraded = profile.copy(
                         email = email,
                         role = "OrganisatieTeam",
@@ -568,7 +591,7 @@ class CampViewModel : ViewModel() {
                     return@addSnapshotListener
                 }
 
-                if (!profile.approved && !(isBootstrap && firebaseUser.isEmailVerified)) {
+                if (!profile.approved) {
                     clearEditionAndGlobalListenersOnly()
                     _currentJuryMember.value = null
                     _authUiState.value = AuthUiState.PendingApproval(profile)
@@ -684,15 +707,16 @@ class CampViewModel : ViewModel() {
         val list = _campEditions.value
         if (list.isEmpty()) return
 
+        val projectId = _activeTenantConfig.value.projectId
         val preferredId = globalConfiguredEditionId
             ?: userSelectedEditionId
-            ?: prefs?.getString("active_edition_id", null)
+            ?: prefs?.getString("${projectId}_active_edition_id", null)
             ?: _activeEditionId.value
 
         val targetId = if (list.any { it.id == preferredId }) preferredId else list.first().id
 
         if (globalConfiguredEditionId != null && globalConfiguredEditionId == targetId) {
-            prefs?.edit()?.putString("active_edition_id", targetId)?.apply()
+            prefs?.edit()?.putString("${projectId}_active_edition_id", targetId)?.apply()
         }
 
         if (_activeEditionId.value != targetId || activeEditionListeners.isEmpty()) {
@@ -986,7 +1010,8 @@ class CampViewModel : ViewModel() {
         val edition = _campEditions.value.find { it.id == editionId } ?: return
         userSelectedEditionId = editionId
         _activeEditionId.value = editionId
-        prefs?.edit()?.putString("active_edition_id", editionId)?.apply()
+        val projectId = _activeTenantConfig.value.projectId
+        prefs?.edit()?.putString("${projectId}_active_edition_id", editionId)?.apply()
 
         // Sla actief kamp op in Firestore systemConfig voor wereldwijde sync tussen alle telefoons
         try {
@@ -1186,7 +1211,7 @@ class CampViewModel : ViewModel() {
                 fbUser.sendEmailVerification()
 
                 val safeRole = requestedRole.trim().ifBlank { "Handjes" }
-                val isBootstrap = cleanEmail.lowercase() in bootstrapAdminEmails
+                val isBootstrap = fbUser.uid in _masterAdminUids.value
 
                 // Altijd aanmaken zonder rechten; beheerder kent definitieve rol & goedkeuring toe
                 val newUser = JuryMember(
@@ -1383,7 +1408,7 @@ class CampViewModel : ViewModel() {
         val computedIsJury = userRole.contains("Jury", ignoreCase = true) || userRole.contains("Organisatie", ignoreCase = true) || computedIsAdmin || isJury
 
         val secondaryName = "UserCreator_${System.currentTimeMillis()}"
-        val secondaryApp = FirebaseApp.initializeApp(context, FirebaseApp.getInstance().options, secondaryName)
+        val secondaryApp = FirebaseApp.initializeApp(context, activeApp.options, secondaryName)
         val secondaryAuth = FirebaseAuth.getInstance(secondaryApp)
         val tempPassword = java.util.UUID.randomUUID().toString() + "Aa1!"
 
@@ -1426,8 +1451,8 @@ class CampViewModel : ViewModel() {
     }
 
     fun approveUser(user: JuryMember, approved: Boolean = true) {
-        val isBootstrap = user.email.trim().lowercase() in bootstrapAdminEmails
-        if (isBootstrap && !approved) return
+        val isMaster = user.id in _masterAdminUids.value
+        if (isMaster && !approved) return
 
         val updated = user.copy(approved = approved)
         _users.update { list -> list.map { if (it.id == updated.id) updated else it } }
@@ -1458,7 +1483,7 @@ class CampViewModel : ViewModel() {
     fun updateUser(updatedUser: JuryMember): Result<Unit> {
         val existing = _users.value.find { it.id == updatedUser.id }
         if (existing != null && existing.isAdmin && !updatedUser.isAdmin) {
-            if (existing.email.trim().lowercase() in bootstrapAdminEmails) {
+            if (existing.id in _masterAdminUids.value) {
                 return Result.failure(IllegalArgumentException("De beheerderstatus van een hoofd-admin (${existing.email}) kan niet ingetrokken worden."))
             }
             val adminCount = _users.value.count { it.isAdmin }
@@ -1486,7 +1511,7 @@ class CampViewModel : ViewModel() {
             return false
         }
         val targetUser = _users.value.find { it.id == userId } ?: return false
-        if (targetUser.email.trim().lowercase() in bootstrapAdminEmails) {
+        if (targetUser.id in _masterAdminUids.value) {
             return false
         }
         if (targetUser.isAdmin && _users.value.count { it.isAdmin } <= 1) {
@@ -1995,13 +2020,15 @@ class CampViewModel : ViewModel() {
     }
 
     fun toggleAuditNotifications(enabled: Boolean) {
+        val projectId = _activeTenantConfig.value.projectId
         _auditNotificationsEnabled.value = enabled
-        prefs?.edit()?.putBoolean("audit_notifications_enabled", enabled)?.apply()
+        prefs?.edit()?.putBoolean("${projectId}_audit_notifications_enabled", enabled)?.apply()
     }
 
     fun toggleAuditLogging(enabled: Boolean) {
+        val projectId = _activeTenantConfig.value.projectId
         _auditLoggingEnabled.value = enabled
-        prefs?.edit()?.putBoolean("audit_logging_enabled", enabled)?.apply()
+        prefs?.edit()?.putBoolean("${projectId}_audit_logging_enabled", enabled)?.apply()
     }
 
     fun clearAuditLogs() {
@@ -2132,5 +2159,52 @@ class CampViewModel : ViewModel() {
             auth.removeAuthStateListener(authStateListener)
         } catch (_: Exception) {}
         clearAllDataAndListeners()
+    }
+
+    fun switchTenant(context: Context, newConfig: com.scoutingnvf.gertiept.data.FirebaseTenantConfig?) {
+        com.scoutingnvf.gertiept.data.FirebaseTenantManager.saveConfig(context, newConfig)
+        clearAllDataAndListeners()
+        bindToActiveTenant(context)
+    }
+
+    fun claimProjectAsMasterAdmin() {
+        val user = auth.currentUser ?: return
+        if (!user.isEmailVerified) return
+
+        val uid = user.uid
+        val email = user.email?.trim().orEmpty()
+        
+        val ownerData = mapOf(
+            "masterAdminUids" to listOf(uid),
+            "claimedAt" to System.currentTimeMillis(),
+            "organizationName" to (_activeTenantConfig.value.name.takeIf { it.isNotBlank() } ?: _activeTenantConfig.value.projectId)
+        )
+
+        db.collection("systemConfig").document("owner").set(ownerData)
+            .addOnSuccessListener {
+                incrementWrites(1)
+                
+                val profile = JuryMember(
+                    id = uid,
+                    name = user.displayName?.takeIf { it.isNotBlank() } ?: email.substringBefore("@"),
+                    email = email,
+                    role = "OrganisatieTeam",
+                    isAdmin = true,
+                    isJury = true,
+                    approved = true,
+                    avatarColorHex = getTeamColorHex("OrganisatieTeam")
+                )
+                
+                db.collection("users").document(uid).set(profile)
+                    .addOnSuccessListener {
+                        incrementWrites(1)
+                        _masterAdminUids.value = setOf(uid)
+                        _canClaimAsMasterAdmin.value = false
+                        
+                        _currentJuryMember.value = profile
+                        _authUiState.value = AuthUiState.Authenticated(profile)
+                        startRealtimeSync(isAdmin = true)
+                    }
+            }
     }
 }
