@@ -217,14 +217,66 @@ function renderLeaderboard(wrapper) {
     }
 
     html += `<div class="card-grid">`;
+    const categories = [...new Set(aspects.map(a => a.category).filter(Boolean))];
+    const weights = getCompleteCategoryWeights();
+
     ranked.forEach((item, idx) => {
-        html += `
-            <div class="card card-clickable" onclick="openPatrolModal(${JSON.stringify(item.patrol.id).replace(/"/g, '&quot;')})" style="display:flex; justify-content:space-between; align-items:center;">
-                <div>
-                    <b style="font-size:16px;">#${idx + 1} ${escapeHtml(item.patrol.name)}</b>
-                    <div style="font-size:13px; color:#666;">${escapeHtml(item.patrol.scoutingGroup || '')}</div>
+        let categoriesHtml = ``;
+        categories.forEach(cat => {
+            const catAspects = aspects.filter(a => (a.category || "").toLowerCase() === cat.toLowerCase());
+            const catTotalCount = catAspects.length;
+
+            const catScoredCount = catAspects.filter(a => {
+                const s = getScoreForWeb(item.patrol.id, a.id);
+                return s && s.points !== undefined;
+            }).length;
+
+            const catRawEarned = catAspects.reduce((sum, a) => {
+                const s = getScoreForWeb(item.patrol.id, a.id);
+                return sum + (s ? (s.points || 0) : 0);
+            }, 0);
+            const catRawMax = catAspects.reduce((sum, a) => sum + (a.maxPoints || 0), 0);
+
+            const wObj = weights.find(w => w.categoryName.toLowerCase() === cat.toLowerCase());
+            const catPercentage = wObj ? wObj.percentage : 10;
+            const catWeightedMax = (catPercentage / 100.0) * 1337.0;
+            const catWeightedEarned = catRawMax > 0 ? (catRawEarned / catRawMax) * catWeightedMax : 0;
+            const catFraction = catRawMax > 0 ? Math.min(1, catRawEarned / catRawMax) : 0;
+
+            categoriesHtml += `
+                <div style="background:#f5f5f5; padding:8px; border-radius:8px; margin-top:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <div>
+                            <b style="font-size:14px;">${escapeHtml(cat)}</b>
+                            <span style="font-size:11px; color:#666; margin-left:4px;">(${catScoredCount}/${catTotalCount} vrg)</span>
+                        </div>
+                        <b style="font-size:13px; color:#2E7D32;">${catWeightedEarned.toFixed(1)} / ${catWeightedMax.toFixed(1)} ptn (${Math.round(catFraction * 100)}%)</b>
+                    </div>
+                    <div style="background:#e0e0e0; height:4px; border-radius:2px; margin-top:4px; width:100%; overflow:hidden;">
+                        <div style="background:#2E7D32; height:100%; width:${catFraction * 100}%;"></div>
+                    </div>
                 </div>
-                <b style="font-size:20px; color:#1565C0;">${escapeHtml(item.points)} ptn</b>
+            `;
+        });
+
+        const toggleId = "details_" + item.patrol.id;
+
+        html += `
+            <div class="card card-clickable" onclick="document.getElementById('${toggleId}').style.display = document.getElementById('${toggleId}').style.display === 'none' ? 'block' : 'none'">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <div>
+                        <b style="font-size:16px;">#${idx + 1} ${escapeHtml(item.patrol.name)}</b>
+                        <div style="font-size:13px; color:#666;">${escapeHtml(item.patrol.scoutingGroup || '')}</div>
+                    </div>
+                    <div style="text-align:right;">
+                        <b style="font-size:20px; color:#1565C0;">${escapeHtml(item.points)} ptn</b>
+                        <div style="font-size:12px; color:#666; margin-top:2px;">Bekijk details ▼</div>
+                    </div>
+                </div>
+                <div id="${toggleId}" style="display:none; margin-top:12px; border-top:1px solid #eee; padding-top:8px;">
+                    <div style="font-size:12px; font-weight:bold; color:#1565C0; margin-bottom:8px;">Samenvatting per Hoofdonderdeel:</div>
+                    ${categoriesHtml}
+                </div>
             </div>
         `;
     });
