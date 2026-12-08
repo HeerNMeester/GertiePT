@@ -710,7 +710,22 @@ function renderAdmin(wrapper) {
     } else if (adminSubTab === 'users') {
         const pendingUsers = users.filter(u => !u.approved);
         const approvedUsers = users.filter(u => u.approved);
+
+        const base64Config = btoa(JSON.stringify(activeTenantConfig));
+        const connectUrl = window.location.protocol + "//" + window.location.host + window.location.pathname + "?connect=" + base64Config;
+
         html += `
+            <div class="card card-blue" style="margin-bottom:16px;">
+                <h3 style="margin-top:0; color:#1565C0;">🔗 Omgeving Delen</h3>
+                <p style="font-size:13px; margin-bottom:8px;">Deel deze koppeling met jouw staf of juryleden zodat ze in deze omgeving ('${escapeHtml(activeTenantConfig.name || activeTenantConfig.projectId)}') inloggen:</p>
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <input type="text" readonly value="${escapeHtml(connectUrl)}" class="text-input" style="margin:0; flex:1; font-size:12px; font-family:monospace; background:rgba(255,255,255,0.7);" id="connectUrlInput">
+                    <button class="btn-primary" style="width:auto; padding:10px;" onclick="navigator.clipboard.writeText(document.getElementById('connectUrlInput').value).then(() => alert('Koppel-link gekopieerd!'))">
+                        <span class="material-icons" style="font-size:18px;">content_copy</span>
+                    </button>
+                </div>
+            </div>
+
             <div class="card" style="margin-bottom:16px;">
                 <h3 style="margin-top:0;">Nieuwe Gebruiker Toevoegen</h3>
                 <input id="newUserName" type="text" placeholder="Naam medewerker..." class="text-input" style="padding:10px; margin-bottom:8px;">
@@ -725,7 +740,7 @@ function renderAdmin(wrapper) {
                 <h3 style="color:#E65100;">⏳ Wachten op goedkeuring (${pendingUsers.length})</h3>
                 <div class="card-grid" style="margin-bottom:16px;">
                     ${pendingUsers.map(u => {
-                        const isBootstrap = BOOTSTRAP_ADMIN_EMAILS.includes((u.email || '').trim().toLowerCase());
+                        const isMaster = masterAdminUids.includes(u.id);
                         return `
                         <div class="card" style="border-left:4px solid #E65100;">
                             <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -737,7 +752,7 @@ function renderAdmin(wrapper) {
                             </div>
                             <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
                                 <button class="btn-primary" style="width:auto; padding:6px 12px; font-size:12px;" onclick="adminApproveUser('${escapeHtml(u.id)}', true)">✓ Goedkeuren</button>
-                                ${!isBootstrap && u.id !== currentUser.id ? `<button class="btn-outlined" style="padding:6px 12px; font-size:12px; border-color:#C62828; color:#C62828;" onclick="adminDeleteUser('${escapeHtml(u.id)}')">Weigeren</button>` : ''}
+                                ${!isMaster && u.id !== currentUser.id ? `<button class="btn-outlined" style="padding:6px 12px; font-size:12px; border-color:#C62828; color:#C62828;" onclick="adminDeleteUser('${escapeHtml(u.id)}')">Weigeren</button>` : ''}
                             </div>
                         </div>`;
                     }).join('')}
@@ -747,7 +762,7 @@ function renderAdmin(wrapper) {
             <h3>Goedgekeurde Gebruikers (${approvedUsers.length})</h3>
             <div class="card-grid">
                 ${approvedUsers.map(u => {
-                    const isBootstrap = BOOTSTRAP_ADMIN_EMAILS.includes((u.email || '').trim().toLowerCase());
+                    const isMaster = masterAdminUids.includes(u.id);
                     return `
                     <div class="card">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -757,12 +772,12 @@ function renderAdmin(wrapper) {
                             </div>
                             <div style="display:flex; gap:4px; align-items:center;">
                                 <span class="badge" style="background:#E3F2FD; color:#1565C0;">${escapeHtml(u.role)}</span>
-                                ${u.isAdmin ? `<span class="badge badge-warning">${isBootstrap ? 'Hoofd-admin' : 'Admin'}</span>` : ''}
+                                ${u.isAdmin ? `<span class="badge badge-warning">${isMaster ? 'Hoofd-admin' : 'Admin'}</span>` : ''}
                             </div>
                         </div>
                         <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
                             ${u.email ? `<button class="btn-outlined" style="padding:4px 8px; font-size:11px;" onclick="adminSendPasswordReset(${JSON.stringify(u.email).replace(/"/g, '&quot;')})">Wachtwoord-reset</button>` : ''}
-                            ${!isBootstrap && u.id !== currentUser.id ? `<button class="btn-outlined" style="padding:4px 8px; font-size:11px; border-color:#C62828; color:#C62828;" onclick="adminDeleteUser('${escapeHtml(u.id)}')">Verwijderen</button>` : ''}
+                            ${!isMaster && u.id !== currentUser.id ? `<button class="btn-outlined" style="padding:4px 8px; font-size:11px; border-color:#C62828; color:#C62828;" onclick="adminDeleteUser('${escapeHtml(u.id)}')">Verwijderen</button>` : ''}
                         </div>
                     </div>`;
                 }).join('')}

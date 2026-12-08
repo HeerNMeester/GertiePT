@@ -6,25 +6,44 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isBootstrapAdmin() {
+    function isOwner() {
       return isAuthenticated()
-        && (request.auth.token.email == "rsw@scoutingnvf.nl" || request.auth.token.email == "secretaris@scoutingnvf.nl")
-        && request.auth.token.email_verified == true;
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/systemConfig/owner)
+        && request.auth.uid in get(/databases/$(database)/documents/systemConfig/owner).data.masterAdminUids;
     }
 
     function isApprovedUser() {
-      return isBootstrapAdmin()
+      return isOwner()
         || (isAuthenticated()
             && exists(/databases/$(database)/documents/users/$(request.auth.uid))
             && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approved == true);
     }
 
     function isAdmin() {
-      return isBootstrapAdmin()
+      return isOwner()
         || (isAuthenticated()
             && exists(/databases/$(database)/documents/users/$(request.auth.uid))
             && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approved == true
             && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true);
+    }
+
+    // --- EENMALIGE PROJECT-CLAIM (Hoofd-admin) ---
+    match /systemConfig/owner {
+      // Iedere ingelogde gebruiker mag checken of het project al geclaimd is
+      allow read: if isAuthenticated();
+      // Mag slechts 1x worden aangemaakt door een geverifieerde gebruiker met zichzelf als enige owner
+      allow create: if isAuthenticated()
+        && request.auth.token.email_verified == true
+        && !exists(/databases/$(database)/documents/systemConfig/owner)
+        && request.resource.data.masterAdminUids is list
+        && request.resource.data.masterAdminUids.size() == 1
+        && request.resource.data.masterAdminUids[0] == request.auth.uid;
+      // Alleen bestaande hoofd-admins mogen een tweede hoofd-admin toevoegen (minimaal 1 verplicht)
+      allow update: if isOwner()
+        && request.resource.data.masterAdminUids is list
+        && request.resource.data.masterAdminUids.size() >= 1;
+      allow delete: if false;
     }
 
     // --- USERS ---
@@ -37,8 +56,16 @@ service cloud.firestore {
         && request.resource.data.isAdmin == false
         && request.resource.data.isJury == false
       );
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      // Gewone admins mogen geen hoofd-admin aanpassen of verwijderen
+      allow update: if isAdmin() && (
+        !(exists(/databases/$(database)/documents/systemConfig/owner)
+          && userId in get(/databases/$(database)/documents/systemConfig/owner).data.masterAdminUids)
+        || isOwner()
+      );
+      allow delete: if isAdmin() && !(
+        exists(/databases/$(database)/documents/systemConfig/owner)
+        && userId in get(/databases/$(database)/documents/systemConfig/owner).data.masterAdminUids
+      );
     }
 
     // --- SYSTEM CONFIG ---

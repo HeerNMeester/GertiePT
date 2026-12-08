@@ -1,17 +1,59 @@
 // Firebase Initialization & Global Constants/State
 
-const firebaseConfig = {
+const DEFAULT_FIREBASE_CONFIG = {
+    name: "Scouting NVF (Standaard)",
     apiKey: "AIzaSyDSJwl0eHfUnt5SYhJx5Or7sjdiSVfHNnA",
     authDomain: "gertie-rswnvf.firebaseapp.com",
     projectId: "gertie-rswnvf",
-    storageBucket: "gertie-rswnvf.firebasestorage.app"
+    storageBucket: "gertie-rswnvf.firebasestorage.app",
+    appId: "1:726091366476:web:d80bf555996cc6856df4e9" // Optional for web, but good to have
 };
+
+function resolveActiveFirebaseConfig() {
+    try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const connectParam = urlParams.get('connect');
+        if (connectParam) {
+            const decodedJson = atob(connectParam);
+            const parsedConfig = JSON.parse(decodedJson);
+            if (parsedConfig && parsedConfig.projectId && parsedConfig.apiKey) {
+                localStorage.setItem('gertie_firebase_config', JSON.stringify(parsedConfig));
+                // Remove ?connect= from URL to clean it up
+                const newUrl = window.location.protocol + "//" + window.location.host + window.location.pathname;
+                window.history.replaceState({path:newUrl}, '', newUrl);
+                return parsedConfig;
+            }
+        }
+
+        const storedConfig = localStorage.getItem('gertie_firebase_config');
+        if (storedConfig) {
+            const parsed = JSON.parse(storedConfig);
+            if (parsed && parsed.projectId) return parsed;
+        }
+    } catch (e) {
+        console.error("Fout bij inladen Firebase config:", e);
+    }
+
+    return DEFAULT_FIREBASE_CONFIG;
+}
+
+const activeTenantConfig = resolveActiveFirebaseConfig();
+const firebaseConfig = {
+    apiKey: activeTenantConfig.apiKey,
+    authDomain: activeTenantConfig.authDomain,
+    projectId: activeTenantConfig.projectId,
+    storageBucket: activeTenantConfig.storageBucket || `${activeTenantConfig.projectId}.firebasestorage.app`,
+    appId: activeTenantConfig.appId || ""
+};
+
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
 const auth = firebase.auth();
 
-const BOOTSTRAP_ADMIN_EMAILS = ['rsw@scoutingnvf.nl', 'secretaris@scoutingnvf.nl'];
+let masterAdminUids = [];
+let projectHasOwner = true;
+
 const TEAM_ROLES = [
     'OrganisatieTeam',
     'Spelteam',

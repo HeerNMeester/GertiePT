@@ -848,7 +848,7 @@ function adminApproveUser(userId, approved) {
 function adminDeleteUser(userId) {
     const target = users.find(u => u.id === userId);
     if (!target) return;
-    if (BOOTSTRAP_ADMIN_EMAILS.includes((target.email || '').trim().toLowerCase())) {
+    if (masterAdminUids.includes(target.id)) {
         return alert("Hoofd-admin kan niet worden verwijderd.");
     }
     if (!confirm(`Account van ${target.name} verwijderen uit de gebruikerslijst?`)) return;
@@ -1070,6 +1070,17 @@ function render() {
             renderTopNav();
             const uName = escapeHtml(currentUser ? currentUser.name : '');
             const uEmail = escapeHtml(currentUser ? currentUser.email : (firebaseUser ? firebaseUser.email : ''));
+
+            const claimHtml = (!projectHasOwner && firebaseUser && firebaseUser.emailVerified) ? `
+                <div style="margin-top: 16px; padding: 12px; border-radius: 8px; background: #E8F5E9; border: 1px solid #C8E6C9;">
+                    <b style="color:#2E7D32; font-size: 14px;">Dit is een nieuwe, lege omgeving.</b>
+                    <p style="color:#1B5E20; font-size: 12px; margin: 6px 0 10px 0;">Omdat jij de eerste bent die zich registreert met een geverifieerd e-mailadres, kun je jezelf activeren als Hoofd-admin.</p>
+                    <button class="btn-primary" style="width:100%; background:#2E7D32;" ${authBusy ? 'disabled' : ''} onclick="claimProjectAsOwnerWeb()">
+                        <span class="material-icons">admin_panel_settings</span> Activeer mij als Hoofd-admin
+                    </button>
+                </div>
+            ` : '';
+
             container.innerHTML = `
                 <div class="login-box card">
                     <span class="material-icons" style="font-size:48px; color:#E65100;">hourglass_top</span>
@@ -1081,6 +1092,7 @@ function render() {
                     <button class="btn-primary" ${authBusy ? 'disabled' : ''} onclick="refreshAuthStatusWeb()">
                         <span class="material-icons">refresh</span> Status vernieuwen
                     </button>
+                    ${claimHtml}
                     <button class="btn-outlined" style="width:100%; justify-content:center; margin-top:10px; border-color:#C62828; color:#C62828;" onclick="logout()">
                         Uitloggen
                     </button>
@@ -1128,6 +1140,14 @@ function render() {
                             <span class="material-icons">person_add</span> ${authBusy ? 'Bezig...' : 'Account aanvragen'}
                         </button>
                     `}
+
+                    <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #eee;">
+                        <div style="font-size: 11px; color: #666; margin-bottom: 8px;">Huidige Omgeving:</div>
+                        <div style="font-weight: bold; font-size: 13px; color: #1565C0; margin-bottom: 12px;">${escapeHtml(activeTenantConfig.name || activeTenantConfig.projectId)}</div>
+                        <button class="btn-outlined" style="width:100%; justify-content:center; font-size: 12px; padding: 6px;" onclick="promptSwitchEnvironment()">
+                            <span class="material-icons" style="font-size:16px;">swap_horiz</span> Ander Firebase koppelen
+                        </button>
+                    </div>
                 </div>
             `;
             return;
@@ -1186,14 +1206,15 @@ function handleFirebaseAuthChange(fbUser) {
         clearAllDataAndListeners();
         if (notifInterval) { clearInterval(notifInterval); notifInterval = null; }
         authState = 'signedOut';
+        projectHasOwner = true;
+        masterAdminUids = [];
         render();
         return;
     }
 
     const email = (fbUser.email || '').trim();
-    const isBootstrap = BOOTSTRAP_ADMIN_EMAILS.includes(email.toLowerCase());
 
-    if (isBootstrap && !fbUser.emailVerified) {
+    if (!fbUser.emailVerified) {
         clearGlobalAndEditionListeners();
         currentUser = null;
         authState = 'needsVerification';
@@ -1201,29 +1222,25 @@ function handleFirebaseAuthChange(fbUser) {
         return;
     }
 
-    if (userDocUnsub) { try { userDocUnsub(); } catch(e){} }
-    userDocUnsub = db.collection("users").doc(fbUser.uid).onSnapshot(doc => {
-        processWebDocRead(doc);
-        let profile = null;
+    // Controleer owner document
+    db.collection("systemConfig").doc("owner").get().then(ownerDoc => {
+        trackWebRead(1);
+        if (!ownerDoc.exists) {
+            projectHasOwner = false;
+            masterAdminUids = [];
+        } else {
+            projectHasOwner = true;
+            masterAdminUids = ownerDoc.data().masterAdminUids || [];
+        }
 
-        if (!doc.exists) {
-            if (isBootstrap && fbUser.emailVerified) {
-                profile = {
-                    id: fbUser.uid,
-                    name: fbUser.displayName || 'OrganisatieTeam',
-                    email: email,
-                    role: 'OrganisatieTeam',
-                    isAdmin: true,
-                    isJury: true,
-                    approved: true,
-                    avatarColorHex: getTeamColorHexNumber('OrganisatieTeam')
-                };
-                db.collection("users").doc(fbUser.uid).set(profile).catch(e => console.error(e));
-            } else if (!fbUser.emailVerified) {
-                authState = 'needsVerification';
-                render();
-                return;
-            } else {
+        if (userDocUnsub) { try { userDocUnsub(); } catch(e){} }
+        userDocUnsub = db.collection("users").doc(fbUser.uid).onSnapshot(doc => {
+            processWebDocRead(doc);
+            let profile = null;
+            const isMasterAdmin = masterAdminUids.includes(fbUser.uid);
+
+            if (!doc.exists) {
+                // Nieuw account, maak profiel aan (altijd unapproved)
                 profile = {
                     id: fbUser.uid,
                     name: fbUser.displayName || email.split('@')[0],
@@ -1234,78 +1251,101 @@ function handleFirebaseAuthChange(fbUser) {
                     approved: false,
                     avatarColorHex: getTeamColorHexNumber('Handjes')
                 };
-                db.collection("users").doc(fbUser.uid).set(profile).catch(e => console.error(e));
+                // Alleen aanmaken als het nog niet bestaat en we niet masteradmin worden direct (dat regelt claim)
+                if (!isMasterAdmin) {
+                    db.collection("users").doc(fbUser.uid).set(profile).catch(e => console.error(e));
+                }
+                currentUser = profile;
+                authState = 'pendingApproval';
+                render();
+                return;
+            } else {
+                profile = Object.assign({ id: fbUser.uid }, doc.data());
+            }
+
+            // Upgrade profiel als we master-admin zijn maar profiel nog niet is goedgekeurd of admin is
+            if (isMasterAdmin && (!profile.isAdmin || !profile.approved)) {
+                profile.isAdmin = true;
+                profile.isJury = true;
+                profile.approved = true;
+                profile.role = 'OrganisatieTeam';
+                db.collection("users").doc(fbUser.uid).set(profile, { merge: true }).catch(e => console.error(e));
+            }
+
+            if (!profile.approved && !isMasterAdmin) {
+                clearGlobalAndEditionListeners();
                 currentUser = profile;
                 authState = 'pendingApproval';
                 render();
                 return;
             }
-        } else {
-            profile = Object.assign({ id: fbUser.uid }, doc.data());
-        }
 
-        if (isBootstrap && fbUser.emailVerified && (!profile.isAdmin || !profile.approved)) {
-            profile.isAdmin = true;
-            profile.isJury = true;
-            profile.approved = true;
-            profile.role = 'OrganisatieTeam';
-            db.collection("users").doc(fbUser.uid).set(profile, { merge: true }).catch(e => console.error(e));
-        }
-
-        if (!fbUser.emailVerified && !profile.approved) {
-            clearGlobalAndEditionListeners();
-            currentUser = null;
-            authState = 'needsVerification';
-            render();
-            return;
-        }
-
-        if (!profile.approved && !(isBootstrap && fbUser.emailVerified)) {
-            clearGlobalAndEditionListeners();
             currentUser = profile;
-            authState = 'pendingApproval';
-            render();
-            return;
-        }
+            authState = 'authenticated';
+            authError = '';
+            authInfo = '';
 
-        currentUser = profile;
-        authState = 'authenticated';
-        authError = '';
-        authInfo = '';
-
-        startFirebaseListeners(!!profile.isAdmin);
-        if (!hasSetInitialTab) {
-            const perms = getUserPermission();
-            currentTab = (perms && perms.canViewJury) ? 'scoring' : 'program';
-            hasSetInitialTab = true;
-        }
-        startNotificationChecker();
-        render();
-    }, err => {
-        console.error("User doc snapshot error:", err);
-        if (!fbUser || !fbUser.emailVerified) {
-            authState = 'needsVerification';
-        } else {
-            if (isBootstrap && fbUser.emailVerified) {
-                currentUser = {
-                    id: fbUser.uid,
-                    name: fbUser.displayName || 'OrganisatieTeam',
-                    email: email,
-                    role: 'OrganisatieTeam',
-                    isAdmin: true,
-                    isJury: true,
-                    approved: true,
-                    avatarColorHex: getTeamColorHexNumber('OrganisatieTeam')
-                };
-                authState = 'authenticated';
-                startFirebaseListeners(true);
-            } else {
-                authError = 'Kan profiel niet laden: ' + err.message;
-                authState = 'signedOut';
+            startFirebaseListeners(!!profile.isAdmin);
+            if (!hasSetInitialTab) {
+                const perms = getUserPermission();
+                currentTab = (perms && perms.canViewJury) ? 'scoring' : 'program';
+                hasSetInitialTab = true;
             }
-        }
+            startNotificationChecker();
+            render();
+        }, err => {
+            console.error("User doc snapshot error:", err);
+            authError = 'Kan profiel niet laden: ' + err.message;
+            authState = 'signedOut';
+            render();
+        });
+
+    }).catch(err => {
+        console.error("Fout bij laden systemConfig/owner:", err);
+        authError = "Kan systeemconfiguratie niet laden.";
         render();
     });
+}
+
+function claimProjectAsOwnerWeb() {
+    if (!firebaseUser || !firebaseUser.emailVerified) return;
+    authBusy = true;
+    render();
+
+    const ownerData = {
+        masterAdminUids: [firebaseUser.uid],
+        claimedAt: Date.now(),
+        organizationName: activeTenantConfig.name || firebaseConfig.projectId
+    };
+
+    db.collection("systemConfig").doc("owner").set(ownerData)
+        .then(() => {
+            trackWebWrite(1);
+            const profile = {
+                id: firebaseUser.uid,
+                name: firebaseUser.displayName || (firebaseUser.email ? firebaseUser.email.split('@')[0] : 'OrganisatieTeam'),
+                email: firebaseUser.email || '',
+                role: 'OrganisatieTeam',
+                isAdmin: true,
+                isJury: true,
+                approved: true,
+                avatarColorHex: getTeamColorHexNumber('OrganisatieTeam')
+            };
+            return db.collection("users").doc(firebaseUser.uid).set(profile);
+        })
+        .then(() => {
+            trackWebWrite(1);
+            projectHasOwner = true;
+            masterAdminUids = [firebaseUser.uid];
+            authBusy = false;
+            // Dit triggert automatisch de onSnapshot en zet authState naar 'authenticated'
+        })
+        .catch(err => {
+            console.error("Fout bij claimen project:", err);
+            authBusy = false;
+            alert("Claimen mislukt: " + err.message);
+            render();
+        });
 }
 
 function startFirebaseListeners(isAdmin) {
@@ -1587,6 +1627,44 @@ function initApp() {
 
     if ("Notification" in window && Notification.permission !== "granted" && Notification.permission !== "denied") {
         try { Notification.requestPermission(); } catch(e){}
+    }
+}
+
+function promptSwitchEnvironment() {
+    const input = prompt("Plak hier de Koppel-link (?connect=...) of het Firebase config-object (JSON) om van omgeving te wisselen.\nLaat leeg en klik OK om terug te gaan naar de Standaard NVF-omgeving.");
+    if (input === null) return;
+
+    if (input.trim() === "") {
+        localStorage.removeItem('gertie_firebase_config');
+        auth.signOut().then(() => location.reload());
+        return;
+    }
+
+    try {
+        let parsed = null;
+        if (input.includes('?connect=')) {
+            const connectParam = new URLSearchParams(input.split('?')[1]).get('connect');
+            if (connectParam) {
+                parsed = JSON.parse(atob(connectParam));
+            }
+        } else {
+            // Probeer als ruwe JSON of JS object
+            const jsonStr = input.replace(/([a-zA-Z0-9_]+)\s*:/g, '"$1":').replace(/'/g, '"');
+            const match = jsonStr.match(/\{[^}]+\}/);
+            if (match) {
+                parsed = JSON.parse(match[0]);
+            }
+        }
+
+        if (parsed && parsed.projectId && parsed.apiKey) {
+            if (!parsed.name) parsed.name = parsed.projectId;
+            localStorage.setItem('gertie_firebase_config', JSON.stringify(parsed));
+            auth.signOut().then(() => location.reload());
+        } else {
+            alert("Ongeldige configuratie. Controleer de invoer.");
+        }
+    } catch (e) {
+        alert("Fout bij verwerken van de configuratie: " + e.message);
     }
 }
 
