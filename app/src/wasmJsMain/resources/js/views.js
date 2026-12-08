@@ -311,13 +311,13 @@ function renderKey(wrapper) {
             <tr>
                 <td style="text-align:left; font-weight:bold;">${escapeHtml(catName)}</td>
                 <td>${rawMax}</td>
-                <td style="font-weight:bold; color:#1565C0;">${sleutelFactor.toFixed(2)}</td>
+                <td class="txt-blue">${sleutelFactor.toFixed(2)}</td>
                 <td style="font-weight:bold;">${maxInclSleutel.toFixed(1)}</td>
-                <td style="font-weight:bold; color:#2E7D32;">${catPct.toFixed(1)}%</td>
+                <td class="txt-green">${catPct.toFixed(1)}%</td>
             </tr>
             ${isAdmin && isKeyEditing ? `
                 <tr>
-                    <td colspan="5" style="padding:4px 10px 12px 10px; border-bottom:1px solid #E0E0E0;">
+                    <td colspan="5" style="padding:4px 10px 12px 10px;" class="border-subtle">
                         <input type="range" min="0" max="50" step="0.5" value="${catPct}" style="width:100%;"
                             oninput="draftWeights[${JSON.stringify(catName).replace(/"/g, '&quot;')}] = parseFloat(this.value); render();">
                     </td>
@@ -330,10 +330,10 @@ function renderKey(wrapper) {
 
     let html = `
         <h2>🔑 Sleutel & Weging Template</h2>
-        <p style="color:#666; font-size:14px; margin-bottom:16px;">Wegingspercentages per categorie over maximaal 1337 punten${isAdmin ? '' : ' (Alleen-lezen)'}</p>
+        <p style="font-size:14px; margin-bottom:16px; opacity:0.7;">Wegingspercentages per categorie over maximaal 1337 punten${isAdmin ? '' : ' (Alleen-lezen)'}</p>
 
         <div class="card card-green" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-            <div style="font-size:13px; color:#1B5E20;">
+            <div style="font-size:13px;">
                 <b>Laatste herberekening:</b><br>${calculatedSummary.timestamp ? new Date(calculatedSummary.timestamp).toLocaleString('nl-NL') : 'Nog niet berekend'}
             </div>
             <div style="display:flex; gap:8px;">
@@ -365,12 +365,12 @@ function renderKey(wrapper) {
                 </thead>
                 <tbody>
                     ${tableRowsHtml}
-                    <tr style="background:#F5F5F5; font-weight:bold;">
+                    <tr class="sleutel-totaal-row">
                         <td style="text-align:left;">Totaal</td>
                         <td>${totalRawPoints}</td>
                         <td>—</td>
-                        <td style="color:#2E7D32;">1337</td>
-                        <td style="color:${isTotalValid ? '#2E7D32' : '#C62828'};">${totalPct.toFixed(0)}%</td>
+                        <td class="txt-green">1337</td>
+                        <td class="${isTotalValid ? 'txt-green' : 'txt-red'}">${totalPct.toFixed(0)}%</td>
                     </tr>
                 </tbody>
             </table>
@@ -576,7 +576,7 @@ function renderProgram(wrapper) {
                 ${prog.location ? `<div style="font-size:12px; color:#888; margin-top:6px;">📍 ${escapeHtml(prog.location)}</div>` : ''}
                 ${(prog.requiredTeams && prog.requiredTeams.length > 0) ? `
                     <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:8px;">
-                        ${prog.requiredTeams.map(t => `<span class="badge" style="${isMyTeam ? 'background:#E3F2FD; color:#1565C0; font-weight:bold;' : 'background:#F5F5F5; color:#666;'}">${isMyTeam ? '⭐ ' : ''}${escapeHtml(t)}</span>`).join('')}
+                        ${prog.requiredTeams.map(t => `<span class="badge ${isMyTeam ? 'badge-myteam' : 'badge-default'}">${isMyTeam ? '⭐ ' : ''}${escapeHtml(t)}</span>`).join('')}
                     </div>
                 ` : ''}
             </div>
