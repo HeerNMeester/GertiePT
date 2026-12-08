@@ -315,4 +315,5 @@ GERTIE-PT is gebouwd voor betrouwbaarheid onder zware omstandigheden op een kamp
 ## 14. To-Do lijstje
 * **Jury categorie** nog variabel maken
 * **Jurysleutel** nog variabel maken
+* **Medewerkersrollen** nog variabel maken
 * Testen.... :(
