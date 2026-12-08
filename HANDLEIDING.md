@@ -102,7 +102,7 @@ Bij het klikken op **"Alles Opslaan"** bundelt de app alle cijfers en notities v
 ## 5. Klassement & Sleutel/Weging
 
 ### 🏆 Klassement
-* Berekent de totaalstand op schaal van **1337 punten** (volgens de formule van de RSW).
+* Berekent de totaalstand op schaal van **[1337](https://en.wikipedia.org/wiki/Leet) punten** (volgens de formule van de RSW).
 * Inclusief top-3 **Kamppodium** (Goud, Zilver, Brons).
 * **Uitvouwbare Puntenlijst per Hoofdonderdeel:** Tik op een patrouille-kaart in het klassement (zowel in de Android-app als de Web-app) om de relatief behaalde punten en percentages per categorie (*Kampement*, *Hike*, *Maaltijd*, etc.) in te zien.
 * **Live Fallback:** Mocht de centrale samenvatting nog niet berekend zijn, dan rekent het klassement automatisch de actuele live-scores door.
@@ -187,7 +187,7 @@ In **Beheer ➔ Gebruikers** staat een kaart **"🔗 Omgeving Delen"**.
 Stel per rol (bijv. *Theaterteam*, *Kookstaf*, *Subkampleiding*) in welke schermen toegankelijk zijn. De app laadt uitsluitend de database-gegevens in waar de rol recht op heeft.
 
 ### 📜 Score Logboek (Audit)
-* Registreert alle score-herzieningen en wijzigingen (meer dan 15 minuten na eerste opslag) voor het OrganisatieTeam.
+* Registreert alle score-herzieningen en wijzigingen voor het OrganisatieTeam.
 
 ### 🔥 Firebase Request Teller
 Toont het netwerk- en quota-verbruik (ge-scoped per actieve Firebase-omgeving):
@@ -302,3 +302,8 @@ GERTIE-PT is gebouwd voor betrouwbaarheid onder zware omstandigheden op een kamp
 * **📦 Document Aggregatie:** Vaste gegevens (zoals het draaiboek of onderdelen) worden gebundeld verstuurd om netwerkverkeer te minimaliseren.
 * **🎯 Rol-Gefilterde Luisteraars:** Gebruikers laden alleen gegevens in waar hun rol om vraagt (bijv. Kookstaf laadt 0 juryscores in).
 * **🔄 Automatische Sync:** Zodra een telefoon weer bereik heeft via Wi-Fi of mobiel netwerk, worden bewaarde gegevens automatisch gesynchroniseerd met de centrale cloud.
+
+## 14. To-Do lijstje
+* **Jury categorie** nog variabel maken
+* **Jurysleutel** nog variabel maken
+* Testen.... :(
