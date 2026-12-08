@@ -1,11 +1,11 @@
 # GERTIE-PT — Gebruikers- & Beheerdershandleiding
-**Scout Camp Administration, Scoring, Diet & Schedule System (RSW / LSW)**
+**#RSW_NVF - Puntentelling Tool - Draaiboek - Subkamp en Kookstaf info - #RSW_NVF**
 
 ---
 
 ## 📖 Inhoudsopgave
 1. [Inleiding & Inloggen / Registreren](#1-inleiding--inloggen--registreren)
-2. [Bring Your Own Firebase (Eigen Omgeving Koppelen & Eerste Claim)](#2-bring-your-own-firebase-eigen-omgeving-koppelen--eerste-claim)
+2. [Omgeving Koppelen (Bring Your Own Firebase)](#2-omgeving-koppelen-bring-your-own-firebase)
 3. [Navigatie & Vormgeving](#3-navigatie--vormgeving)
 4. [Jurysysteem & Scoren](#4-jurysysteem--scoren)
 5. [Klassement & Sleutel/Weging](#5-klassement--sleutelweging)
@@ -21,7 +21,7 @@
 
 ## 1. Inleiding & Inloggen / Registreren
 
-**GERTIE-PT** is de overkoepelende Android- en Web-toepassing voor de administratie, jurering, maaltijdbesturing en draaiboekbewaking van Scouting Kampen (zoals de Regionale Scouting Wedstrijden - RSW en Landelijke Scouting Wedstrijden - LSW).
+**GERTIE-PT** is de overkoepelende Android- en Web-toepassing voor de administratie, jurering, maaltijdbesturing en draaiboekbewaking van Scouting Kampen (zoals de Regionale Scouting Wedstrijden - RSW).
 
 ### 🔑 Inloggen
 1. Open de app **GERTIE-PT** (op Android of via de webbrowser).
@@ -37,24 +37,14 @@
 
 ---
 
-## 2. Bring Your Own Firebase (Eigen Omgeving Koppelen & Eerste Claim)
+## 2. Omgeving Koppelen (Bring Your Own Firebase)
 
-GERTIE-PT ondersteunt **multitenancy op runtime**: elke scoutingregio of -groep kan dezelfde gehoste Web-app of gecompileerde Android-APK gebruiken met hun **eigen Firebase-omgeving** — zonder de broncode te hoeven aanpassen of opnieuw te compileren!
+GERTIE-PT ondersteunt het werken met verschillende kamp-omgevingen. Elke scoutingregio kan de app gebruiken met een eigen afgeschermde Firebase-database.
 
-### 🔄 Schakelen tussen Firebase Omgevingen
-Onderaan het inlogscherm (zowel op Web als op Android) staat een kaart met de **actieve omgeving** (standaard: *Scouting NVF*).
-* Tik op **"Ander Firebase koppelen"**.
-* Plak een **Koppel-link** (`?connect=...`) of de **JSON-configuratie** uit jouw eigen Firebase Console.
-* De app schakelt direct over naar jouw gekozen database. *(Laat de invoer leeg en klik OK om terug te gaan naar de Standaard NVF-omgeving).*
+* **Schakelen op het inlogscherm:** Tik onderaan het inlogscherm op **"Ander Firebase koppelen"** om een ontvangen Koppel-link of JSON-configuratie in te voeren.
+* **Koppelen via link:** Als een beheerder je een koppel-link heeft gestuurd (`https://.../?connect=...`), schakelt de app bij het openen van de link automatisch over naar die kamp-omgeving.
 
-### 👑 Eerste Gebruiker: Een Nieuwe Omgeving Claimen als Hoofd-Admin
-Wanneer een nieuwe scoutinggroep hun eigen, lege Firebase-project koppelt:
-1. Maak een gratis Firebase-project aan op [console.firebase.google.com](https://console.firebase.google.com) (met *Authentication E-mail/Wachtwoord* en *Firestore Database* in productiemodus).
-2. Plak de inhoud van `firestore.rules` uit de broncode in het tabblad *Rules* van Firestore en klik op **Publiceren**.
-3. Registreer je account via GERTIE-PT op de gekoppelde omgeving en verifieer je e-mailadres.
-4. Op het wachttijdscherm herkent de app automatisch dat de omgeving nog **geen eigenaar** heeft en toont de knop:
-   **"👑 Activeer mij als Hoofd-admin"**.
-5. Klik hierop: de app registreert jouw account onmiddellijk in de database als **Hoofd-admin (Master-Admin)** met alle rechten! Zodra de claim is voltooid, is de omgeving beveiligd en kan niemand anders de claim meer overnemen.
+> 📘 **Installatie- & Setup handleiding:** Raadpleeg het document [FIREBASE_INSTALLATIE.md](FIREBASE_INSTALLATIE.md) voor de volledige stapsgewijze instructies voor het aanmaken, inrichten, beveiligen en claimen van een nieuw Firebase-project.
 
 ---
 
@@ -180,7 +170,7 @@ Beheerders (Admin / OrganisatieTeam) hebben toegang tot het tabblad **Beheer**.
 
 Tabs: **Kampen** | **Gebruikers** | **Subkampen** | **Programma CSV** | **Rollen & Rechten** | **Score Logboek** | **🔥 Firebase Teller**
 
-### 👑 Hoofd-Admin (Master-Admin) Bescherming
+### 👑 Hoofd-Admin (Master-Admin)
 * **Bescherming:** Een Hoofd-admin (opgeslagen in `/systemConfig/owner` in Firestore) kan door een gewone admin niet worden verwijderd of gedegradeerd. Dit is zowel in de interface als server-side in `firestore.rules` afgedwongen.
 * **Beheer:** Een Hoofd-admin kan in Firestore eventueel extra Hoofd-admins toevoegen aan de lijst `masterAdminUids`.
 
