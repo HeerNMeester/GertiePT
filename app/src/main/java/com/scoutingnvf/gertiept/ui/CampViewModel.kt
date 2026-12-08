@@ -2192,7 +2192,6 @@ class CampViewModel : ViewModel() {
         com.scoutingnvf.gertiept.data.FirebaseTenantManager.saveConfig(context, newConfig)
         clearAllDataAndListeners()
         _authUiState.value = AuthUiState.SignedOut
-        bindToActiveTenant(context)
         initSessionPersistence(context)
     }
 
@@ -2210,6 +2209,7 @@ class CampViewModel : ViewModel() {
         val email = user.email?.trim().orEmpty()
         val savedName = user.displayName?.takeIf { it.isNotBlank() }
             ?: _currentJuryMember.value?.name?.takeIf { it.isNotBlank() }
+            ?: (_authUiState.value as? AuthUiState.PendingApproval)?.user?.name?.takeIf { it.isNotBlank() }
             ?: email.substringBefore("@")
         
         val ownerData = mapOf(

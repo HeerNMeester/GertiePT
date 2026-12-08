@@ -135,7 +135,7 @@ object FirebaseTenantManager {
             } catch (_: Exception) {
                 // Als direct JSON parsen mislukt, probeer veilige JS-object schoonmaak
                 var cleaned = jsonStr
-                    .replace(Regex("//.*"), "")
+                    .replace(Regex("(?m)(^|\\s)//.*"), "$1")
                     .replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
                     .replace(Regex("([{,\\n]\\s*)([a-zA-Z0-9_]+)\\s*:"), "$1\"$2\":")
                     .replace(Regex("'([^'\\\\]*(\\\\.[^'\\\\]*)*)'"), "\"$1\"")

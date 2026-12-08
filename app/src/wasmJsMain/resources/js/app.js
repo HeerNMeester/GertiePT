@@ -1675,7 +1675,7 @@ function promptSwitchEnvironment() {
             parsed = JSON.parse(jsonStr);
         } catch (_) {
             let cleaned = jsonStr
-                .replace(/\/\/.*/g, "")
+                .replace(/(^|\s)\/\/.*/gm, "$1")
                 .replace(/\/\*[\s\S]*?\*\//g, "")
                 .replace(/([{,\n]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
                 .replace(/'([^'\\]*(\\.[^'\\]*)*)'/g, '"$1"')

@@ -284,6 +284,21 @@ fun JuryLoginScreen(
                                 Text("Status verversen")
                             }
 
+                            if (errorMessage != null) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = errorMessage!!,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
+
                             if (canClaimAsMasterAdmin) {
                                 Card(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -309,6 +324,7 @@ fun JuryLoginScreen(
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Button(
                                             onClick = {
+                                                errorMessage = null
                                                 isSubmitting = true
                                                 onClaimMasterAdmin { res ->
                                                     isSubmitting = false

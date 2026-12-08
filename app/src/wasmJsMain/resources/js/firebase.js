@@ -11,11 +11,13 @@ const DEFAULT_FIREBASE_CONFIG = {
 
 function safeBase64Decode(str) {
     try {
-        const cleanStr = str.replace(/-/g, '+').replace(/_/g, '/');
+        const raw = str.replace(/-/g, '+').replace(/_/g, '/');
+        const cleanStr = raw.padEnd(raw.length + (4 - raw.length % 4) % 4, '=');
         return decodeURIComponent(escape(atob(cleanStr)));
     } catch (e) {
         try {
-            const cleanStr = str.replace(/-/g, '+').replace(/_/g, '/');
+            const raw = str.replace(/-/g, '+').replace(/_/g, '/');
+            const cleanStr = raw.padEnd(raw.length + (4 - raw.length % 4) % 4, '=');
             return atob(cleanStr);
         } catch (err) {
             return "";
