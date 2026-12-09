@@ -41,7 +41,7 @@ Het systeem combineert realtime jurering op het terrein, gewogen klassementen, d
   * **Kamp-Schakelen:** Wissel van actief kamp (bijv. *RSW 2027* / *RSW 2028*), waarna alle telefoons op het kampterrein instant meeschakelen.
   * **Rollen & Rechten:** Fijnmazige bevoegdheidsinstellingen per teamrol.
   * **🔥 Firebase Tab:** Combineert **Omgeving Delen** (klembord & QR-code) met de live **Firebase Request Teller** (Reads/Writes) over alle actieve toestellen samen.
-  * **📷 1-Klik QR Scanner:** Ingebouwde Google Code Scanner voor snelle omgevingskoppeling zonder camera-permissies.
+  * **📷 1-Klik QR Scanner & Delen:** Ingebouwde Google Code Scanner op het inlogscherm, plus opties om de gegenereerde QR-afbeelding direct te kopiëren (copy-paste) of te delen via WhatsApp/mail.
 
 * 🌐 **Cross-Platform Web-App (PWA):**
   * Werkt live in de browser op iPhone, iPad, Android of PC via 👉 **`https://gertie-rswnvf.web.app`**.

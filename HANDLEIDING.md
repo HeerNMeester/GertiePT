@@ -181,7 +181,9 @@ Tabs: **Kampen** | **Gebruikers** | **Subkampen** | **Programma CSV** | **Rollen
 
 ### 🔥 Firebase Tab (Omgeving Delen & Request Teller)
 In **Beheer ➔ 🔥 Firebase** staan de omgevingsinstellingen en de netwerkteller bij elkaar:
-* **🔗 Omgeving Delen:** Klik op het **Kopieer-icoon** om de unieke koppel-link (`https://gertie-rswnvf.web.app/?connect=...`) naar je klembord te kopiëren en te delen met staf en juryleden.
+* **🔗 Omgeving Delen & QR-Code:**
+  * **Link kopiëren:** Klik op het **Kopieer-icoon** om de unieke koppel-link (`https://gertie-rswnvf.web.app/?connect=...`) naar je klembord te kopiëren.
+  * **QR-code tonen & kopiëren:** Klik op het **QR-code knopje** om de QR-code te genereren en op het scherm te tonen. Tik op **📋 Kopieer QR** om de QR-afbeelding rechtstreeks naar je klembord te kopiëren (om te plakken in WhatsApp, Word of e-mail) of gebruik **📤 Deel QR** om de afbeelding direct via het Android-deelscherm te versturen.
 * **🔥 Firebase Request Teller:** Live netwerk- en quota-tracking (Reads/Writes) over alle actieve toestellen samen:
   * **📖 Reads Meter:** Telt downloads van de Firebase-server vergeleken met de gratis daglimiet (50.000 reads).
   * **✏️ Writes Meter:** Telt bewaarde wijzigingen vergeleken met de gratis daglimiet (20.000 writes).

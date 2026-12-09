@@ -238,13 +238,13 @@ Zodra je gekoppeld bent aan jouw nieuwe (lege) Firebase-omgeving:
 
 ---
 
-## Stap 7: Koppel-link Delen met Staf & Juryleden
+## Stap 7: Koppel-link & QR-Code Delen met Staf & Juryleden
 
 Als Hoofd-admin kun je jouw omgeving eenvoudig delen met de rest van het team:
 
 1. Log in als Beheerder in GERTIE-PT.
 2. Ga in het navigatiemenu naar **Beheer** ➔ **🔥 Firebase**.
-3. Bovenaan staat de blauwe kaart **"🔗 Firebase Omgeving Delen"**.
-4. Tik op het **Kopieer-icoon** om de unieke link te kopiëren (`https://gertie-rswnvf.web.app/?connect=...`).
-5. Deel deze link in de WhatsApp-groep van je staf en juryleden.
-6. Wanneer zij op de link tikken (of de QR-code scannen) op hun telefoon of PC, schakelt hun app **automatisch in 1 klik** over naar jouw kampomgeving!
+3. Bovenaan staat de blauwe kaart **"🔗 Firebase Omgeving Delen & QR-Code"**.
+4. Tik op het **Kopieer-icoon** om de unieke link te kopiëren (`https://gertie-rswnvf.web.app/?connect=...`), of tik op het **QR-code knopje** om de QR-code te tonen.
+5. Gebruik **"📋 Kopieer QR"** om de QR-afbeelding direct te kopiëren naar je klembord (om te plakken in berichtjes of documenten) of **"📤 Deel QR"** om de QR-afbeelding via WhatsApp/mail te versturen.
+6. Wanneer staf/juryleden de link openen of de QR-code scannen op hun telefoon of PC, schakelt hun app **automatisch in 1 klik** over naar jouw kampomgeving!
