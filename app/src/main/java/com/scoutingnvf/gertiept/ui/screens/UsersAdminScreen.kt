@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Gite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,6 +48,7 @@ import com.scoutingnvf.gertiept.model.DeviceStats
 import com.scoutingnvf.gertiept.model.JuryMember
 import com.scoutingnvf.gertiept.model.Patrol
 import com.scoutingnvf.gertiept.model.Program
+import com.scoutingnvf.gertiept.model.CategoryWeight
 import com.scoutingnvf.gertiept.model.RolePermission
 import com.scoutingnvf.gertiept.model.ScoreAuditLog
 import com.scoutingnvf.gertiept.model.ScoreEntry
@@ -55,6 +57,7 @@ import com.scoutingnvf.gertiept.model.Subcamp
 import com.scoutingnvf.gertiept.ui.screens.admin.AddCampEditionDialog
 import com.scoutingnvf.gertiept.ui.screens.admin.AddSubcampDialog
 import com.scoutingnvf.gertiept.ui.screens.admin.AddUserDialog
+import com.scoutingnvf.gertiept.ui.screens.admin.AdminCsvImportTab
 import com.scoutingnvf.gertiept.ui.screens.admin.CampEditionsAdminTab
 import com.scoutingnvf.gertiept.ui.screens.admin.DeleteCampConfirmDialog
 import com.scoutingnvf.gertiept.ui.screens.admin.EditCampEditionDialog
@@ -106,7 +109,11 @@ fun UsersAdminScreen(
     onUpdateSubcamp: (Subcamp) -> Unit = {},
     onDeleteSubcamp: (subcampId: String) -> Unit = {},
     onResetSubcamps: () -> Unit = {},
+    categoryWeights: List<CategoryWeight> = SampleData.defaultCategoryWeights,
     onImportProgramCsv: (String) -> Int = { 0 },
+    onImportPatrolsCsv: (String) -> Int = { 0 },
+    onImportAspectsCsv: (String) -> Int = { 0 },
+    onImportCategoryWeightsCsv: (String) -> Int = { 0 },
     onAddProgram: (Program) -> Unit = {},
     onUpdateProgram: (Program) -> Unit = {},
     onDeleteProgram: (String) -> Unit = {},
@@ -133,8 +140,8 @@ fun UsersAdminScreen(
     var selectedTabIndex by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(selectedTabIndex) {
-        if (selectedTabIndex == 5) onRefreshAuditLogs()
-        if (selectedTabIndex == 6) onRefreshFirestoreCounters()
+        if (selectedTabIndex == 6) onRefreshAuditLogs()
+        if (selectedTabIndex == 7) onRefreshFirestoreCounters()
     }
 
     var showAddEditionDialog by remember { mutableStateOf(false) }
@@ -148,39 +155,6 @@ fun UsersAdminScreen(
 
     var showAddSubcampDialog by remember { mutableStateOf(false) }
     var subcampToEdit by remember { mutableStateOf<Subcamp?>(null) }
-    var showPasteProgramCsvDialog by remember { mutableStateOf(false) }
-    var isImporting by remember { mutableStateOf(false) }
-    var importStatusText by remember { mutableStateOf("Bezig met inlezen van programma...") }
-
-    val programFilePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetMultipleContents()
-    ) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            scope.launch {
-                isImporting = true
-                importStatusText = "Bezig met inlezen van ${uris.size} bestand(en)..."
-                try {
-                    var totalCount = 0
-                    var filesProcessed = 0
-                    withContext(Dispatchers.IO) {
-                        uris.forEach { uri ->
-                            context.contentResolver.openInputStream(uri)?.use { stream ->
-                                val content = BufferedReader(InputStreamReader(stream)).readText()
-                                val count = onImportProgramCsv(content)
-                                totalCount += count
-                                filesProcessed++
-                            }
-                        }
-                    }
-                    Toast.makeText(context, "Succesvol $totalCount programma-onderdelen uit $filesProcessed bestand(en) geïmporteerd!", Toast.LENGTH_SHORT).show()
-                } catch (e: Exception) {
-                    Toast.makeText(context, "Fout bij importeren: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                } finally {
-                    isImporting = false
-                }
-            }
-        }
-    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -243,24 +217,30 @@ fun UsersAdminScreen(
                 Tab(
                     selected = selectedTabIndex == 3,
                     onClick = { selectedTabIndex = 3 },
-                    text = { Text("Programma CSV", maxLines = 1) },
-                    icon = { Icon(Icons.Default.CalendarMonth, contentDescription = null) }
+                    text = { Text("CSV Importeren", maxLines = 1) },
+                    icon = { Icon(Icons.Default.FileUpload, contentDescription = null) }
                 )
                 Tab(
                     selected = selectedTabIndex == 4,
                     onClick = { selectedTabIndex = 4 },
-                    text = { Text("Rollen & Rechten", maxLines = 1) },
-                    icon = { Icon(Icons.Default.Security, contentDescription = null) }
+                    text = { Text("Draaiboek Beheer", maxLines = 1) },
+                    icon = { Icon(Icons.Default.CalendarMonth, contentDescription = null) }
                 )
                 Tab(
                     selected = selectedTabIndex == 5,
                     onClick = { selectedTabIndex = 5 },
-                    text = { Text("Score Logboek (${auditLogs.size})", maxLines = 1) },
-                    icon = { Icon(Icons.Default.History, contentDescription = null) }
+                    text = { Text("Rollen & Rechten", maxLines = 1) },
+                    icon = { Icon(Icons.Default.Security, contentDescription = null) }
                 )
                 Tab(
                     selected = selectedTabIndex == 6,
                     onClick = { selectedTabIndex = 6 },
+                    text = { Text("Score Logboek (${auditLogs.size})", maxLines = 1) },
+                    icon = { Icon(Icons.Default.History, contentDescription = null) }
+                )
+                Tab(
+                    selected = selectedTabIndex == 7,
+                    onClick = { selectedTabIndex = 7 },
                     text = { Text("Firebase", maxLines = 1) },
                     icon = { Icon(Icons.Default.CloudSync, contentDescription = null) }
                 )
@@ -309,10 +289,23 @@ fun UsersAdminScreen(
                 }
 
                 3 -> {
+                    AdminCsvImportTab(
+                        programs = programs,
+                        patrols = patrols,
+                        aspects = aspects,
+                        categoryWeights = categoryWeights,
+                        onImportProgramCsv = onImportProgramCsv,
+                        onImportPatrolsCsv = onImportPatrolsCsv,
+                        onImportAspectsCsv = onImportAspectsCsv,
+                        onImportCategoryWeightsCsv = onImportCategoryWeightsCsv
+                    )
+                }
+
+                4 -> {
                     ProgramAdminTab(
                         programs = programs,
-                        onImportFile = { programFilePickerLauncher.launch("*/*") },
-                        onPasteCsv = { showPasteProgramCsvDialog = true },
+                        onImportFile = {},
+                        onPasteCsv = {},
                         onAddProgram = onAddProgram,
                         onUpdateProgram = onUpdateProgram,
                         onDeleteProgram = onDeleteProgram,
@@ -320,7 +313,7 @@ fun UsersAdminScreen(
                     )
                 }
 
-                4 -> {
+                5 -> {
                     RolePermissionsAdminTab(
                         rolePermissions = rolePermissions,
                         onUpdatePermission = onUpdateRolePermission,
@@ -328,7 +321,7 @@ fun UsersAdminScreen(
                     )
                 }
 
-                5 -> {
+                6 -> {
                     ScoreAuditLogAdminTab(
                         auditLogs = auditLogs,
                         notificationsEnabled = auditNotificationsEnabled,
@@ -340,7 +333,7 @@ fun UsersAdminScreen(
                     )
                 }
 
-                6 -> {
+                7 -> {
                     FirebaseAdminTab(
                         activeTenantConfig = activeTenantConfig,
                         readsCount = firestoreReadsCount,
@@ -507,36 +500,6 @@ fun UsersAdminScreen(
                 subcampToEdit = null
             }
         )
-    }
-
-    if (showPasteProgramCsvDialog) {
-        PasteCsvDialog(
-            title = "Programma importeren via CSV",
-            placeholder = "Datum;Starttijd;Eindtijd;Notificatie;Titel;Omschrijving;Locatie;PaRoBa's;OrganisatieTeam;Spelteam;Theaterteam;Hiketeam;JuryTeam;Subkampleiding;Kookstaf;Handjes",
-            onDismiss = { showPasteProgramCsvDialog = false },
-            onConfirm = { csv ->
-                showPasteProgramCsvDialog = false
-                scope.launch {
-                    isImporting = true
-                    importStatusText = "Verwerken van geplakte programma CSV-data..."
-                    try {
-                        var count = 0
-                        withContext(Dispatchers.IO) {
-                            count = onImportProgramCsv(csv)
-                        }
-                        Toast.makeText(context, "$count programma-onderdelen geïmporteerd!", Toast.LENGTH_SHORT).show()
-                    } catch (e: Exception) {
-                        Toast.makeText(context, "Fout bij importeren: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                    } finally {
-                        isImporting = false
-                    }
-                }
-            }
-        )
-    }
-
-    if (isImporting) {
-        ImportProgressDialog(statusText = importStatusText)
     }
 }
 

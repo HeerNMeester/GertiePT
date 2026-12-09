@@ -654,6 +654,44 @@ function adminImportAspectsCsv(csvContent) {
     render();
 }
 
+function adminImportCategoryWeightsCsv(csvContent) {
+    if (!activeEditionId || !csvContent || !csvContent.trim()) return alert("Plak eerst CSV-data.");
+    const lines = csvContent.split('\n').filter(l => l.trim().length > 0);
+    let importedCount = 0;
+    const newWeights = [...categoryWeights];
+
+    lines.forEach((line) => {
+        const delimiter = line.includes(';') ? ';' : ',';
+        const tokens = line.split(delimiter).map(t => t.trim().replace(/^"|"$/g, ''));
+        if (tokens.length >= 2) {
+            const catName = tokens[0];
+            const rawPct = tokens[1].replace('%', '').replace(',', '.').trim();
+            const pct = parseFloat(rawPct);
+            if (catName && !catName.toLowerCase().includes("categorie") && !isNaN(pct)) {
+                const existingIdx = newWeights.findIndex(w => w.categoryName.toLowerCase() === catName.toLowerCase());
+                if (existingIdx >= 0) {
+                    newWeights[existingIdx] = { categoryName: catName, percentage: pct };
+                } else {
+                    newWeights.push({ categoryName: catName, percentage: pct });
+                }
+                importedCount++;
+            }
+        }
+    });
+
+    if (importedCount > 0) {
+        categoryWeights = newWeights;
+        const edRef = db.collection("editions").doc(activeEditionId);
+        const cwRef = edRef.collection("categoryWeights");
+        categoryWeights.forEach(cw => cwRef.doc(cw.categoryName).set(cw));
+        edRef.collection("data").doc("weights").set({ list: categoryWeights });
+        alert(`Succesvol ${importedCount} categorieën & sleutel-percentages geïmporteerd!`);
+        render();
+    } else {
+        alert("Geen geldige categorieën gevonden in de CSV data.");
+    }
+}
+
 function adminAddPatrolItem() {
     if (!activeEditionId) return;
     const number = (document.getElementById('patNumber')?.value || '').trim();

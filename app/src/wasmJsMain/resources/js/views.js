@@ -750,6 +750,7 @@ function renderAdmin(wrapper) {
             <button class="chip ${adminSubTab==='editions'?'active':''}" onclick="switchAdminSubTab('editions')">Kampen</button>
             <button class="chip ${adminSubTab==='users'?'active':''}" onclick="switchAdminSubTab('users')">Gebruikers</button>
             <button class="chip ${adminSubTab==='subcamps'?'active':''}" onclick="switchAdminSubTab('subcamps')">Subkampen</button>
+            <button class="chip ${adminSubTab==='csv_imports'?'active':''}" onclick="switchAdminSubTab('csv_imports')">📥 CSV Importeren</button>
             <button class="chip ${adminSubTab==='aspects'?'active':''}" onclick="switchAdminSubTab('aspects')">Onderdelen</button>
             <button class="chip ${adminSubTab==='patrols_admin'?'active':''}" onclick="switchAdminSubTab('patrols_admin')">PaRoBa Beheer</button>
             <button class="chip ${adminSubTab==='program'?'active':''}" onclick="switchAdminSubTab('program')">Draaiboek Beheer</button>
@@ -882,6 +883,40 @@ function renderAdmin(wrapper) {
                 `).join('')}
             </div>
         `;
+    } else if (adminSubTab === 'csv_imports') {
+        const currentAspects = getActiveAspects();
+        const currentPatrols = getActivePatrols();
+        const currentPrograms = getActivePrograms();
+
+        html += `
+            <div class="card" style="margin-bottom:16px;">
+                <h3 style="margin-top:0;">1. 📅 Programma & Draaiboek CSV</h3>
+                <p style="font-size:12px; color:var(--gp-muted); margin-bottom:8px;">${currentPrograms.length} programma-items geladen in het draaiboek.</p>
+                <textarea id="progCsvInput" placeholder="Plak hier CSV data (Datum;Starttijd;Eindtijd;Titel;Omschrijving;Locatie;Teams...)" class="textarea-input" rows="3"></textarea>
+                <button class="btn-primary" onclick="adminImportProgramCsv(document.getElementById('progCsvInput').value)">CSV Verwerken & Opslaan</button>
+            </div>
+
+            <div class="card" style="margin-bottom:16px;">
+                <h3 style="margin-top:0;">2. 👥 PaRoBa's & Deelnemers CSV</h3>
+                <p style="font-size:12px; color:var(--gp-muted); margin-bottom:8px;">${currentPatrols.length} PaRoBa's en bijbehorende scouts/leiding geladen.</p>
+                <textarea id="patCsvInput" placeholder="Plak hier de CSV data uit Excel / SOL..." class="textarea-input" rows="3"></textarea>
+                <button class="btn-primary" onclick="adminImportPatrolsCsv(document.getElementById('patCsvInput').value)">CSV Verwerken & Opslaan</button>
+            </div>
+
+            <div class="card" style="margin-bottom:16px;">
+                <h3 style="margin-top:0;">3. 📝 Jurymomenten & Beoordelingsonderdelen CSV</h3>
+                <p style="font-size:12px; color:var(--gp-muted); margin-bottom:8px;">${currentAspects.length} jurymomenten en onderwerpen geladen.</p>
+                <textarea id="aspCsvInput" placeholder="Plak CSV (Categorie;Jurymoment;Onderwerp;MaxPunten;Omschrijving)..." class="textarea-input" rows="3"></textarea>
+                <button class="btn-primary" onclick="adminImportAspectsCsv(document.getElementById('aspCsvInput').value)">CSV Verwerken & Opslaan</button>
+            </div>
+
+            <div class="card" style="margin-bottom:16px;">
+                <h3 style="margin-top:0;">4. 🔑 Categorieën & Sleutel-percentages CSV</h3>
+                <p style="font-size:12px; color:var(--gp-muted); margin-bottom:8px;">${categoryWeights.length} categorie-wegingen ingesteld.</p>
+                <textarea id="catCsvInput" placeholder="Format: Naam Categorie;Standaard Sleutel Percentage&#10;Bijv:&#10;Kampement;16.5&#10;Hike;16.0" class="textarea-input" rows="3"></textarea>
+                <button class="btn-primary" onclick="adminImportCategoryWeightsCsv(document.getElementById('catCsvInput').value)">CSV Verwerken & Opslaan</button>
+            </div>
+        `;
     } else if (adminSubTab === 'aspects') {
         const currentAspects = getActiveAspects();
         html += `
@@ -895,12 +930,6 @@ function renderAdmin(wrapper) {
                 </div>
                 <textarea id="aspDesc" placeholder="Omschrijving / Criterium..." class="textarea-input" rows="2"></textarea>
                 <button class="btn-primary" onclick="adminAddAspectItem()">+ Aspect Toevoegen</button>
-            </div>
-
-            <div class="card" style="margin-bottom:16px;">
-                <h3 style="margin-top:0;">📥 Aspecten CSV Importeren</h3>
-                <textarea id="aspCsvInput" placeholder="Plak CSV (Categorie;Jurymoment;Onderwerp;MaxPunten;Omschrijving)..." class="textarea-input" rows="3"></textarea>
-                <button class="btn-primary" onclick="adminImportAspectsCsv(document.getElementById('aspCsvInput').value)">CSV Verwerken & Opslaan</button>
             </div>
 
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -940,13 +969,6 @@ function renderAdmin(wrapper) {
                 <button class="btn-primary" onclick="adminAddPatrolItem()">+ PaRoBa Toevoegen</button>
             </div>
 
-            <div class="card" style="margin-bottom:16px;">
-                <h3 style="margin-top:0;">📥 PaRoBa's CSV Importeren</h3>
-                <p style="font-size:12px; color:var(--gp-muted); margin-bottom:8px;">Ondersteunt CSV met kolommen: Groep;Subkamp;Ploeg;PL;APL;Leden;Datums;Dieetwensen;Medisch.</p>
-                <textarea id="patCsvInput" placeholder="Plak hier de CSV data uit Excel / SOL..." class="textarea-input" rows="4"></textarea>
-                <button class="btn-primary" onclick="adminImportPatrolsCsv(document.getElementById('patCsvInput').value)">CSV Verwerken & Opslaan</button>
-            </div>
-
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                 <h3 style="margin:0;">Geregistreerde PaRoBa's (${currentPatrols.length})</h3>
                 <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="adminResetPatrolsToDefault()">Herstel Standaard PaRoBa's</button>
@@ -983,12 +1005,6 @@ function renderAdmin(wrapper) {
                 <input id="progLocation" type="text" placeholder="Locatie (bijv. Staftent)..." class="text-input">
                 <textarea id="progDesc" placeholder="Omschrijving..." class="textarea-input" rows="2"></textarea>
                 <button class="btn-primary" onclick="adminAddProgramItem()">+ Programma Item Toevoegen</button>
-            </div>
-
-            <div class="card" style="margin-bottom:16px;">
-                <h3 style="margin-top:0;">📥 Draaiboek CSV Importeren</h3>
-                <textarea id="progCsvInput" placeholder="Plak hier CSV data (Datum;Starttijd;Eindtijd;Titel;Omschrijving;Locatie;Teams...)" class="textarea-input" rows="3"></textarea>
-                <button class="btn-primary" onclick="adminImportProgramCsv(document.getElementById('progCsvInput').value)">CSV Verwerken & Opslaan</button>
             </div>
 
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">

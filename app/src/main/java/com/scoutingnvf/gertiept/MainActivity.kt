@@ -965,7 +965,6 @@ fun GertieApp(
                             },
                             onSaveCategoryWeights = { viewModel.updateAllCategoryWeights(it) },
                             onResetCategoryWeights = { viewModel.resetCategoryWeightsToDefault() },
-                            onImportCategoryWeightsCsv = { viewModel.importCategoryWeightsFromCsv(it) },
                             onRecalculateScores = { viewModel.recalculateAllTotalScores() }
                         )
                     }
@@ -1042,6 +1041,10 @@ fun GertieApp(
                             onUpdateSubcamp = { viewModel.updateSubcamp(it) },
                             onDeleteSubcamp = { viewModel.deleteSubcamp(it) },
                             onImportProgramCsv = { viewModel.importProgramFromCsv(it) },
+                            onImportPatrolsCsv = { viewModel.importPatrolsFromCsv(it) },
+                            onImportAspectsCsv = { viewModel.importAspectsFromCsv(it) },
+                            onImportCategoryWeightsCsv = { viewModel.importCategoryWeightsFromCsv(it) },
+                            categoryWeights = categoryWeights,
                             onAddProgram = { viewModel.addProgram(it) },
                             onUpdateProgram = { viewModel.updateProgram(it) },
                             onDeleteProgram = { viewModel.deleteProgram(it) },

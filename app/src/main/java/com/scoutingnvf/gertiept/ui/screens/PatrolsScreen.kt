@@ -99,55 +99,16 @@ fun PatrolsScreen(
     onAddPatrol: (Patrol) -> Unit,
     onUpdatePatrol: (Patrol) -> Unit,
     onRemovePatrol: (String) -> Unit,
-    onImportCsv: (String) -> Int,
+    onImportCsv: (String) -> Int = { 0 },
     onResetToDefaults: () -> Unit,
     getPatrolScore: (String) -> Int,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var showAddDialog by remember { mutableStateOf(false) }
-    var showPasteCsvDialog by remember { mutableStateOf(false) }
     var selectedParobaForDetails by remember { mutableStateOf<Patrol?>(null) }
     var parobaToEdit by remember { mutableStateOf<Patrol?>(null) }
     var patrolToDelete by remember { mutableStateOf<Patrol?>(null) }
-    var isImporting by remember { mutableStateOf(false) }
-    var importStatusText by remember { mutableStateOf("Bezig met inlezen van PaRoBa's...") }
-
-    // Ondersteunt het selecteren van MEERDERE CSV-bestanden tegelijk
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetMultipleContents()
-    ) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            scope.launch {
-                isImporting = true
-                importStatusText = "Bezig met inlezen van ${uris.size} bestand(en)..."
-                try {
-                    var totalCount = 0
-                    var filesProcessed = 0
-                    withContext(Dispatchers.IO) {
-                        uris.forEach { uri ->
-                            context.contentResolver.openInputStream(uri)?.use { stream ->
-                                val content = BufferedReader(InputStreamReader(stream)).readText()
-                                val count = onImportCsv(content)
-                                totalCount += count
-                                filesProcessed++
-                            }
-                        }
-                    }
-                    Toast.makeText(
-                        context,
-                        "Succesvol $totalCount PaRoBa('s) uit $filesProcessed bestand(en) geïmporteerd!",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                } catch (e: Exception) {
-                    Toast.makeText(context, "Fout bij importeren: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                } finally {
-                    isImporting = false
-                }
-            }
-        }
-    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -162,9 +123,11 @@ fun PatrolsScreen(
                 }
             }
         }
-    ) { _ ->
+    ) { innerPadding ->
         Column(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
         ) {
             // Samenvattingskaart met actieve kampnaam
             ElevatedCard(
@@ -187,43 +150,6 @@ fun PatrolsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-
-                    if (canManagePatrols) {
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = { filePickerLauncher.launch("*/*") },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.FileUpload,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("RSW CSV(s)")
-                            }
-
-                            OutlinedButton(
-                                onClick = { showPasteCsvDialog = true },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.Description,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Plak CSV")
-                            }
-                        }
-                    }
                 }
             }
 
@@ -345,36 +271,6 @@ fun PatrolsScreen(
                 showAddDialog = false
             }
         )
-    }
-
-    if (showPasteCsvDialog && canManagePatrols) {
-        PasteCsvDialog(
-            title = "PaRoBa importeren via CSV",
-            placeholder = "Plak de inhoud van het RSW Inschrijfformulier of een lijst van ploegen...",
-            onDismiss = { showPasteCsvDialog = false },
-            onConfirm = { csv ->
-                showPasteCsvDialog = false
-                scope.launch {
-                    isImporting = true
-                    importStatusText = "Verwerken van geplakte PaRoBa CSV-data..."
-                    try {
-                        var count = 0
-                        withContext(Dispatchers.IO) {
-                            count = onImportCsv(csv)
-                        }
-                        Toast.makeText(context, "$count PaRoBa('s) geladen!", Toast.LENGTH_SHORT).show()
-                    } catch (e: Exception) {
-                        Toast.makeText(context, "Fout bij importeren: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                    } finally {
-                        isImporting = false
-                    }
-                }
-            }
-        )
-    }
-
-    if (isImporting) {
-        ImportProgressDialog(statusText = importStatusText)
     }
 }
 

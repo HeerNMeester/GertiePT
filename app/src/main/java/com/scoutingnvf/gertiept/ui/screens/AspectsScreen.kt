@@ -80,50 +80,7 @@ fun AspectsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var showAddDialog by remember { mutableStateOf(false) }
-    var showPasteCsvDialog by remember { mutableStateOf(false) }
-    var isImporting by remember { mutableStateOf(false) }
-    var importStatusText by remember { mutableStateOf("Bezig met inlezen en verwerken van gegevens...") }
-
-    // Bestandszoeker voor MEERDERE CSV-bestanden tegelijk
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetMultipleContents()
-    ) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            scope.launch {
-                isImporting = true
-                importStatusText = "Bezig met inlezen van ${uris.size} bestand(en)..."
-                try {
-                    var totalCount = 0
-                    var filesProcessed = 0
-                    withContext(Dispatchers.IO) {
-                        uris.forEach { uri ->
-                            context.contentResolver.openInputStream(uri)?.use { stream ->
-                                val content = BufferedReader(InputStreamReader(stream)).readText()
-                                val count = onImportCsv(content)
-                                totalCount += count
-                                filesProcessed++
-                            }
-                        }
-                    }
-                    Toast.makeText(
-                        context,
-                        "Succesvol $totalCount onderdelen en bijbehorende data uit $filesProcessed bestand(en) geïmporteerd!",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                } catch (e: Exception) {
-                    Toast.makeText(
-                        context,
-                        "Fout bij lezen bestand: ${e.localizedMessage}",
-                        Toast.LENGTH_LONG
-                    ).show()
-                } finally {
-                    isImporting = false
-                }
-            }
-        }
-    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -136,9 +93,11 @@ fun AspectsScreen(
                 Icon(Icons.Default.Add, contentDescription = "Onderdeel toevoegen")
             }
         }
-    ) { _ ->
+    ) { innerPadding ->
         Column(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
         ) {
             // Samenvatting met actieve kampnaam
             ElevatedCard(
@@ -161,41 +120,6 @@ fun AspectsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { filePickerLauncher.launch("*/*") },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.FileUpload,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Bestand(en)")
-                        }
-
-                        OutlinedButton(
-                            onClick = { showPasteCsvDialog = true },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Description,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Plak CSV")
-                        }
-                    }
                 }
             }
 
@@ -239,36 +163,6 @@ fun AspectsScreen(
                 showAddDialog = false
             }
         )
-    }
-
-    if (showPasteCsvDialog) {
-        PasteCsvDialog(
-            title = "Onderdelen (en optioneel scores) importeren via CSV",
-            placeholder = "Datum;Jurymoment;Onderdeel;Onderwerp;Max aantal Punten;Uitleg;#01;#02...\n2027-04-09;Vrijdagavond;Op/Afbouw;Materiaalzorg;8.0;Word er goed met de materialen omgegaan?\n2027-04-10;Zaterdagochtend;Logboek;Omslag;16.0;Is de omslag creatief?",
-            onDismiss = { showPasteCsvDialog = false },
-            onConfirm = { csv ->
-                showPasteCsvDialog = false
-                scope.launch {
-                    isImporting = true
-                    importStatusText = "Verwerken van CSV onderdelen en scores..."
-                    try {
-                        var count = 0
-                        withContext(Dispatchers.IO) {
-                            count = onImportCsv(csv)
-                        }
-                        Toast.makeText(context, "$count onderdelen en bijbehorende data verwerkt!", Toast.LENGTH_SHORT).show()
-                    } catch (e: Exception) {
-                        Toast.makeText(context, "Fout bij verwerken: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                    } finally {
-                        isImporting = false
-                    }
-                }
-            }
-        )
-    }
-
-    if (isImporting) {
-        ImportProgressDialog(statusText = importStatusText)
     }
 }
 

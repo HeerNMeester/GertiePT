@@ -104,43 +104,13 @@ fun SleutelScreen(
     onVerifyPassword: (password: String, onResult: (Boolean, String?) -> Unit) -> Unit = { _, cb -> cb(true, null) },
     onSaveCategoryWeights: (List<CategoryWeight>) -> Unit,
     onResetCategoryWeights: () -> Unit = {},
-    onImportCategoryWeightsCsv: (String) -> Int = { 0 },
     onRecalculateScores: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var showOtPasswordDialog by remember { mutableStateOf(false) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
-    var showPasteCsvDialog by remember { mutableStateOf(false) }
     var isEditingEnabled by remember { mutableStateOf(false) }
-
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetMultipleContents()
-    ) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            scope.launch {
-                try {
-                    var totalCount = 0
-                    withContext(Dispatchers.IO) {
-                        uris.forEach { uri ->
-                            context.contentResolver.openInputStream(uri)?.use { stream ->
-                                val content = BufferedReader(InputStreamReader(stream)).readText()
-                                totalCount += onImportCategoryWeightsCsv(content)
-                            }
-                        }
-                    }
-                    Toast.makeText(
-                        context,
-                        "Succesvol $totalCount categorieën/sleutels geïmporteerd!",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                } catch (e: Exception) {
-                    Toast.makeText(context, "Fout bij inlezen CSV: ${e.message}", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
 
     val allCategories = remember(aspects, categoryWeights) {
         val aspectCategories = aspects.map { it.category }.filter { it.isNotBlank() }.distinct()
@@ -202,32 +172,6 @@ fun SleutelScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-
-                if (isAdmin) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { filePickerLauncher.launch("text/*") },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bestand CSV")
-                        }
-                        OutlinedButton(
-                            onClick = { showPasteCsvDialog = true },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Plak CSV")
-                        }
-                    }
-                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -616,19 +560,6 @@ fun SleutelScreen(
                 TextButton(onClick = { showResetConfirmDialog = false }) {
                     Text("Annuleren")
                 }
-            }
-        )
-    }
-
-    if (showPasteCsvDialog && isAdmin) {
-        PasteCsvDialog(
-            title = "Categorieën & Sleutel Importeren via CSV",
-            placeholder = "Format: Naam Categorie; Standaard Sleutel Percentage\nBijv:\nKampement; 16.5\nHike; 16.0",
-            onDismiss = { showPasteCsvDialog = false },
-            onConfirm = { csv ->
-                showPasteCsvDialog = false
-                val count = onImportCategoryWeightsCsv(csv)
-                Toast.makeText(context, "Succesvol $count categorieën/sleutels verwerkt!", Toast.LENGTH_SHORT).show()
             }
         )
     }
