@@ -468,18 +468,19 @@ function renderKitchen(wrapper) {
     const perms = getUserPermission();
     if(!perms.canViewScoutDetailsAndAllergies && !currentUser.role.toLowerCase().includes("kook")) { wrapper.innerHTML += `<div class="card">Geen toegang tot kookstaf overzicht.</div>`; return; }
 
+    const activePatrolsList = getActivePatrols();
     let totalScouts = 0; let totalVegetarian = 0; let totalGluten = 0; let totalLactose = 0; let totalHalal = 0; let totalOtherAllergies = 0;
     const mealBoxMap = {};
 
-    const subcampOptions = ['Alle', ...new Set(patrols.map(p => p.subcamp).filter(Boolean))];
+    const subcampOptions = ['Alle', ...new Set(activePatrolsList.map(p => p.subcamp).filter(Boolean))];
 
-    const filteredPatrols = patrols.filter(p => {
+    const filteredPatrols = sortPatrolsByNumber(activePatrolsList.filter(p => {
         const matchesSub = kitchenSubcampFilter === 'Alle' || p.subcamp === kitchenSubcampFilter;
         const matchesSearch = !kitchenSearchQuery || p.name.toLowerCase().includes(kitchenSearchQuery.toLowerCase()) || (p.number && p.number.includes(kitchenSearchQuery));
         const hasDiets = (p.members || []).some(m => (m.dietNotes && m.dietNotes.trim().length > 0) || (perms.canViewMedicalNotes && m.medicalNotes && m.medicalNotes.trim().length > 0));
         const matchesDiet = !kitchenOnlyDiets || hasDiets;
         return matchesSub && matchesSearch && matchesDiet;
-    });
+    }));
 
     filteredPatrols.forEach(p => {
         const members = p.members || [];
@@ -554,7 +555,7 @@ function renderKitchen(wrapper) {
                         <span class="badge badge-brand">👥 ${box.totalScouts} Scouts</span>
                     </div>
                     <div style="font-size:12px; color:var(--gp-muted); margin-bottom:8px;">
-                        <b>PaRoBa('s):</b> ${box.patrols.map(p => `#${escapeHtml(p.number||'')} ${escapeHtml(p.name)}`).join(', ')}
+                        <b>PaRoBa('s):</b> ${sortPatrolsByNumber(box.patrols).map(p => `#${escapeHtml(p.number||'')} ${escapeHtml(p.name)}`).join(', ')}
                     </div>
                     ${(box.vegetarian || box.gluten || box.lactose || box.halal || box.other) ? `
                         <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:4px;">

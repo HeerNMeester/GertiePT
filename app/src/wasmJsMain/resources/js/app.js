@@ -281,10 +281,11 @@ function recalculateTotalScores(silent = false) {
 }
 
 function copyKitchenSummary() {
+    const activePatrolsList = getActivePatrols();
     let summary = `🍳 KOOKSTAF OVERZICHT RSWNVF\n`;
-    summary += `Totaal Scouts: ${patrols.reduce((sum, p) => sum + ((p.members&&p.members.length)||p.membersCount||6), 0)}\n\n`;
+    summary += `Totaal Scouts: ${activePatrolsList.reduce((sum, p) => sum + ((p.members&&p.members.length)||p.membersCount||6), 0)}\n\n`;
 
-    patrols.forEach(p => {
+    activePatrolsList.forEach(p => {
         const membersWithDiet = (p.members || []).filter(m => m.dietNotes && m.dietNotes.trim().length > 0);
         if (membersWithDiet.length > 0) {
             summary += `📦 Box ${p.mealBox || 'N.v.t.'} - #${p.number||''} ${p.name} (${p.subcamp||''}):\n`;

@@ -16,8 +16,21 @@ function showToast(message, type = 'success') {
     }, 2500);
 }
 
+function sortPatrolsByNumber(patrolList) {
+    if (!patrolList || !Array.isArray(patrolList)) return [];
+    return [...patrolList].sort((a, b) => {
+        const numA = (a.number || "").replace(/\D/g, "");
+        const numB = (b.number || "").replace(/\D/g, "");
+        const valA = numA !== "" ? parseInt(numA, 10) : Infinity;
+        const valB = numB !== "" ? parseInt(numB, 10) : Infinity;
+        if (valA !== valB) return valA - valB;
+        return (a.name || "").trim().toLowerCase().localeCompare((b.name || "").trim().toLowerCase());
+    });
+}
+
 function getActivePatrols() {
-    return (patrols && patrols.length > 0) ? patrols : DEFAULT_SAMPLE_PATROLS;
+    const raw = (patrols && patrols.length > 0) ? patrols : DEFAULT_SAMPLE_PATROLS;
+    return sortPatrolsByNumber(raw);
 }
 
 function getActivePrograms() {
