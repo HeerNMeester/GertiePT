@@ -1,6 +1,9 @@
 package com.scoutingnvf.gertiept.ui.screens.admin
 
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,8 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -27,18 +32,47 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import com.scoutingnvf.gertiept.data.FirebaseTenantConfig
 import com.scoutingnvf.gertiept.model.DeviceStats
+
+fun generateQrCodeBitmap(content: String, width: Int = 500, height: Int = 500): Bitmap? {
+    return try {
+        val bitMatrix = QRCodeWriter().encode(
+            content,
+            BarcodeFormat.QR_CODE,
+            width,
+            height
+        )
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
+        for (x in 0 until width) {
+            for (y in 0 until height) {
+                bmp.setPixel(x, y, if (bitMatrix.get(x, y)) AndroidColor.BLACK else AndroidColor.WHITE)
+            }
+        }
+        bmp
+    } catch (_: Exception) {
+        null
+    }
+}
 
 @Composable
 fun FirebaseAdminTab(
@@ -75,6 +109,7 @@ fun FirebaseShareEnvironmentCard(
     modifier: Modifier = Modifier
 ) {
     val ctx = LocalContext.current
+    var showQrDialog by remember { mutableStateOf(false) }
 
     val jsonConfig = org.json.JSONObject().apply {
         put("name", activeTenantConfig.name)
@@ -114,7 +149,7 @@ fun FirebaseShareEnvironmentCard(
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Deel deze koppeling met jouw staf of juryleden zodat ze in deze omgeving ('${activeTenantConfig.name.takeIf { it.isNotBlank() } ?: activeTenantConfig.projectId}') inloggen:",
+                text = "Deel deze koppeling of toon de QR-code zodat staf of juryleden direct in deze omgeving ('${activeTenantConfig.name.takeIf { it.isNotBlank() } ?: activeTenantConfig.projectId}') inloggen:",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
@@ -141,8 +176,64 @@ fun FirebaseShareEnvironmentCard(
                 ) {
                     Icon(Icons.Default.ContentCopy, contentDescription = "Kopiëren")
                 }
+                Spacer(modifier = Modifier.width(6.dp))
+                Button(
+                    onClick = { showQrDialog = true },
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Icon(Icons.Default.QrCodeScanner, contentDescription = "Toon QR-code")
+                }
             }
         }
+    }
+
+    if (showQrDialog) {
+        val qrBitmap = remember(connectUrl) { generateQrCodeBitmap(connectUrl) }
+        AlertDialog(
+            onDismissRequest = { showQrDialog = false },
+            title = { Text("QR-code Omgeving Koppelen") },
+            text = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Laat deze QR-code scannen met de GERTIE-PT app op de telefoon van het jurylid:",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (qrBitmap != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.White,
+                            shadowElevation = 4.dp,
+                            modifier = Modifier.padding(8.dp)
+                        ) {
+                            Image(
+                                bitmap = qrBitmap.asImageBitmap(),
+                                contentDescription = "QR-code Koppel-link",
+                                modifier = Modifier
+                                    .size(240.dp)
+                                    .padding(12.dp)
+                            )
+                        }
+                    } else {
+                        Text("QR-code kon niet gegenereerd worden.", color = MaterialTheme.colorScheme.error)
+                    }
+                    Text(
+                        text = activeTenantConfig.name.takeIf { it.isNotBlank() } ?: activeTenantConfig.projectId,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showQrDialog = false }) {
+                    Text("Sluiten")
+                }
+            }
+        )
     }
 }
 

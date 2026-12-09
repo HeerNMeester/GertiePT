@@ -1084,13 +1084,20 @@ function renderAdmin(wrapper) {
 
         html += `
             <div class="card card-blue" style="margin-bottom:16px;">
-                <h3 style="margin-top:0; color:var(--gp-blue-text);">🔗 Omgeving Delen</h3>
-                <p style="font-size:13px; margin-bottom:8px;">Deel deze koppeling met jouw staf of juryleden zodat ze in deze omgeving ('${escapeHtml(activeTenantConfig.name || activeTenantConfig.projectId)}') inloggen:</p>
+                <h3 style="margin-top:0; color:var(--gp-blue-text);">🔗 Omgeving Delen & QR-Code</h3>
+                <p style="font-size:13px; margin-bottom:8px;">Deel deze koppeling of laat de QR-code scannen zodat staf of juryleden direct in deze omgeving ('${escapeHtml(activeTenantConfig.name || activeTenantConfig.projectId)}') inloggen:</p>
                 <div style="display:flex; gap:8px; align-items:center;">
                     <input type="text" readonly value="${escapeHtml(connectUrl)}" class="text-input" style="margin:0; flex:1; font-size:12px; font-family:monospace; background:var(--gp-surface-2);" id="connectUrlInput">
-                    <button class="btn-primary" style="width:auto; padding:10px;" onclick="navigator.clipboard.writeText(document.getElementById('connectUrlInput').value).then(() => showToast('Koppel-link gekopieerd!', 'success'))">
+                    <button class="btn-primary" style="width:auto; padding:10px;" onclick="navigator.clipboard.writeText(document.getElementById('connectUrlInput').value).then(() => showToast('Koppel-link gekopieerd!', 'success'))" title="Kopieer link">
                         <span class="material-icons" style="font-size:18px;">content_copy</span>
                     </button>
+                    <button class="btn-primary" style="width:auto; padding:10px;" onclick="toggleWebQrDisplay()" title="Toon QR-code">
+                        <span class="material-icons" style="font-size:18px;">qr_code_2</span>
+                    </button>
+                </div>
+                <div id="webQrCodeContainer" style="display:none; text-align:center; margin-top:12px; padding:16px; background:#ffffff; border-radius:12px; border:1px solid var(--gp-border);">
+                    <img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(connectUrl)}" alt="QR-code Koppel-link" style="width:200px; height:200px; display:block; margin:0 auto;">
+                    <div style="font-size:12px; color:#333; margin-top:8px; font-weight:bold;">Scan met GERTIE-PT QR-scanner op je telefoon</div>
                 </div>
             </div>
 
@@ -1132,6 +1139,11 @@ function renderAdmin(wrapper) {
     }
 
     wrapper.innerHTML += html;
+}
+
+function toggleWebQrDisplay() {
+    const el = document.getElementById('webQrCodeContainer');
+    if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
 }
 
 function openPatrolModal(patrolId) {
