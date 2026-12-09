@@ -587,7 +587,7 @@ fun JuryMomentScoringDetailView(
         ) {
             items(sortedAspectsInMoment, key = { it.id }) { aspect ->
                 val existingScore = getScore(selectedPatrol.id, aspect.id)
-                val draftPoints = draftPointsMap[aspect.id] ?: (existingScore?.points ?: (aspect.maxPoints / 2))
+                val draftPoints = draftPointsMap[aspect.id] ?: (existingScore?.points ?: 0)
                 val draftNotes = draftNotesMap[aspect.id] ?: (existingScore?.notes ?: "")
 
                 AspectScoreCard(
@@ -631,7 +631,7 @@ fun JuryMomentScoringDetailView(
                     onClick = {
                         val momentMap = mutableMapOf<String, Pair<Int, String>>()
                         momentAspects.forEach { aspect ->
-                            val pts = draftPointsMap[aspect.id] ?: (getScore(selectedPatrol.id, aspect.id)?.points ?: (aspect.maxPoints / 2))
+                            val pts = draftPointsMap[aspect.id] ?: (getScore(selectedPatrol.id, aspect.id)?.points ?: 0)
                             val nts = draftNotesMap[aspect.id] ?: (getScore(selectedPatrol.id, aspect.id)?.notes ?: "")
                             momentMap[aspect.id] = Pair(pts, nts)
                         }

@@ -189,7 +189,7 @@ function renderScoringDetail(mom) {
     let html = '';
     momAspects.forEach(aspect => {
         const existing = getScoreForWeb(patrolId, aspect.id);
-        const pts = existing ? existing.points : Math.floor(aspect.maxPoints / 2);
+        const pts = existing ? existing.points : 0;
         const notes = existing ? existing.notes : '';
 
         html += `
