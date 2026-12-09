@@ -845,7 +845,7 @@ fun AspectScoreCard(
                         FilterChip(
                             selected = draftPoints == p25,
                             onClick = { onPointsChange(p25) },
-                            label = { Text("25% ($p25 pt)", style = MaterialTheme.typography.labelSmall) },
+                            label = { Text("25%", style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.height(26.dp)
                         )
                     }
@@ -853,7 +853,7 @@ fun AspectScoreCard(
                         FilterChip(
                             selected = draftPoints == p50,
                             onClick = { onPointsChange(p50) },
-                            label = { Text("50% ($p50 pt)", style = MaterialTheme.typography.labelSmall) },
+                            label = { Text("50%", style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.height(26.dp)
                         )
                     }
@@ -861,14 +861,14 @@ fun AspectScoreCard(
                         FilterChip(
                             selected = draftPoints == p75,
                             onClick = { onPointsChange(p75) },
-                            label = { Text("75% ($p75 pt)", style = MaterialTheme.typography.labelSmall) },
+                            label = { Text("75%", style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.height(26.dp)
                         )
                     }
                     FilterChip(
                         selected = draftPoints == aspect.maxPoints,
                         onClick = { onPointsChange(aspect.maxPoints) },
-                        label = { Text("Max (${aspect.maxPoints} pt)", style = MaterialTheme.typography.labelSmall) },
+                        label = { Text("Max", style = MaterialTheme.typography.labelSmall) },
                         modifier = Modifier.height(26.dp)
                     )
                 }
