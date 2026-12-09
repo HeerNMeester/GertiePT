@@ -105,6 +105,7 @@ fun PatrolsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val rswYear = remember(activeEditionName) { Regex("\\b(20\\d{2})\\b").find(activeEditionName)?.value?.toIntOrNull() ?: 2027 }
     var showAddDialog by remember { mutableStateOf(false) }
     var selectedParobaForDetails by remember { mutableStateOf<Patrol?>(null) }
     var parobaToEdit by remember { mutableStateOf<Patrol?>(null) }
@@ -184,6 +185,7 @@ fun PatrolsScreen(
                         ParobaItemCard(
                             patrol = patrol,
                             currentScore = getPatrolScore(patrol.id),
+                            rswYear = rswYear,
                             canViewScoutDetailsAndAllergies = canViewScoutDetailsAndAllergies,
                             canViewMedicalNotes = canViewMedicalNotes,
                             canManagePatrols = canManagePatrols,
@@ -202,6 +204,7 @@ fun PatrolsScreen(
         ParobaDetailsDialog(
             patrol = selectedParobaForDetails!!,
             currentScore = getPatrolScore(selectedParobaForDetails!!.id),
+            rswYear = rswYear,
             canViewScoutDetailsAndAllergies = canViewScoutDetailsAndAllergies,
             canViewMedicalNotes = canViewMedicalNotes,
             canManagePatrols = canManagePatrols,
@@ -279,6 +282,7 @@ fun PatrolsScreen(
 fun ParobaItemCard(
     patrol: Patrol,
     currentScore: Int,
+    rswYear: Int = 2027,
     canViewScoutDetailsAndAllergies: Boolean = true,
     canViewMedicalNotes: Boolean = false,
     canManagePatrols: Boolean = false,
@@ -421,7 +425,7 @@ fun ParobaItemCard(
                         )
                     }
 
-                    val lswWarnings = remember(patrol) { com.scoutingnvf.gertiept.model.checkLswCompliance(patrol) }
+                    val lswWarnings = remember(patrol, rswYear) { com.scoutingnvf.gertiept.model.checkLswCompliance(patrol, rswYear) }
                     if (lswWarnings.isNotEmpty()) {
                         SuggestionChip(
                             onClick = onClick,
@@ -484,6 +488,7 @@ fun ParobaItemCard(
 fun ParobaDetailsDialog(
     patrol: Patrol,
     currentScore: Int,
+    rswYear: Int = 2027,
     canViewScoutDetailsAndAllergies: Boolean = true,
     canViewMedicalNotes: Boolean = false,
     canManagePatrols: Boolean = false,
@@ -548,7 +553,7 @@ fun ParobaDetailsDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // LSW Deelname Eisen Waarschuwingen (indien aanwezig)
-                val lswWarnings = remember(patrol) { com.scoutingnvf.gertiept.model.checkLswCompliance(patrol) }
+                val lswWarnings = remember(patrol, rswYear) { com.scoutingnvf.gertiept.model.checkLswCompliance(patrol, rswYear) }
                 if (lswWarnings.isNotEmpty()) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),

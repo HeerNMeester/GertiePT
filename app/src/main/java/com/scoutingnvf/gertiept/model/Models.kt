@@ -539,7 +539,12 @@ fun getAgeOnDate(birthDateStr: String, targetDate: java.util.Calendar): Int? {
         val birthCal = java.util.Calendar.getInstance().apply { time = birthDate }
 
         var age = targetDate.get(java.util.Calendar.YEAR) - birthCal.get(java.util.Calendar.YEAR)
-        if (targetDate.get(java.util.Calendar.DAY_OF_YEAR) < birthCal.get(java.util.Calendar.DAY_OF_YEAR)) {
+        val targetMonth = targetDate.get(java.util.Calendar.MONTH)
+        val birthMonth = birthCal.get(java.util.Calendar.MONTH)
+        val targetDay = targetDate.get(java.util.Calendar.DAY_OF_MONTH)
+        val birthDay = birthCal.get(java.util.Calendar.DAY_OF_MONTH)
+
+        if (targetMonth < birthMonth || (targetMonth == birthMonth && targetDay < birthDay)) {
             age--
         }
         return age

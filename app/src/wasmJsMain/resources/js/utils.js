@@ -203,27 +203,82 @@ function getLswFirstDayJs(year) {
 function parseBirthDateJs(rawStr) {
     if (!rawStr || !rawStr.trim()) return null;
     const clean = rawStr.trim().replace(/['"]/g, '');
-    const parts = clean.split(/[-/.]/);
-    if (parts.length === 3) {
-        let d, m, y;
-        if (parts[0].length === 4) {
-            y = parseInt(parts[0]); m = parseInt(parts[1]) - 1; d = parseInt(parts[2]);
-        } else {
-            d = parseInt(parts[0]); m = parseInt(parts[1]) - 1; y = parseInt(parts[2]);
-            if (y < 100) y += y <= 30 ? 2000 : 1900;
-        }
-        const date = new Date(y, m, d);
-        if (!isNaN(date.getTime())) return date;
+    if (!clean) return null;
+
+    // 1. Excel serienummer (30000..60000)
+    const asInt = parseInt(clean);
+    if (!isNaN(asInt) && asInt >= 30000 && asInt <= 60000) {
+        const excelEpoch = new Date(1899, 11, 30);
+        excelEpoch.setDate(excelEpoch.getDate() + asInt);
+        return {
+            day: excelEpoch.getDate(),
+            month: excelEpoch.getMonth() + 1,
+            year: excelEpoch.getFullYear()
+        };
     }
+
+    // 2. YYYY-MM-DD of YYYY/MM/DD
+    const yyyyMmDd = clean.match(/^(\d{4})[-/. ](\d{1,2})[-/. ](\d{1,2})$/);
+    if (yyyyMmDd) {
+        return {
+            year: parseInt(yyyyMmDd[1]),
+            month: parseInt(yyyyMmDd[2]),
+            day: parseInt(yyyyMmDd[3])
+        };
+    }
+
+    // 3. DD-MM-YYYY of DD/MM/YYYY
+    const ddMmYyyy = clean.match(/^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{4})$/);
+    if (ddMmYyyy) {
+        return {
+            day: parseInt(ddMmYyyy[1]),
+            month: parseInt(ddMmYyyy[2]),
+            year: parseInt(ddMmYyyy[3])
+        };
+    }
+
+    // 4. DD-MM-YY of DD/MM/YY
+    const ddMmYy = clean.match(/^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{2})$/);
+    if (ddMmYy) {
+        const y = parseInt(ddMmYy[3]);
+        const fullYear = y <= 30 ? 2000 + y : 1900 + y;
+        return {
+            day: parseInt(ddMmYy[1]),
+            month: parseInt(ddMmYy[2]),
+            year: fullYear
+        };
+    }
+
+    // 5. 8-cijferige datums zonder scheidingsteken (20120523 of 23052012)
+    if (clean.length === 8 && /^\d+$/.test(clean)) {
+        const first4 = parseInt(clean.substring(0, 4));
+        const last4 = parseInt(clean.substring(4, 8));
+        if (first4 >= 1990 && first4 <= 2030) {
+            return {
+                year: parseInt(clean.substring(0, 4)),
+                month: parseInt(clean.substring(4, 6)),
+                day: parseInt(clean.substring(6, 8))
+            };
+        } else if (last4 >= 1990 && last4 <= 2030) {
+            return {
+                day: parseInt(clean.substring(0, 2)),
+                month: parseInt(clean.substring(2, 4)),
+                year: parseInt(clean.substring(4, 8))
+            };
+        }
+    }
+
     return null;
 }
 
 function getAgeOnDateJs(birthStr, targetDate) {
     const bDate = parseBirthDateJs(birthStr);
     if (!bDate) return null;
-    let age = targetDate.getFullYear() - bDate.getFullYear();
-    const mDiff = targetDate.getMonth() - bDate.getMonth();
-    if (mDiff < 0 || (mDiff === 0 && targetDate.getDate() < bDate.getDate())) {
+    let age = targetDate.getFullYear() - bDate.year;
+    const targetMonth = targetDate.getMonth() + 1;
+    const targetDay = targetDate.getDate();
+
+    if (targetMonth < bDate.month || (targetMonth === bDate.month && targetDay < bDate.day)) {
         age--;
     }
     return age;
@@ -235,29 +290,40 @@ function checkLswWarnings(patrol) {
     const members = patrol.members || [];
     const count = members.length > 0 ? members.length : (patrol.membersCount || 0);
 
-    if (count < 5) warnings.push(`Ploeg telt te weinig leden (${count}, min. 5 voor LSW)`);
-    if (count > 7) warnings.push(`Ploeg telt te veel leden (${count}, max. 7 voor LSW)`);
+    if (count < 5) {
+        warnings.push(`Ploeg telt te weinig leden (${count} personen, minimaal 5 vereist voor LSW).`);
+    } else if (count > 7) {
+        warnings.push(`Ploeg telt te veel leden (${count} personen, maximaal 7 toegestaan voor LSW).`);
+    }
 
     if (members.length > 0) {
         const activeEd = (allEditions || []).find(e => e.id === activeEditionId) || (allEditions || [])[0];
-        const campYear = activeEd ? (activeEd.year || 2027) : 2027;
-        const lswDate = getLswFirstDayJs(campYear);
-        let fifteenCount = 0;
+        const campYear = activeEd ? (parseInt(activeEd.year) || 2027) : 2027;
+        const lswStart = getLswFirstDayJs(campYear);
+
+        const monthNames = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
+        const lswDateStr = `${lswStart.getDate()} ${monthNames[lswStart.getMonth()]} ${lswStart.getFullYear()}`;
+
+        let fifteenYearOldsCount = 0;
 
         members.forEach(m => {
-            const age = getAgeOnDateJs(m.birthDate, lswDate);
+            const age = getAgeOnDateJs(m.birthDate, lswStart);
             if (age !== null) {
                 const name = m.fullName || `${m.firstName || ''} ${m.lastName || ''}`.trim() || 'Scout';
-                if (age < 11) warnings.push(`${name} is te jong (${age} jr op LSW, min. 11 vereist)`);
-                else if (age > 15) warnings.push(`${name} is te oud (${age} jr op LSW, max. 15 toegestaan)`);
-                else if (age === 15) fifteenCount++;
+                if (age < 11) {
+                    warnings.push(`${name} is te jong (${age} jaar op LSW ${lswDateStr}, minimaal 11 jaar vereist).`);
+                } else if (age > 15) {
+                    warnings.push(`${name} is te oud (${age} jaar op LSW ${lswDateStr}, maximaal 15 jaar toegestaan).`);
+                } else if (age === 15) {
+                    fifteenYearOldsCount++;
+                }
             }
         });
 
-        if (count === 5 && fifteenCount > 2) {
-            warnings.push(`Ploeg van 5 heeft ${fifteenCount} leden van 15 jaar (max. 2 toegestaan)`);
-        } else if ((count === 6 || count === 7) && fifteenCount > 3) {
-            warnings.push(`Ploeg van ${count} heeft ${fifteenCount} leden van 15 jaar (max. 3 toegestaan)`);
+        if (count === 5 && fifteenYearOldsCount > 2) {
+            warnings.push(`Ploeg van 5 personen heeft ${fifteenYearOldsCount} leden van 15 jaar (maximaal 2 toegestaan voor LSW).`);
+        } else if ((count === 6 || count === 7) && fifteenYearOldsCount > 3) {
+            warnings.push(`Ploeg van ${count} personen heeft ${fifteenYearOldsCount} leden van 15 jaar (maximaal 3 toegestaan voor LSW).`);
         }
     }
     return warnings;
