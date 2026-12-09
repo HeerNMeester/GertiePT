@@ -86,7 +86,7 @@ Het scorescherm werkt met een 2-stappen flow voor snelle invoer:
 
 1. **Kies Jurymoment** (bijv. *01 Vrijdagavond*)
 2. **Kies PaRoBa** uit de keuzelijst of gebruik de **vorige/volgende sneltab-knoppen** (`◀` / `▶`)
-3. Vul punten in via sliders of de 3 snelkeuze-chips (**`0 pt`**, **`50%`**, **`Max`**) & voeg optioneel opmerkingen toe
+3. Vul punten in via sliders of de 5 snelkeuze-chips (**`0 pt`**, **`25%`**, **`50%`**, **`75%`**, **`Max`**) & voeg optioneel opmerkingen toe
 4. Klik onderaan op **"✅ Alles Opslaan"**
 5. Tik in de verschijnende Snackbar op **"Volgende open →"** om direct naar de volgende onvoltooide PaRoBa te springen
 

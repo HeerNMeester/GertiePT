@@ -206,7 +206,9 @@ function renderScoringDetail(mom) {
 
                 <div class="preset-group">
                     <button class="btn-preset" onclick="setAspectPreset('${escapeJsString(aspect.id)}', 0, ${aspect.maxPoints})">0</button>
+                    <button class="btn-preset" onclick="setAspectPreset('${escapeJsString(aspect.id)}', 25, ${aspect.maxPoints})">25%</button>
                     <button class="btn-preset" onclick="setAspectPreset('${escapeJsString(aspect.id)}', 50, ${aspect.maxPoints})">50%</button>
+                    <button class="btn-preset" onclick="setAspectPreset('${escapeJsString(aspect.id)}', 75, ${aspect.maxPoints})">75%</button>
                     <button class="btn-preset" onclick="setAspectPreset('${escapeJsString(aspect.id)}', 100, ${aspect.maxPoints})">Max</button>
                 </div>
 

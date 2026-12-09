@@ -1,6 +1,7 @@
 package com.scoutingnvf.gertiept.ui.screens
 
 import android.widget.Toast
+import kotlin.math.roundToInt
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -828,20 +829,39 @@ fun AspectScoreCard(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    val halfPoints = aspect.maxPoints / 2
+                    val p25 = (aspect.maxPoints * 0.25f).roundToInt()
+                    val p50 = (aspect.maxPoints * 0.50f).roundToInt()
+                    val p75 = (aspect.maxPoints * 0.75f).roundToInt()
+
                     FilterChip(
                         selected = draftPoints == 0,
                         onClick = { onPointsChange(0) },
                         label = { Text("0 pt", style = MaterialTheme.typography.labelSmall) },
                         modifier = Modifier.height(26.dp)
                     )
-                    if (aspect.maxPoints > 1) {
+                    if (p25 > 0 && p25 < p50) {
                         FilterChip(
-                            selected = draftPoints == halfPoints,
-                            onClick = { onPointsChange(halfPoints) },
-                            label = { Text("50% ($halfPoints pt)", style = MaterialTheme.typography.labelSmall) },
+                            selected = draftPoints == p25,
+                            onClick = { onPointsChange(p25) },
+                            label = { Text("25% ($p25 pt)", style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.height(26.dp)
+                        )
+                    }
+                    if (p50 > 0 && p50 < aspect.maxPoints) {
+                        FilterChip(
+                            selected = draftPoints == p50,
+                            onClick = { onPointsChange(p50) },
+                            label = { Text("50% ($p50 pt)", style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.height(26.dp)
+                        )
+                    }
+                    if (p75 > p50 && p75 < aspect.maxPoints) {
+                        FilterChip(
+                            selected = draftPoints == p75,
+                            onClick = { onPointsChange(p75) },
+                            label = { Text("75% ($p75 pt)", style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.height(26.dp)
                         )
                     }

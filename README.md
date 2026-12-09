@@ -11,7 +11,7 @@ Het systeem combineert realtime jurering op het terrein, gewogen klassementen, d
 
 * 🗳️ **Sneller Scoren in het Veld (2-Stappen Flow):**
   * **Stap 1:** Jurymomenten-overzicht met visuele voortgangsbalk (`LinearProgressIndicator`) en geopende/voltooide status per jurymoment.
-  * **Stap 2:** Snel switchen tussen PaRoBa's via **vorige/volgende sneltab-knoppen**, 3 snelkeuze chips (**`0 pt`**, **`50%`**, **`Max`**) bij sliders en **"✅ Alles Opslaan"** knop.
+  * **Stap 2:** Snel switchen tussen PaRoBa's via **vorige/volgende sneltab-knoppen**, 5 snelkeuze chips (**`0 pt`**, **`25%`**, **`50%`**, **`75%`**, **`Max`**) bij sliders en **"✅ Alles Opslaan"** knop.
   * **Volgende Open Snelkoppeling:** Na opslaan verschijnt via de Snackbar direct de actieknop **"Volgende open →"** om meteen door te gaan.
   * Scores worden per jurymoment gebundeld opgeslagen (`momentScores`).
 
