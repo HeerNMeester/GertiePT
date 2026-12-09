@@ -12,21 +12,21 @@ function renderTopNav() {
     let html = '';
 
     if (perms.canViewJury) {
-        html += `<div class="nav-item ${currentTab==='scoring'?'active':''}" onclick="switchTab('scoring')"><span class="material-icons">how_to_vote</span>Scoren</div>`;
-        html += `<div class="nav-item ${currentTab==='leaderboard'?'active':''}" onclick="switchTab('leaderboard')"><span class="material-icons">emoji_events</span>Klassement</div>`;
-        html += `<div class="nav-item ${currentTab==='key'?'active':''}" onclick="switchTab('key')"><span class="material-icons">vpn_key</span>Sleutel</div>`;
+        html += `<div class="nav-item ${currentTab==='scoring'?'active':''}" onclick="switchTab('scoring')"><span class="material-icons">how_to_vote</span><span>Scoren</span></div>`;
+        html += `<div class="nav-item ${currentTab==='leaderboard'?'active':''}" onclick="switchTab('leaderboard')"><span class="material-icons">emoji_events</span><span>Klassement</span></div>`;
+        html += `<div class="nav-item ${currentTab==='key'?'active':''}" onclick="switchTab('key')"><span class="material-icons">vpn_key</span><span>Sleutel</span></div>`;
     }
     if (perms.canViewProgram) {
-        html += `<div class="nav-item ${currentTab==='program'?'active':''}" onclick="switchTab('program')"><span class="material-icons">view_agenda</span>Draaiboek</div>`;
+        html += `<div class="nav-item ${currentTab==='program'?'active':''}" onclick="switchTab('program')"><span class="material-icons">view_agenda</span><span>Draaiboek</span></div>`;
     }
     if (perms.canViewPatrols) {
-        html += `<div class="nav-item ${currentTab==='patrols'?'active':''}" onclick="switchTab('patrols')"><span class="material-icons">groups</span>PaRoBa's</div>`;
+        html += `<div class="nav-item ${currentTab==='patrols'?'active':''}" onclick="switchTab('patrols')"><span class="material-icons">groups</span><span>PaRoBa's</span></div>`;
     }
     if (perms.canViewScoutDetailsAndAllergies || (currentUser.role || '').toLowerCase().includes("kook")) {
-        html += `<div class="nav-item ${currentTab==='kitchen'?'active':''}" onclick="switchTab('kitchen')"><span class="material-icons">soup_kitchen</span>Kookstaf</div>`;
+        html += `<div class="nav-item ${currentTab==='kitchen'?'active':''}" onclick="switchTab('kitchen')"><span class="material-icons">soup_kitchen</span><span>Kookstaf</span></div>`;
     }
     if (perms.canViewAdmin) {
-        html += `<div class="nav-item ${currentTab==='admin'?'active':''}" onclick="switchTab('admin')"><span class="material-icons">admin_panel_settings</span>Beheer</div>`;
+        html += `<div class="nav-item ${currentTab==='admin'?'active':''}" onclick="switchTab('admin')"><span class="material-icons">admin_panel_settings</span><span>Beheer</span></div>`;
     }
     nav.innerHTML = html;
 }
@@ -64,6 +64,14 @@ function renderScoring(wrapper) {
             else if (completed.length > 0) selectedPatrolIdWeb = completed[0].p.id;
         }
 
+        let patrolChipsHtml = `<div class="chip-group" style="margin-bottom:12px;">`;
+        sortedPatrols.forEach(p => {
+            const hasOpen = momentAspects.some(a => !getScoreForWeb(p.id, a.id));
+            const isSel = p.id === selectedPatrolIdWeb;
+            patrolChipsHtml += `<button class="chip ${isSel ? 'active' : ''}" onclick="selectPatrol('${escapeJsString(p.id)}', '${escapeJsString(selectedMoment)}')">#${escapeHtml(p.number || '')} ${escapeHtml(p.name)} ${hasOpen ? '⏳' : '✓'}</button>`;
+        });
+        patrolChipsHtml += `</div>`;
+
         let optionsHtml = '';
         if (uncompleted.length > 0) {
             optionsHtml += `<optgroup label="⏳ Openstaand (${uncompleted.length})">`;
@@ -88,24 +96,46 @@ function renderScoring(wrapper) {
             </button>
             <h3 style="margin: 0 0 12px 0;">Jurymoment: ${escapeHtml(selectedMoment)}</h3>
 
+            ${patrolChipsHtml}
+
             <select id="patrolSelect" class="select-input" onchange="selectPatrol(this.value, '${escapeJsString(selectedMoment)}')">
                 ${optionsHtml}
             </select>
+
             <div id="scoringAspectsList"></div>
 
-            <button class="btn-primary btn-success" style="margin-top:16px;" onclick="saveAllScoresInMoment()">
-                <span class="material-icons">check_circle</span> Alles Opslaan
-            </button>
+            <div class="sticky-save-bar">
+                <button class="btn-primary btn-success" onclick="saveAllScoresInMoment()">
+                    <span class="material-icons">check_circle</span> Alles Opslaan
+                </button>
+            </div>
         `;
         setTimeout(() => renderScoringDetail(selectedMoment), 0);
         return;
     }
 
+    let totalAspectsAllMoments = currentAspects.length * currentPatrols.length;
+    let totalCompletedAll = 0;
+    currentAspects.forEach(a => {
+        currentPatrols.forEach(p => {
+            if (scores.some(s => s.patrolId === p.id && s.aspectId === a.id)) {
+                totalCompletedAll++;
+            }
+        });
+    });
+    const overallPct = totalAspectsAllMoments > 0 ? Math.round((totalCompletedAll / totalAspectsAllMoments) * 100) : 0;
+
     let html = `
-        <div style="margin-bottom:16px;">
-            <b style="color:#1565C0;">Ingelogd als: ${escapeHtml(currentUser.name)} (${escapeHtml(currentUser.role)})</b>
-            <h2 style="margin:4px 0 0 0;">Selecteer Jurymoment</h2>
+        <div class="hero-card">
+            <div style="font-size:12px; opacity:0.85; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">Scoren & Beoordelen</div>
+            <h2 style="margin:4px 0 6px 0; font-size:22px;">Ingelogd als: ${escapeHtml(currentUser.name)} (${escapeHtml(currentUser.role)})</h2>
+            <div style="font-size:13px; opacity:0.9; margin-bottom:10px;">Voortgang totaal: ${totalCompletedAll} van ${totalAspectsAllMoments} beoordelingen (${overallPct}%)</div>
+            <div style="background:rgba(255,255,255,0.25); height:6px; border-radius:3px; width:100%; overflow:hidden;">
+                <div style="background:#FFFFFF; height:100%; width:${overallPct}%;"></div>
+            </div>
         </div>
+
+        <h3 style="margin:0 0 12px 0;">Selecteer Jurymoment</h3>
         <div class="card-grid">
     `;
 
@@ -122,6 +152,8 @@ function renderScoring(wrapper) {
             });
         });
         const totalRequired = momAspects.length * currentPatrols.length;
+        const scoredCount = totalRequired - openCount;
+        const pct = totalRequired > 0 ? Math.round((scoredCount / totalRequired) * 100) : 0;
         const isComplete = openCount === 0 && totalRequired > 0;
 
         html += `
@@ -129,9 +161,12 @@ function renderScoring(wrapper) {
                 <div class="rainbow-strip" style="background:${color};"></div>
                 <div style="flex:1;">
                     <div style="font-weight:bold; font-size:16px;">${escapeHtml(mom)}</div>
-                    <div style="font-size:12px; color:#666;">${momAspects.length} onderdelen</div>
+                    <div style="font-size:12px; color:var(--gp-muted); margin-top:2px;">${momAspects.length} onderdelen • ${scoredCount}/${totalRequired} (${pct}%)</div>
+                    <div style="background:var(--gp-surface-2); height:4px; border-radius:2px; margin-top:6px; width:100%; overflow:hidden;">
+                        <div style="background:${color}; height:100%; width:${pct}%;"></div>
+                    </div>
                 </div>
-                <span class="badge" style="${isComplete ? 'background:#C8E6C9; color:#1B5E20;' : ''}">
+                <span class="badge ${isComplete ? 'badge-brand' : 'badge-amber'}" style="margin-left:12px;">
                     ${isComplete ? '🟢 Compleet' : openCount + ' open'}
                 </span>
             </div>
@@ -158,16 +193,34 @@ function renderScoringDetail(mom) {
         const notes = existing ? existing.notes : '';
 
         html += `
-            <div class="card">
-                <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
-                    <b>${escapeHtml(aspect.name)}</b>
-                    <span style="font-size:12px; color:#666;">Max ${escapeHtml(aspect.maxPoints)} pt</span>
+            <div class="card" style="margin-bottom:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
+                    <div>
+                        <span class="badge badge-brand" style="margin-bottom:4px;">${escapeHtml(aspect.category || 'Algemeen')}</span>
+                        <div style="font-weight:700; font-size:16px;">${escapeHtml(aspect.name)}</div>
+                    </div>
+                    <div style="text-align:right;">
+                        <span style="font-size:12px; color:var(--gp-muted);">Max ${escapeHtml(aspect.maxPoints)} pt</span>
+                    </div>
                 </div>
-                <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
-                    <input type="range" id="pts_${escapeHtml(aspect.id)}" min="0" max="${escapeHtml(aspect.maxPoints)}" value="${escapeHtml(pts)}" style="flex:1;" oninput="updateAspectValue('${escapeJsString(aspect.id)}', this.value)">
-                    <b id="val_${escapeHtml(aspect.id)}" style="font-size:20px; color:#2E7D32; min-width:32px;">${escapeHtml(pts)}</b>
+
+                <div class="preset-group">
+                    <button class="btn-preset" onclick="setAspectPreset('${escapeJsString(aspect.id)}', 0, ${aspect.maxPoints})">0</button>
+                    <button class="btn-preset" onclick="setAspectPreset('${escapeJsString(aspect.id)}', 50, ${aspect.maxPoints})">50%</button>
+                    <button class="btn-preset" onclick="setAspectPreset('${escapeJsString(aspect.id)}', 100, ${aspect.maxPoints})">Max</button>
                 </div>
-                <input id="notes_${escapeHtml(aspect.id)}" type="text" placeholder="Opmerking / Feedback..." value="${escapeHtml(notes)}" class="text-input" style="padding:10px; margin-bottom:4px; font-size:14px;">
+
+                <div class="stepper-container">
+                    <button class="btn-step" onclick="adjustAspectValue('${escapeJsString(aspect.id)}', -1, ${aspect.maxPoints})">−</button>
+                    <input type="range" id="pts_${escapeHtml(aspect.id)}" min="0" max="${escapeHtml(aspect.maxPoints)}" value="${escapeHtml(pts)}" oninput="updateAspectValue('${escapeJsString(aspect.id)}', this.value)">
+                    <button class="btn-step" onclick="adjustAspectValue('${escapeJsString(aspect.id)}', 1, ${aspect.maxPoints})">+</button>
+                    <div style="min-width:44px; text-align:right;">
+                        <b id="val_${escapeHtml(aspect.id)}" class="score-val" style="font-size:22px; color:var(--gp-brand); font-weight:800;">${escapeHtml(pts)}</b>
+                        <span style="font-size:11px; color:var(--gp-muted);">/${escapeHtml(aspect.maxPoints)}</span>
+                    </div>
+                </div>
+
+                <input id="notes_${escapeHtml(aspect.id)}" type="text" placeholder="Opmerking / Feedback..." value="${escapeHtml(notes)}" class="text-input" style="margin:0; font-size:13px;">
             </div>
         `;
     });
@@ -185,10 +238,10 @@ function renderLeaderboard(wrapper) {
 
     if (!isAdmin && !isVisible) {
         wrapper.innerHTML += `
-            <div class="card" style="text-align:center; padding:32px;">
-                <span class="material-icons" style="font-size:64px; color:#2E7D32;">emoji_events</span>
+            <div class="card" style="text-align:center; padding:40px 20px;">
+                <span class="material-icons" style="font-size:64px; color:var(--gp-brand);">emoji_events</span>
                 <h2 style="margin:12px 0 8px 0;">🏆 Het Klassement is Tijdelijk Verborgen</h2>
-                <p style="color:#666; font-size:14px;">Het OrganisatieTeam maakt de uitslag later bekend tijdens de officiële prijsuitreiking van het kamp!</p>
+                <p style="color:var(--gp-muted); font-size:14px; max-width:400px; margin:0 auto;">Het OrganisatieTeam maakt de uitslag later bekend tijdens de officiële prijsuitreiking van het kamp!</p>
             </div>
         `;
         return;
@@ -200,18 +253,44 @@ function renderLeaderboard(wrapper) {
     }).sort((a,b) => b.points - a.points);
 
     let html = `
-        <h2>🏆 Totaalklassement</h2>
-        <div style="font-size:13px; color:#666; margin-bottom:20px;">
-            Laatste herberekening: ${calculatedSummary.timestamp ? new Date(calculatedSummary.timestamp).toLocaleString('nl-NL') : 'Nog niet berekend'}
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
+            <div>
+                <h2 style="margin:0;">🏆 Totaalklassement</h2>
+                <div style="font-size:12px; color:var(--gp-muted); margin-top:2px;">
+                    Laatste herberekening: ${calculatedSummary.timestamp ? new Date(calculatedSummary.timestamp).toLocaleString('nl-NL') : 'Nog niet berekend'}
+                </div>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button class="btn-outlined btn-brand-outlined" onclick="recalculateTotalScores()">
+                    <span class="material-icons" style="font-size:16px;">refresh</span> Herberekenen
+                </button>
+                ${isAdmin ? `
+                    <button class="chip ${isVisible ? 'active' : ''}" onclick="toggleLeaderboardWeb(!${isVisible})">
+                        ${isVisible ? '👁 Zichtbaar voor jury' : '🔒 Afgeschermd'}
+                    </button>
+                ` : ''}
+            </div>
         </div>
     `;
 
     if (ranked.length >= 3) {
         html += `
             <div class="podium">
-                <div class="podium-step podium-2">2e<br><b>${escapeHtml(ranked[1].patrol.name)}</b><br>${escapeHtml(ranked[1].points)} pt</div>
-                <div class="podium-step podium-1">1e<br><b>${escapeHtml(ranked[0].patrol.name)}</b><br>${escapeHtml(ranked[0].points)} pt</div>
-                <div class="podium-step podium-3">3e<br><b>${escapeHtml(ranked[2].patrol.name)}</b><br>${escapeHtml(ranked[2].points)} pt</div>
+                <div class="podium-step podium-2">
+                    <div style="font-size:18px; font-weight:800;">2e</div>
+                    <div style="font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(ranked[1].patrol.name)}</div>
+                    <div style="font-size:15px; font-weight:800; margin-top:4px;">${escapeHtml(ranked[1].points)} pt</div>
+                </div>
+                <div class="podium-step podium-1">
+                    <div style="font-size:22px; font-weight:800;">🥇 1e</div>
+                    <div style="font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(ranked[0].patrol.name)}</div>
+                    <div style="font-size:17px; font-weight:800; margin-top:4px;">${escapeHtml(ranked[0].points)} pt</div>
+                </div>
+                <div class="podium-step podium-3">
+                    <div style="font-size:16px; font-weight:800;">3e</div>
+                    <div style="font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(ranked[2].patrol.name)}</div>
+                    <div style="font-size:14px; font-weight:800; margin-top:4px;">${escapeHtml(ranked[2].points)} pt</div>
+                </div>
             </div>
         `;
     }
@@ -244,16 +323,16 @@ function renderLeaderboard(wrapper) {
             const catFraction = catRawMax > 0 ? Math.min(1, catRawEarned / catRawMax) : 0;
 
             categoriesHtml += `
-                <div class="sub-box" style="padding:8px; border-radius:8px; margin-top:8px; border:none;">
+                <div class="sub-box" style="padding:8px 12px; border-radius:8px; margin-top:6px; border:none;">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <div>
-                            <b style="font-size:14px;">${escapeHtml(cat)}</b>
-                            <span style="font-size:11px; opacity:0.7; margin-left:4px;">(${catScoredCount}/${catTotalCount} vrg)</span>
+                            <b style="font-size:13px;">${escapeHtml(cat)}</b>
+                            <span style="font-size:11px; color:var(--gp-muted); margin-left:4px;">(${catScoredCount}/${catTotalCount})</span>
                         </div>
-                        <b style="font-size:13px; color:#4CAF50;">${catWeightedEarned.toFixed(1)} / ${catWeightedMax.toFixed(1)} ptn (${Math.round(catFraction * 100)}%)</b>
+                        <b style="font-size:13px; color:var(--gp-brand-text);">${catWeightedEarned.toFixed(1)} / ${catWeightedMax.toFixed(1)} pt (${Math.round(catFraction * 100)}%)</b>
                     </div>
-                    <div style="background:rgba(128,128,128,0.3); height:4px; border-radius:2px; margin-top:4px; width:100%; overflow:hidden;">
-                        <div style="background:#4CAF50; height:100%; width:${catFraction * 100}%;"></div>
+                    <div style="background:var(--gp-border); height:4px; border-radius:2px; margin-top:4px; width:100%; overflow:hidden;">
+                        <div style="background:var(--gp-brand); height:100%; width:${catFraction * 100}%;"></div>
                     </div>
                 </div>
             `;
@@ -266,15 +345,15 @@ function renderLeaderboard(wrapper) {
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <div>
                         <b style="font-size:16px;">#${idx + 1} ${escapeHtml(item.patrol.name)}</b>
-                        <div style="font-size:13px; opacity:0.7;">${escapeHtml(item.patrol.scoutingGroup || '')}</div>
+                        <div style="font-size:12px; color:var(--gp-muted); margin-top:2px;">${escapeHtml(item.patrol.scoutingGroup || '')}</div>
                     </div>
                     <div style="text-align:right;">
-                        <b style="font-size:20px; color:#1565C0;">${escapeHtml(item.points)} ptn</b>
-                        <div style="font-size:12px; opacity:0.7; margin-top:2px;">Bekijk details ▼</div>
+                        <b style="font-size:20px; color:var(--gp-brand-text); font-weight:800;">${escapeHtml(item.points)} pt</b>
+                        <div style="font-size:11px; color:var(--gp-muted); margin-top:2px;">Details ▼</div>
                     </div>
                 </div>
-                <div id="${toggleId}" style="display:none; margin-top:12px; border-top:1px solid rgba(128,128,128,0.3); padding-top:8px;">
-                    <div style="font-size:12px; font-weight:bold; color:#1565C0; margin-bottom:8px;">Samenvatting per Hoofdonderdeel:</div>
+                <div id="${toggleId}" style="display:none; margin-top:12px; border-top:1px solid var(--gp-border); padding-top:8px;">
+                    <div style="font-size:12px; font-weight:bold; color:var(--gp-brand-text); margin-bottom:6px;">Subscores per Categorie:</div>
                     ${categoriesHtml}
                 </div>
             </div>
@@ -311,13 +390,13 @@ function renderKey(wrapper) {
             <tr>
                 <td style="text-align:left; font-weight:bold;">${escapeHtml(catName)}</td>
                 <td>${rawMax}</td>
-                <td class="txt-blue">${sleutelFactor.toFixed(2)}</td>
+                <td style="color:var(--gp-blue-text); font-weight:600;">${sleutelFactor.toFixed(2)}</td>
                 <td style="font-weight:bold;">${maxInclSleutel.toFixed(1)}</td>
-                <td class="txt-green">${catPct.toFixed(1)}%</td>
+                <td style="color:var(--gp-brand-text); font-weight:bold;">${catPct.toFixed(1)}%</td>
             </tr>
             ${isAdmin && isKeyEditing ? `
                 <tr>
-                    <td colspan="5" style="padding:4px 10px 12px 10px;" class="border-subtle">
+                    <td colspan="5" style="padding:4px 10px 12px 10px; border-bottom:1px solid var(--gp-border);">
                         <input type="range" min="0" max="50" step="0.5" value="${catPct}" style="width:100%;"
                             oninput="draftWeights[${JSON.stringify(catName).replace(/"/g, '&quot;')}] = parseFloat(this.value); render();">
                     </td>
@@ -330,7 +409,7 @@ function renderKey(wrapper) {
 
     let html = `
         <h2>🔑 Sleutel & Weging Template</h2>
-        <p style="font-size:14px; margin-bottom:16px; opacity:0.7;">Wegingspercentages per categorie over maximaal 1337 punten${isAdmin ? '' : ' (Alleen-lezen)'}</p>
+        <p style="font-size:13px; margin-bottom:16px; color:var(--gp-muted);">Wegingspercentages per categorie over maximaal 1337 punten${isAdmin ? '' : ' (Alleen-lezen)'}</p>
 
         <div class="card card-green" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
             <div style="font-size:13px;">
@@ -352,7 +431,7 @@ function renderKey(wrapper) {
         </div>
 
         <div class="card" style="overflow-x:auto;">
-            <h3>Sleutel Tabel (${weights.length} Categorieën)</h3>
+            <h3 style="margin-top:0;">Sleutel Tabel (${weights.length} Categorieën)</h3>
             <table class="sleutel-table">
                 <thead>
                     <tr>
@@ -369,8 +448,8 @@ function renderKey(wrapper) {
                         <td style="text-align:left;">Totaal</td>
                         <td>${totalRawPoints}</td>
                         <td>—</td>
-                        <td class="txt-green">1337</td>
-                        <td class="${isTotalValid ? 'txt-green' : 'txt-red'}">${totalPct.toFixed(0)}%</td>
+                        <td style="color:var(--gp-brand-text);">1337</td>
+                        <td style="color:${isTotalValid ? 'var(--gp-brand-text)' : 'var(--gp-red-text)'};">${totalPct.toFixed(0)}%</td>
                     </tr>
                 </tbody>
             </table>
@@ -428,54 +507,64 @@ function renderKitchen(wrapper) {
     const sortedBoxes = Object.values(mealBoxMap).sort((a,b) => a.boxName.localeCompare(b.boxName, undefined, {numeric: true}));
 
     let html = `
-        <h2>🍳 Kookstaf & Maaltijdvoorziening</h2>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <h2 style="margin:0;">🍳 Kookstaf & Maaltijdvoorziening</h2>
+            <button class="btn-outlined btn-brand-outlined" onclick="copyKitchenSummary()">
+                <span class="material-icons" style="font-size:16px;">content_copy</span> Kopieer voor WhatsApp
+            </button>
+        </div>
 
-        <input type="text" placeholder="🔍 Zoek op PaRoBa of nummer..." value="${kitchenSearchQuery}" class="text-input" style="padding:10px; margin-bottom:8px;" oninput="kitchenSearchQuery=this.value; render();">
+        <input type="text" placeholder="🔍 Zoek op PaRoBa of nummer..." value="${escapeHtml(kitchenSearchQuery)}" class="text-input" style="margin-bottom:8px;" oninput="kitchenSearchQuery=this.value; render();">
 
         <div class="chip-group">
-            ${subcampOptions.map(sc => `<button class="chip ${kitchenSubcampFilter===sc?'active':''}" onclick="kitchenSubcampFilter='${sc}'; render();">${sc}</button>`).join('')}
+            ${subcampOptions.map(sc => `<button class="chip ${kitchenSubcampFilter===sc?'active':''}" onclick="kitchenSubcampFilter='${sc}'; render();">${escapeHtml(sc)}</button>`).join('')}
         </div>
 
         <div style="display:flex; align-items:center; gap:8px; margin-bottom:16px;">
             <input type="checkbox" id="dietOnlyCheck" ${kitchenOnlyDiets ? 'checked' : ''} onchange="kitchenOnlyDiets=this.checked; render();">
-            <label for="dietOnlyCheck" style="font-size:13px; font-weight:bold; cursor:pointer;">Alleen PaRoBa's met dieet/allergie tonen</label>
+            <label for="dietOnlyCheck" style="font-size:13px; font-weight:600; cursor:pointer;">Alleen PaRoBa's met dieet/allergie tonen</label>
         </div>
 
-        <div class="card card-orange" style="margin-bottom:16px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                <h3 style="margin:0; color:#E65100;">📊 Totaaloverzicht (${sortedBoxes.length} Boxen)</h3>
-                <button class="btn-outlined" style="padding:4px 8px; font-size:11px;" onclick="copyKitchenSummary()">📋 Kopiëren</button>
+        <!-- 4 KPI Summary Tiles -->
+        <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:10px; margin-bottom:20px;">
+            <div class="card stat-box" style="padding:12px; text-align:center;">
+                <div style="font-size:24px; font-weight:800; color:var(--gp-blue-text);">${totalScouts}</div>
+                <div style="font-size:11px; color:var(--gp-muted); font-weight:600; margin-top:2px;">👥 Totaal Scouts</div>
             </div>
-            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap:8px;">
-                <div class="stat-box" style="padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#1565C0;">${totalScouts}</div><div style="font-size:10px; color:#666;">Scouts</div></div>
-                <div class="stat-box" style="padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#2E7D32;">${totalVegetarian}</div><div style="font-size:10px; color:#666;">Vega</div></div>
-                <div class="stat-box" style="padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#E65100;">${totalGluten}</div><div style="font-size:10px; color:#666;">Glutenvrij</div></div>
-                <div class="stat-box" style="padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#1565C0;">${totalLactose}</div><div style="font-size:10px; color:#666;">Lactose</div></div>
-                <div class="stat-box" style="padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#C2185B;">${totalHalal}</div><div style="font-size:10px; color:#666;">Halal</div></div>
-                <div class="stat-box" style="padding:8px; border-radius:10px; text-align:center;"><div style="font-size:18px; font-weight:bold; color:#7B1FA2;">${totalOtherAllergies}</div><div style="font-size:10px; color:#666;">Noten/Overig</div></div>
+            <div class="card stat-box" style="padding:12px; text-align:center;">
+                <div style="font-size:24px; font-weight:800; color:var(--gp-brand-text);">${totalVegetarian}</div>
+                <div style="font-size:11px; color:var(--gp-muted); font-weight:600; margin-top:2px;">🥗 Vegetarisch</div>
+            </div>
+            <div class="card stat-box" style="padding:12px; text-align:center;">
+                <div style="font-size:24px; font-weight:800; color:var(--gp-amber-text);">${totalGluten}</div>
+                <div style="font-size:11px; color:var(--gp-muted); font-weight:600; margin-top:2px;">🌾 Glutenvrij</div>
+            </div>
+            <div class="card stat-box" style="padding:12px; text-align:center;">
+                <div style="font-size:24px; font-weight:800; color:var(--gp-red-text);">${totalOtherAllergies + totalLactose + totalHalal}</div>
+                <div style="font-size:11px; color:var(--gp-muted); font-weight:600; margin-top:2px;">⚠️ Allergie / Overig</div>
             </div>
         </div>
 
-        <h3 style="margin-bottom:12px;">📦 Maaltijdboxen</h3>
+        <h3 style="margin-bottom:12px;">📦 Maaltijdboxen (${sortedBoxes.length})</h3>
         <div class="card-grid" style="margin-bottom:24px;">
             ${sortedBoxes.map(box => `
-                <div class="card" style="border-left: 6px solid #E65100;">
+                <div class="card" style="border-left: 5px solid var(--gp-brand);">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                        <b style="font-size:17px; color:#E65100;">📦 Box ${escapeHtml(box.boxName)}</b>
-                        <span class="badge badge-orange">👥 ${box.totalScouts} Scouts</span>
+                        <b style="font-size:16px;">📦 Box ${escapeHtml(box.boxName)}</b>
+                        <span class="badge badge-brand">👥 ${box.totalScouts} Scouts</span>
                     </div>
-                    <div style="font-size:13px; color:#555; margin-bottom:8px;">
-                        <b>PaRoBa('s) (${box.patrols.length}):</b> ${box.patrols.map(p => `#${escapeHtml(p.number||'')} ${escapeHtml(p.name)}`).join(', ')}
+                    <div style="font-size:12px; color:var(--gp-muted); margin-bottom:8px;">
+                        <b>PaRoBa('s):</b> ${box.patrols.map(p => `#${escapeHtml(p.number||'')} ${escapeHtml(p.name)}`).join(', ')}
                     </div>
                     ${(box.vegetarian || box.gluten || box.lactose || box.halal || box.other) ? `
-                        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-                            ${box.vegetarian ? `<span class="badge" style="background:#C8E6C9; color:#1B5E20;">🥗 ${box.vegetarian} Vega</span>` : ''}
-                            ${box.gluten ? `<span class="badge" style="background:#FFE0B2; color:#E65100;">🌾 ${box.gluten} Glutenvr.</span>` : ''}
-                            ${box.lactose ? `<span class="badge" style="background:#BBDEFB; color:#0D47A1;">🥛 ${box.lactose} Lactosevr.</span>` : ''}
-                            ${box.halal ? `<span class="badge" style="background:#F8BBD0; color:#880E4F;">🥩 ${box.halal} Halal</span>` : ''}
-                            ${box.other ? `<span class="badge" style="background:#E1BEE7; color:#4A148C;">⚠️ ${box.other} Allergie</span>` : ''}
+                        <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:4px;">
+                            ${box.vegetarian ? `<span class="badge badge-brand">🥗 ${box.vegetarian} Vega</span>` : ''}
+                            ${box.gluten ? `<span class="badge badge-amber">🌾 ${box.gluten} Glutenvr.</span>` : ''}
+                            ${box.lactose ? `<span class="badge badge-blue">🥛 ${box.lactose} Lactosevr.</span>` : ''}
+                            ${box.halal ? `<span class="badge badge-red">🥩 ${box.halal} Halal</span>` : ''}
+                            ${box.other ? `<span class="badge badge-red">⚠️ ${box.other} Allergie</span>` : ''}
                         </div>
-                    ` : `<div style="font-size:12px; color:#2E7D32;">✓ Geen specifieke dieetwensen.</div>`}
+                    ` : `<div style="font-size:12px; color:var(--gp-brand-text);">✓ Geen specifieke dieetwensen.</div>`}
                 </div>
             `).join('')}
         </div>
@@ -488,20 +577,20 @@ function renderKitchen(wrapper) {
                     <div class="card">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                             <b>#${escapeHtml(p.number||'')} ${escapeHtml(p.name)}</b>
-                            <span class="badge">${escapeHtml(p.subcamp || 'Geen subkamp')}</span>
+                            <span class="badge badge-default">${escapeHtml(p.subcamp || 'Geen subkamp')}</span>
                         </div>
-                        <div style="font-size:12px; color:#666; margin-bottom:8px;">📦 ${escapeHtml(p.mealBox || 'N.v.t.')} | ${escapeHtml(p.scoutingGroup || '')}</div>
+                        <div style="font-size:12px; color:var(--gp-muted); margin-bottom:8px;">📦 ${escapeHtml(p.mealBox || 'N.v.t.')} | ${escapeHtml(p.scoutingGroup || '')}</div>
                         ${membersWithDiet.length > 0 ? `
                             <div style="display:flex; flex-direction:column; gap:6px;">
                                 ${membersWithDiet.map(m => `
                                     <div class="sub-box" style="padding:6px 10px; border-radius:8px; font-size:13px;">
-                                        <b>${escapeHtml(m.firstName || '')} ${escapeHtml(m.preposition || '')} ${escapeHtml(m.lastName || '')}</b> <span style="font-size:11px; color:#666;">(${escapeHtml(m.role || 'Lid')})</span>
-                                        ${m.dietNotes ? `<div style="color:#E65100; font-weight:bold; font-size:12px; margin-top:2px;">🥗 ${escapeHtml(m.dietNotes)}</div>` : ''}
-                                        ${perms.canViewMedicalNotes && m.medicalNotes ? `<div style="color:#C62828; font-size:12px; margin-top:2px;">💊 ${escapeHtml(m.medicalNotes)}</div>` : ''}
+                                        <b>${escapeHtml(m.firstName || '')} ${escapeHtml(m.preposition || '')} ${escapeHtml(m.lastName || '')}</b> <span style="font-size:11px; color:var(--gp-muted);">(${escapeHtml(m.role || 'Lid')})</span>
+                                        ${m.dietNotes ? `<div style="color:var(--gp-amber-text); font-weight:bold; font-size:12px; margin-top:2px;">🥗 ${escapeHtml(m.dietNotes)}</div>` : ''}
+                                        ${perms.canViewMedicalNotes && m.medicalNotes ? `<div style="color:var(--gp-red-text); font-size:12px; margin-top:2px;">💊 ${escapeHtml(m.medicalNotes)}</div>` : ''}
                                     </div>
                                 `).join('')}
                             </div>
-                        ` : `<div style="font-size:12px; color:#2E7D32;">✓ Geen specifieke dieetwensen gemeld.</div>`}
+                        ` : `<div style="font-size:12px; color:var(--gp-brand-text);">✓ Geen specifieke dieetwensen gemeld.</div>`}
                     </div>
                 `;
             }).join('')}
@@ -552,7 +641,7 @@ function renderProgram(wrapper) {
 
     filtered.forEach(prog => {
         const formattedD = formatProgramDate(prog.date);
-        const color = formattedD ? dateColors[formattedD] : '#1565C0';
+        const color = formattedD ? dateColors[formattedD] : 'var(--gp-brand)';
         const active = isProgramActiveNow(prog);
 
         const isMyTeam = currentUser && (prog.requiredTeams || []).some(t => t.toLowerCase().includes(currentUser.role.toLowerCase()) || currentUser.role.toLowerCase().includes(t.toLowerCase()));
@@ -567,13 +656,13 @@ function renderProgram(wrapper) {
                         </div>
                     ` : '<span></span>'}
                     <div style="display:flex; align-items:center; gap:6px;">
-                        ${active ? `<span class="badge" style="background:#C8E6C9; color:#1B5E20;">🟢 NU BEZIG</span>` : ''}
-                        <span style="color:#555; font-weight:bold; font-size:13px;">🕒 ${escapeHtml(prog.startTime || '')} ${prog.endTime ? '- ' + escapeHtml(prog.endTime) : ''}</span>
+                        ${active ? `<span class="badge badge-brand">🟢 NU BEZIG</span>` : ''}
+                        <span style="color:var(--gp-muted); font-weight:bold; font-size:13px;" class="num-tabular">🕒 ${escapeHtml(prog.startTime || '')} ${prog.endTime ? '- ' + escapeHtml(prog.endTime) : ''}</span>
                     </div>
                 </div>
                 <h3 style="margin:6px 0;">${escapeHtml(prog.title || 'Onderdeel')}</h3>
-                <div style="font-size:13px; color:#555;">${escapeHtml(prog.description || '')}</div>
-                ${prog.location ? `<div style="font-size:12px; color:#888; margin-top:6px;">📍 ${escapeHtml(prog.location)}</div>` : ''}
+                <div style="font-size:13px; color:var(--gp-muted);">${escapeHtml(prog.description || '')}</div>
+                ${prog.location ? `<div style="font-size:12px; color:var(--gp-muted); margin-top:6px;">📍 ${escapeHtml(prog.location)}</div>` : ''}
                 ${(prog.requiredTeams && prog.requiredTeams.length > 0) ? `
                     <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:8px;">
                         ${prog.requiredTeams.map(t => `<span class="badge ${isMyTeam ? 'badge-myteam' : 'badge-default'}">${isMyTeam ? '⭐ ' : ''}${escapeHtml(t)}</span>`).join('')}
@@ -602,7 +691,7 @@ function renderPatrols(wrapper) {
     let html = `
         <h2>👥 PaRoBa Overzicht (${filtered.length})</h2>
 
-        <input type="text" placeholder="🔍 Zoek PaRoBa, nummer of groep..." value="${escapeHtml(patrolSearchQuery)}" class="text-input" style="padding:10px; margin-bottom:8px;" oninput="patrolSearchQuery=this.value; render();">
+        <input type="text" placeholder="🔍 Zoek PaRoBa, nummer of groep..." value="${escapeHtml(patrolSearchQuery)}" class="text-input" style="margin-bottom:8px;" oninput="patrolSearchQuery=this.value; render();">
 
         <div class="chip-group" style="margin-bottom:16px;">
             ${subcampOptions.map(sc => `<button class="chip ${patrolSubcampFilter===sc?'active':''}" onclick="patrolSubcampFilter=${JSON.stringify(sc).replace(/"/g, '&quot;')}; render();">${escapeHtml(sc)}</button>`).join('')}
@@ -617,12 +706,12 @@ function renderPatrols(wrapper) {
             <div class="card card-clickable" onclick="openPatrolModal(${JSON.stringify(p.id).replace(/"/g, '&quot;')})">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <b style="font-size:16px;">#${escapeHtml(p.number || '')} ${escapeHtml(p.name)}</b>
-                    <span class="badge">${escapeHtml(p.subcamp || 'Geen subkamp')}</span>
+                    <span class="badge badge-default">${escapeHtml(p.subcamp || 'Geen subkamp')}</span>
                 </div>
-                <div style="font-size:13px; color:#666; margin-top:4px;">${escapeHtml(p.scoutingGroup || '')} (${escapeHtml(p.city || '')})</div>
+                <div style="font-size:13px; color:var(--gp-muted); margin-top:4px;">${escapeHtml(p.scoutingGroup || '')} (${escapeHtml(p.city || '')})</div>
                 <div style="display:flex; gap:8px; margin-top:8px;">
-                    <span class="badge badge-orange">📦 Box: ${escapeHtml(p.mealBox || 'N.v.t.')}</span>
-                    ${warnings.length > 0 ? `<span class="badge badge-warning">⚠️ LSW (${warnings.length})</span>` : ''}
+                    <span class="badge badge-amber">📦 Box: ${escapeHtml(p.mealBox || 'N.v.t.')}</span>
+                    ${warnings.length > 0 ? `<span class="badge badge-red">⚠️ LSW (${warnings.length})</span>` : ''}
                 </div>
             </div>
         `;
@@ -658,8 +747,8 @@ function renderAdmin(wrapper) {
             <button class="chip ${adminSubTab==='editions'?'active':''}" onclick="switchAdminSubTab('editions')">Kampen</button>
             <button class="chip ${adminSubTab==='users'?'active':''}" onclick="switchAdminSubTab('users')">Gebruikers</button>
             <button class="chip ${adminSubTab==='subcamps'?'active':''}" onclick="switchAdminSubTab('subcamps')">Subkampen</button>
-            <button class="chip ${adminSubTab==='aspects'?'active':''}" onclick="switchAdminSubTab('aspects')">Onderdelen (Aspecten)</button>
-            <button class="chip ${adminSubTab==='patrols_admin'?'active':''}" onclick="switchAdminSubTab('patrols_admin')">PaRoBa Beheer & CSV</button>
+            <button class="chip ${adminSubTab==='aspects'?'active':''}" onclick="switchAdminSubTab('aspects')">Onderdelen</button>
+            <button class="chip ${adminSubTab==='patrols_admin'?'active':''}" onclick="switchAdminSubTab('patrols_admin')">PaRoBa Beheer</button>
             <button class="chip ${adminSubTab==='program'?'active':''}" onclick="switchAdminSubTab('program')">Draaiboek Beheer</button>
             <button class="chip ${adminSubTab==='permissions'?'active':''}" onclick="switchAdminSubTab('permissions')">Rollen & Rechten</button>
             <button class="chip ${adminSubTab==='audit'?'active':''}" onclick="switchAdminSubTab('audit')">Score Logboek</button>
@@ -676,7 +765,7 @@ function renderAdmin(wrapper) {
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <div>
                         <b style="font-size:16px;">🏆 Klassement Openbaar Zichtbaar</b>
-                        <div style="font-size:12px; color:#666; margin-top:2px;">
+                        <div style="font-size:12px; color:var(--gp-muted); margin-top:2px;">
                             ${isLeaderboardVisible ? 'Zichtbaar voor alle juryleden in het menu.' : 'Verborgen voor juryleden (alleen beheerders).'}
                         </div>
                     </div>
@@ -686,7 +775,7 @@ function renderAdmin(wrapper) {
 
             <div class="card" style="margin-bottom:16px;">
                 <h3 style="margin-top:0;">Actieve Kamp Editie</h3>
-                <p style="font-size:13px; color:#666; margin-bottom:12px;">Wissel van actief kamp of bewerk de gegevens/kampbadge.</p>
+                <p style="font-size:13px; color:var(--gp-muted); margin-bottom:12px;">Wissel van actief kamp of bewerk de gegevens/kampbadge.</p>
 
                 <div style="display:flex; gap:10px; align-items:center; margin-bottom:12px;">
                     <select id="adminEditionSelect" class="select-input" style="margin:0; flex:1;">
@@ -698,7 +787,7 @@ function renderAdmin(wrapper) {
                 </div>
 
                 ${activeEd ? `
-                    <hr style="border:none; border-top:1px solid #E0E0E0; margin:12px 0;">
+                    <hr style="border:none; border-top:1px solid var(--gp-border); margin:12px 0;">
                     <b>🏷️ Kampbadge / Embleem URL voor ${escapeHtml(activeEd.name)}:</b>
                     <div style="display:flex; gap:8px; margin-top:6px; align-items:center;">
                         <input id="badgeUrlInput" type="text" placeholder="Afbeeldings URL of data:image..." value="${escapeHtml(safeBadgeUrl)}" class="text-input" style="margin:0; flex:1;">
@@ -716,11 +805,11 @@ function renderAdmin(wrapper) {
 
         html += `
             <div class="card card-blue" style="margin-bottom:16px;">
-                <h3 style="margin-top:0; color:#1565C0;">🔗 Omgeving Delen</h3>
+                <h3 style="margin-top:0; color:var(--gp-blue-text);">🔗 Omgeving Delen</h3>
                 <p style="font-size:13px; margin-bottom:8px;">Deel deze koppeling met jouw staf of juryleden zodat ze in deze omgeving ('${escapeHtml(activeTenantConfig.name || activeTenantConfig.projectId)}') inloggen:</p>
                 <div style="display:flex; gap:8px; align-items:center;">
-                    <input type="text" readonly value="${escapeHtml(connectUrl)}" class="text-input" style="margin:0; flex:1; font-size:12px; font-family:monospace; background:rgba(255,255,255,0.7);" id="connectUrlInput">
-                    <button class="btn-primary" style="width:auto; padding:10px;" onclick="navigator.clipboard.writeText(document.getElementById('connectUrlInput').value).then(() => alert('Koppel-link gekopieerd!'))">
+                    <input type="text" readonly value="${escapeHtml(connectUrl)}" class="text-input" style="margin:0; flex:1; font-size:12px; font-family:monospace; background:var(--gp-surface-2);" id="connectUrlInput">
+                    <button class="btn-primary" style="width:auto; padding:10px;" onclick="navigator.clipboard.writeText(document.getElementById('connectUrlInput').value).then(() => showToast('Koppel-link gekopieerd!', 'success'))">
                         <span class="material-icons" style="font-size:18px;">content_copy</span>
                     </button>
                 </div>
@@ -728,27 +817,27 @@ function renderAdmin(wrapper) {
 
             <div class="card" style="margin-bottom:16px;">
                 <h3 style="margin-top:0;">Nieuwe Gebruiker Toevoegen</h3>
-                <input id="newUserName" type="text" placeholder="Naam medewerker..." class="text-input" style="padding:10px; margin-bottom:8px;">
-                <input id="newUserEmail" type="email" placeholder="E-mailadres..." class="text-input" style="padding:10px; margin-bottom:8px;">
-                <select id="newUserRole" class="select-input" style="padding:10px; margin-bottom:8px;">
+                <input id="newUserName" type="text" placeholder="Naam medewerker..." class="text-input">
+                <input id="newUserEmail" type="email" placeholder="E-mailadres..." class="text-input">
+                <select id="newUserRole" class="select-input">
                     ${TEAM_ROLES.map(r => `<option value="${escapeHtml(r)}" ${r==='JuryTeam'?'selected':''}>${escapeHtml(r)}</option>`).join('')}
                 </select>
                 <button class="btn-primary" onclick="adminAddUser(document.getElementById('newUserName').value, document.getElementById('newUserEmail').value, document.getElementById('newUserRole').value)">+ Account Aanmaken & Uitnodigen</button>
             </div>
 
             ${pendingUsers.length > 0 ? `
-                <h3 style="color:#E65100;">⏳ Wachten op goedkeuring (${pendingUsers.length})</h3>
+                <h3 style="color:var(--gp-amber-text);">⏳ Wachten op goedkeuring (${pendingUsers.length})</h3>
                 <div class="card-grid" style="margin-bottom:16px;">
                     ${pendingUsers.map(u => {
                         const isMaster = masterAdminUids.includes(u.id);
                         return `
-                        <div class="card" style="border-left:4px solid #E65100;">
+                        <div class="card" style="border-left:4px solid var(--gp-amber-text);">
                             <div style="display:flex; justify-content:space-between; align-items:center;">
                                 <div>
                                     <b>${escapeHtml(u.name)}</b>
-                                    <div style="font-size:12px; color:#666;">${escapeHtml(u.email || '')}</div>
+                                    <div style="font-size:12px; color:var(--gp-muted);">${escapeHtml(u.email || '')}</div>
                                 </div>
-                                <span class="badge badge-orange">${escapeHtml(u.role)}</span>
+                                <span class="badge badge-amber">${escapeHtml(u.role)}</span>
                             </div>
                             <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
                                 <button class="btn-primary" style="width:auto; padding:6px 12px; font-size:12px;" onclick="adminApproveUser('${escapeHtml(u.id)}', true)">✓ Goedkeuren</button>
@@ -768,11 +857,11 @@ function renderAdmin(wrapper) {
                         <div style="display:flex; justify-content:space-between; align-items:center;">
                             <div>
                                 <b>${escapeHtml(u.name)}</b>
-                                ${u.email ? `<div style="font-size:12px; color:#666;">${escapeHtml(u.email)}</div>` : ''}
+                                ${u.email ? `<div style="font-size:12px; color:var(--gp-muted);">${escapeHtml(u.email)}</div>` : ''}
                             </div>
                             <div style="display:flex; gap:4px; align-items:center;">
-                                <span class="badge" style="background:#E3F2FD; color:#1565C0;">${escapeHtml(u.role)}</span>
-                                ${u.isAdmin ? `<span class="badge badge-warning">${isMaster ? 'Hoofd-admin' : 'Admin'}</span>` : ''}
+                                <span class="badge badge-blue">${escapeHtml(u.role)}</span>
+                                ${u.isAdmin ? `<span class="badge badge-amber">${isMaster ? 'Hoofd-admin' : 'Admin'}</span>` : ''}
                             </div>
                         </div>
                         <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
@@ -787,7 +876,7 @@ function renderAdmin(wrapper) {
         html += `
             <div class="card" style="margin-bottom:16px;">
                 <h3 style="margin-top:0;">Nieuw Subkamp Toevoegen</h3>
-                <input id="newSubcampName" type="text" placeholder="Naam subkamp (bijv. Geel)..." class="text-input" style="padding:10px; margin-bottom:8px;">
+                <input id="newSubcampName" type="text" placeholder="Naam subkamp (bijv. Geel)..." class="text-input">
                 <button class="btn-primary" onclick="adminAddSubcamp(document.getElementById('newSubcampName').value)">+ Subkamp Toevoegen</button>
             </div>
 
@@ -809,19 +898,19 @@ function renderAdmin(wrapper) {
         html += `
             <div class="card" style="margin-bottom:16px;">
                 <h3 style="margin-top:0;">➕ Nieuw Onderdeel (Aspect) Toevoegen</h3>
-                <input id="aspName" type="text" placeholder="Naam (bijv. Materiaalzorg & Tentopbouw)..." class="text-input" style="padding:10px; margin-bottom:8px;">
-                <div style="display:flex; gap:8px; margin-bottom:8px;">
-                    <input id="aspCat" type="text" placeholder="Categorie (bijv. Op/Afbouw, Kampement)..." class="text-input" style="padding:10px; flex:1;">
-                    <input id="aspMoment" type="text" placeholder="Jurymoment (bijv. Vrijdagavond)..." class="text-input" style="padding:10px; flex:1;">
-                    <input id="aspMaxPts" type="number" placeholder="Max (10)" class="text-input" style="padding:10px; width:90px;" value="10">
+                <input id="aspName" type="text" placeholder="Naam (bijv. Materiaalzorg & Tentopbouw)..." class="text-input">
+                <div style="display:flex; gap:8px;">
+                    <input id="aspCat" type="text" placeholder="Categorie (bijv. Op/Afbouw)..." class="text-input" style="flex:1;">
+                    <input id="aspMoment" type="text" placeholder="Jurymoment (bijv. Vrijdagavond)..." class="text-input" style="flex:1;">
+                    <input id="aspMaxPts" type="number" placeholder="Max" class="text-input" style="width:90px;" value="10">
                 </div>
-                <textarea id="aspDesc" placeholder="Omschrijving / Criterium..." class="textarea-input" rows="2" style="margin-bottom:8px;"></textarea>
+                <textarea id="aspDesc" placeholder="Omschrijving / Criterium..." class="textarea-input" rows="2"></textarea>
                 <button class="btn-primary" onclick="adminAddAspectItem()">+ Aspect Toevoegen</button>
             </div>
 
             <div class="card" style="margin-bottom:16px;">
                 <h3 style="margin-top:0;">📥 Aspecten CSV Importeren</h3>
-                <textarea id="aspCsvInput" placeholder="Plak CSV (Categorie;Jurymoment;Onderwerp;MaxPunten;Omschrijving)..." class="textarea-input" rows="3" style="margin-bottom:8px;"></textarea>
+                <textarea id="aspCsvInput" placeholder="Plak CSV (Categorie;Jurymoment;Onderwerp;MaxPunten;Omschrijving)..." class="textarea-input" rows="3"></textarea>
                 <button class="btn-primary" onclick="adminImportAspectsCsv(document.getElementById('aspCsvInput').value)">CSV Verwerken & Opslaan</button>
             </div>
 
@@ -835,9 +924,9 @@ function renderAdmin(wrapper) {
                     <div class="card">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
                             <b>${escapeHtml(a.name)}</b>
-                            <span class="badge" style="background:#E8F5E9; color:#2E7D32;">${escapeHtml(a.category || 'Algemeen')}</span>
+                            <span class="badge badge-brand">${escapeHtml(a.category || 'Algemeen')}</span>
                         </div>
-                        <div style="font-size:12px; color:#666; margin-top:4px;">🕒 ${escapeHtml(a.juryMoment || 'Algemeen')} | Max ${escapeHtml(a.maxPoints || 10)} pt</div>
+                        <div style="font-size:12px; color:var(--gp-muted); margin-top:4px;">🕒 ${escapeHtml(a.juryMoment || 'Algemeen')} | Max ${escapeHtml(a.maxPoints || 10)} pt</div>
                         <div style="font-size:13px; margin-top:6px;">${escapeHtml(a.description || '')}</div>
                         <button class="btn-outlined" style="margin-top:10px; padding:4px 8px; font-size:11px; border-color:#C62828; color:#C62828;" onclick="adminDeleteAspectItem('${escapeHtml(a.id)}')">Verwijderen</button>
                     </div>
@@ -849,23 +938,23 @@ function renderAdmin(wrapper) {
         html += `
             <div class="card" style="margin-bottom:16px;">
                 <h3 style="margin-top:0;">➕ Nieuwe PaRoBa Toevoegen</h3>
-                <div style="display:flex; gap:8px; margin-bottom:8px;">
-                    <input id="patNumber" type="text" placeholder="Ploegnr (01)" class="text-input" style="padding:10px; width:100px;">
-                    <input id="patName" type="text" placeholder="Ploegnaam (De Bosuilen)" class="text-input" style="padding:10px; flex:1;">
-                    <input id="patSubcamp" type="text" placeholder="Subkamp (Subkamp Oranje)" class="text-input" style="padding:10px; flex:1;">
+                <div style="display:flex; gap:8px;">
+                    <input id="patNumber" type="text" placeholder="Ploegnr (01)" class="text-input" style="width:100px;">
+                    <input id="patName" type="text" placeholder="Ploegnaam (De Bosuilen)" class="text-input" style="flex:1;">
+                    <input id="patSubcamp" type="text" placeholder="Subkamp (Oranje)" class="text-input" style="flex:1;">
                 </div>
-                <div style="display:flex; gap:8px; margin-bottom:8px;">
-                    <input id="patGroup" type="text" placeholder="Scoutinggroep..." class="text-input" style="padding:10px; flex:1;">
-                    <input id="patCity" type="text" placeholder="Plaats..." class="text-input" style="padding:10px; flex:1;">
-                    <input id="patBox" type="text" placeholder="Maaltijdbox (Box 1)..." class="text-input" style="padding:10px; flex:1;">
+                <div style="display:flex; gap:8px;">
+                    <input id="patGroup" type="text" placeholder="Scoutinggroep..." class="text-input" style="flex:1;">
+                    <input id="patCity" type="text" placeholder="Plaats..." class="text-input" style="flex:1;">
+                    <input id="patBox" type="text" placeholder="Maaltijdbox (Box 1)..." class="text-input" style="flex:1;">
                 </div>
                 <button class="btn-primary" onclick="adminAddPatrolItem()">+ PaRoBa Toevoegen</button>
             </div>
 
             <div class="card" style="margin-bottom:16px;">
                 <h3 style="margin-top:0;">📥 PaRoBa's CSV Importeren</h3>
-                <p style="font-size:12px; color:#666; margin-bottom:8px;">Ondersteunt CSV met kolommen: Groep;Subkamp;Ploeg;PL;APL;Leden;Datums;Dieetwensen;Medisch.</p>
-                <textarea id="patCsvInput" placeholder="Plak hier de CSV data uit Excel / SOL..." class="textarea-input" rows="4" style="margin-bottom:8px;"></textarea>
+                <p style="font-size:12px; color:var(--gp-muted); margin-bottom:8px;">Ondersteunt CSV met kolommen: Groep;Subkamp;Ploeg;PL;APL;Leden;Datums;Dieetwensen;Medisch.</p>
+                <textarea id="patCsvInput" placeholder="Plak hier de CSV data uit Excel / SOL..." class="textarea-input" rows="4"></textarea>
                 <button class="btn-primary" onclick="adminImportPatrolsCsv(document.getElementById('patCsvInput').value)">CSV Verwerken & Opslaan</button>
             </div>
 
@@ -879,10 +968,10 @@ function renderAdmin(wrapper) {
                     <div class="card">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
                             <b>#${escapeHtml(p.number || '')} ${escapeHtml(p.name)}</b>
-                            <span class="badge">${escapeHtml(p.subcamp || 'Geen subkamp')}</span>
+                            <span class="badge badge-default">${escapeHtml(p.subcamp || 'Geen subkamp')}</span>
                         </div>
-                        <div style="font-size:13px; color:#666; margin-top:4px;">${escapeHtml(p.scoutingGroup || '')} (${escapeHtml(p.city || '')})</div>
-                        <div style="font-size:12px; color:#666; margin-top:4px;">📦 ${escapeHtml(p.mealBox || 'N.v.t.')} | 👥 ${p.members ? p.members.length : (p.membersCount || 0)} leden</div>
+                        <div style="font-size:13px; color:var(--gp-muted); margin-top:4px;">${escapeHtml(p.scoutingGroup || '')} (${escapeHtml(p.city || '')})</div>
+                        <div style="font-size:12px; color:var(--gp-muted); margin-top:4px;">📦 ${escapeHtml(p.mealBox || 'N.v.t.')} | 👥 ${p.members ? p.members.length : (p.membersCount || 0)} leden</div>
                         <div style="display:flex; gap:8px; margin-top:10px;">
                             <button class="btn-outlined" style="padding:4px 8px; font-size:11px;" onclick="openPatrolModal('${escapeHtml(p.id)}')">Details / Leden</button>
                             <button class="btn-outlined" style="padding:4px 8px; font-size:11px; border-color:#C62828; color:#C62828;" onclick="adminDeletePatrolItem('${escapeHtml(p.id)}')">Verwijderen</button>
@@ -896,20 +985,20 @@ function renderAdmin(wrapper) {
         html += `
             <div class="card" style="margin-bottom:16px;">
                 <h3 style="margin-top:0;">📋 Draaiboek Item Toevoegen</h3>
-                <input id="progTitle" type="text" placeholder="Titel programma-onderdeel..." class="text-input" style="padding:10px; margin-bottom:8px;">
-                <div style="display:flex; gap:8px; margin-bottom:8px;">
-                    <input id="progDate" type="date" class="text-input" style="padding:10px; flex:1;">
-                    <input id="progStartTime" type="text" placeholder="Start (10:00)" class="text-input" style="padding:10px; flex:1;">
-                    <input id="progEndTime" type="text" placeholder="Eind (11:30)" class="text-input" style="padding:10px; flex:1;">
+                <input id="progTitle" type="text" placeholder="Titel programma-onderdeel..." class="text-input">
+                <div style="display:flex; gap:8px;">
+                    <input id="progDate" type="date" class="text-input" style="flex:1;">
+                    <input id="progStartTime" type="text" placeholder="Start (10:00)" class="text-input" style="flex:1;">
+                    <input id="progEndTime" type="text" placeholder="Eind (11:30)" class="text-input" style="flex:1;">
                 </div>
-                <input id="progLocation" type="text" placeholder="Locatie (bijv. Staftent)..." class="text-input" style="padding:10px; margin-bottom:8px;">
-                <textarea id="progDesc" placeholder="Omschrijving..." class="textarea-input" rows="2" style="margin-bottom:8px;"></textarea>
+                <input id="progLocation" type="text" placeholder="Locatie (bijv. Staftent)..." class="text-input">
+                <textarea id="progDesc" placeholder="Omschrijving..." class="textarea-input" rows="2"></textarea>
                 <button class="btn-primary" onclick="adminAddProgramItem()">+ Programma Item Toevoegen</button>
             </div>
 
             <div class="card" style="margin-bottom:16px;">
                 <h3 style="margin-top:0;">📥 Draaiboek CSV Importeren</h3>
-                <textarea id="progCsvInput" placeholder="Plak hier CSV data (Datum;Starttijd;Eindtijd;Titel;Omschrijving;Locatie;Teams...)" class="textarea-input" rows="3" style="margin-bottom:8px;"></textarea>
+                <textarea id="progCsvInput" placeholder="Plak hier CSV data (Datum;Starttijd;Eindtijd;Titel;Omschrijving;Locatie;Teams...)" class="textarea-input" rows="3"></textarea>
                 <button class="btn-primary" onclick="adminImportProgramCsv(document.getElementById('progCsvInput').value)">CSV Verwerken & Opslaan</button>
             </div>
 
@@ -926,9 +1015,9 @@ function renderAdmin(wrapper) {
                     <div class="card">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
                             <b>${escapeHtml(p.title)}</b>
-                            <span style="font-size:12px; font-weight:bold; color:#1565C0;">${escapeHtml(p.startTime || '')} - ${escapeHtml(p.endTime || '')}</span>
+                            <span style="font-size:12px; font-weight:bold; color:var(--gp-brand-text);" class="num-tabular">${escapeHtml(p.startTime || '')} - ${escapeHtml(p.endTime || '')}</span>
                         </div>
-                        <div style="font-size:12px; color:#666; margin-top:4px;">${escapeHtml(p.date || '')} ${p.location ? '📍 ' + escapeHtml(p.location) : ''}</div>
+                        <div style="font-size:12px; color:var(--gp-muted); margin-top:4px;">${escapeHtml(p.date || '')} ${p.location ? '📍 ' + escapeHtml(p.location) : ''}</div>
                         <div style="font-size:13px; margin-top:6px;">${escapeHtml(p.description || '')}</div>
                         <button class="btn-outlined" style="margin-top:10px; padding:4px 8px; font-size:11px; border-color:#C62828; color:#C62828;" onclick="adminDeleteProgramItem('${escapeHtml(p.id)}')">Verwijderen</button>
                     </div>
@@ -944,7 +1033,7 @@ function renderAdmin(wrapper) {
                     <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="adminResetCategoryWeightsToDefault()">Herstel Standaard Wegingen</button>
                 </div>
             </div>
-            <p style="font-size:13px; color:#666; margin-bottom:16px;">Stel per rol in welke schermen toegankelijk zijn.</p>
+            <p style="font-size:13px; color:var(--gp-muted); margin-bottom:16px;">Stel per rol in welke schermen toegankelijk zijn.</p>
             <div class="card-grid">
                 ${TEAM_ROLES.map(role => {
                     const p = rolePermissions.find(r => r.roleName === role) || {
@@ -954,7 +1043,7 @@ function renderAdmin(wrapper) {
                     };
                     return `
                         <div class="card">
-                            <b style="font-size:16px; color:#1565C0;">${escapeHtml(role)}</b>
+                            <b style="font-size:16px; color:var(--gp-brand-text);">${escapeHtml(role)}</b>
                             <div style="margin-top:10px; display:flex; flex-direction:column; gap:8px; font-size:13px;">
                                 <label><input type="checkbox" id="perm_prog_${escapeHtml(role)}" ${p.canViewProgram ? 'checked' : ''}> Draaiboek inzien</label>
                                 <label><input type="checkbox" id="perm_pat_${escapeHtml(role)}" ${p.canViewPatrols ? 'checked' : ''}> PaRoBa's inzien</label>
@@ -978,45 +1067,64 @@ function renderAdmin(wrapper) {
                         <span class="material-icons" style="font-size:16px;">refresh</span> Verversen
                     </button>
                 </div>
-                <p style="font-size:13px; color:#666; margin-bottom:12px;">Alle scorewijzigingen die > 15 minuten na eerste opslag plaatsvonden.</p>
+                <p style="font-size:13px; color:var(--gp-muted); margin-bottom:12px;">Alle scorewijzigingen die > 15 minuten na eerste opslag plaatsvonden.</p>
         `;
         if(auditLogs.length === 0) {
-            html += `<div style="color:#2E7D32; font-weight:bold;">Geen anomalieën gedetecteerd.</div>`;
+            html += `<div style="color:var(--gp-brand-text); font-weight:bold;">Geen anomalieën gedetecteerd.</div>`;
         } else {
             auditLogs.forEach(log => {
                 html += `
                     <div class="card-red" style="border-radius:10px; padding:12px; margin-bottom:8px;">
                         <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-                            <b style="color:#C62828;">⚠️ Wijziging door ${escapeHtml(log.judgeName)}</b>
-                            <span style="font-size:11px; color:#B71C1C;">${new Date(log.newSavedTimestamp).toLocaleString('nl-NL')}</span>
+                            <b style="color:var(--gp-red-text);">⚠️ Wijziging door ${escapeHtml(log.judgeName)}</b>
+                            <span style="font-size:11px; color:var(--gp-red-text);">${new Date(log.newSavedTimestamp).toLocaleString('nl-NL')}</span>
                         </div>
                         <div style="font-size:13px;"><b>PaRoBa:</b> ${escapeHtml(log.patrolTitle)} | <b>Onderdeel:</b> ${escapeHtml(log.aspectName)}</div>
-                        <div style="font-size:13px; margin-top:4px;"><b>Score aangepast:</b> ${escapeHtml(log.oldPoints)} ➔ <b style="color:#C62828;">${escapeHtml(log.newPoints)} pt</b></div>
+                        <div style="font-size:13px; margin-top:4px;"><b>Score aangepast:</b> ${escapeHtml(log.oldPoints)} ➔ <b style="color:var(--gp-red-text);">${escapeHtml(log.newPoints)} pt</b></div>
                     </div>
                 `;
             });
         }
         html += `</div>`;
     } else if (adminSubTab === 'firebase') {
+        const readsPct = Math.min(100, Math.round((totalWebReads / 50000) * 100));
+        const writesPct = Math.min(100, Math.round((totalWebWrites / 20000) * 100));
+
+        const getBarColor = (pct) => pct > 90 ? 'var(--gp-red-text)' : (pct > 70 ? 'var(--gp-amber-text)' : 'var(--gp-brand)');
+
         html += `
             <div class="card card-blue" style="margin-bottom:16px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                    <h3 style="margin:0; color:#1565C0;">🔥 Firebase Request Teller (${activeDevices} toestellen)</h3>
+                    <h3 style="margin:0; color:var(--gp-blue-text);">🔥 Firebase Request Teller (${activeDevices} toestellen)</h3>
                     <div style="display:flex; gap:8px;">
                         <button class="btn-outlined" style="padding:4px 10px; font-size:12px;" onclick="refreshFirebaseStatsWeb()">
                             <span class="material-icons" style="font-size:16px;">refresh</span> Verversen
                         </button>
                         <button class="btn-outlined" style="padding:4px 10px; font-size:12px; border-color:#C62828; color:#C62828;" onclick="adminResetFirebaseCounters()">
-                            <span class="material-icons" style="font-size:16px;">restart_alt</span> Tellers Resetten
+                            <span class="material-icons" style="font-size:16px;">restart_alt</span> Resetten
                         </button>
                     </div>
                 </div>
-                <p style="font-size:12px; color:#555; margin-bottom:10px;">Livetelling van alle leesoopdrachten (Reads) en schrijfopdrachten (Writes) over álle actieve telefoons/webgebruikers samen.</p>
-                <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:13px;">
-                    <span>📖 <b>Totaal Reads (Alle toestellen):</b> ${totalWebReads} / 50.000</span>
+                <p style="font-size:12px; color:var(--gp-muted); margin-bottom:12px;">Livetelling van alle leesoopdrachten (Reads) en schrijfopdrachten (Writes) over álle actieve telefoons/webgebruikers samen.</p>
+
+                <div style="margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:4px;">
+                        <span>📖 <b>Reads:</b> ${totalWebReads} / 50.000</span>
+                        <b>${readsPct}%</b>
+                    </div>
+                    <div style="background:var(--gp-surface-2); height:8px; border-radius:4px; overflow:hidden;">
+                        <div style="background:${getBarColor(readsPct)}; height:100%; width:${readsPct}%;"></div>
+                    </div>
                 </div>
-                <div style="display:flex; justify-content:space-between; font-size:13px;">
-                    <span>✏️ <b>Totaal Writes (Alle toestellen):</b> ${totalWebWrites} / 20.000</span>
+
+                <div>
+                    <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:4px;">
+                        <span>✏️ <b>Writes:</b> ${totalWebWrites} / 20.000</span>
+                        <b>${writesPct}%</b>
+                    </div>
+                    <div style="background:var(--gp-surface-2); height:8px; border-radius:4px; overflow:hidden;">
+                        <div style="background:${getBarColor(writesPct)}; height:100%; width:${writesPct}%;"></div>
+                    </div>
                 </div>
             </div>
         `;
@@ -1050,48 +1158,60 @@ function openPatrolModal(patrolId) {
     modal.innerHTML = `
         <div class="modal-overlay" onclick="closePatrolModal(event)">
             <div class="modal-body" onclick="event.stopPropagation()">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                    <h2 style="margin:0;">#${escapeHtml(p.number || '')} ${escapeHtml(p.name)}</h2>
-                    <button class="btn-icon" style="opacity:0.8;" onclick="closePatrolModal()"><span class="material-icons">close</span></button>
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:12px;">
+                    <div>
+                        <span class="badge badge-brand" style="margin-bottom:4px;">${escapeHtml(p.subcamp || 'Geen subkamp')}</span>
+                        <h2 style="margin:2px 0 0 0;">#${escapeHtml(p.number || '')} ${escapeHtml(p.name)}</h2>
+                        <div style="font-size:13px; color:var(--gp-muted);">${escapeHtml(p.scoutingGroup || '')} (${escapeHtml(p.city || '')})</div>
+                    </div>
+                    <button class="btn-icon" onclick="closePatrolModal(null)"><span class="material-icons">close</span></button>
+                </div>
+
+                <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
+                    <span class="badge badge-amber">📦 Box: ${escapeHtml(p.mealBox || 'N.v.t.')}</span>
+                    <span class="badge badge-blue">👥 ${p.members ? p.members.length : (p.membersCount || 0)} Leden</span>
                 </div>
 
                 ${warnings.length > 0 ? `
-                    <div class="card-red" style="border-radius:12px; padding:12px; margin-bottom:16px;">
-                        <b style="color:#C62828;">⚠️ LSW Deelname-Eisen Waarschuwing:</b>
-                        ${warnings.map(w => `<div style="font-size:12px; color:#B71C1C; margin-top:4px;">• ${escapeHtml(w)}</div>`).join('')}
+                    <div class="card-red" style="padding:10px; border-radius:var(--gp-radius-sm); margin-bottom:12px; font-size:12px;">
+                        <b>⚠️ LSW Aandachtspunten (${warnings.length}):</b>
+                        <ul style="margin:4px 0 0 16px; padding:0;">
+                            ${warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}
+                        </ul>
                     </div>
                 ` : ''}
 
-                <div class="card-detail">
-                    <b>📍 Groep:</b> ${escapeHtml(p.scoutingGroup || 'Onbekend')} (${escapeHtml(p.city || '')})<br>
-                    <b>⛺ Subkamp:</b> ${escapeHtml(p.subcamp || 'Onbekend')}<br>
-                    <b>📦 Maaltijdbox:</b> ${escapeHtml(p.mealBox || 'Geen')}<br>
-                    ${(perms && perms.canViewScoutDetailsAndAllergies && contact.name) ? `<b>👤 Contactpersoon:</b> ${escapeHtml(contact.name)} (${escapeHtml(contact.phone || 'Geen nr')})<br>` : ''}
-                </div>
-
-                <h3 style="margin-bottom:12px;">👥 Deelnemende Scouts (${sortedMembers.length})</h3>
-                ${(perms && perms.canViewScoutDetailsAndAllergies && sortedMembers.length > 0) ? `
-                    <div style="display:flex; flex-direction:column; gap:8px;">
-                        ${sortedMembers.map(m => `
-                            <div class="member-card">
-                                <b>${escapeHtml(m.firstName || '')} ${m.preposition ? escapeHtml(m.preposition) + ' ' : ''}${escapeHtml(m.lastName || '')}</b> (${escapeHtml(m.role || 'Lid')})
-                                ${m.birthDate ? `<span class="member-subtext"> - Geb: ${escapeHtml(m.birthDate)}</span>` : ''}
-                                ${m.phone ? `<div style="color:#2E7D32; font-size:12px; margin-top:2px;">📞 Tel: ${escapeHtml(m.phone)}</div>` : ''}
-                                ${m.emergencyPhone ? `<div style="color:#C62828; font-size:12px; margin-top:2px;">🚨 Noodnr: ${escapeHtml(m.emergencyPhone)}</div>` : ''}
-                                ${m.dietNotes ? `<div style="color:#E65100; font-size:12px; margin-top:4px;">🥗 Dieet: ${escapeHtml(m.dietNotes)}</div>` : ''}
-                                ${(perms.canViewMedicalNotes && m.medicalNotes) ? `<div style="color:#C62828; font-size:12px; margin-top:2px;">💊 Medisch: ${escapeHtml(m.medicalNotes)}</div>` : ''}
-                            </div>
-                        `).join('')}
+                ${contact.name ? `
+                    <div class="card sub-box" style="padding:10px; margin-bottom:12px; font-size:12px;">
+                        <b>📞 Contactpersoon:</b> ${escapeHtml(contact.name)} (${escapeHtml(contact.phone || 'Geen nr')})
                     </div>
-                ` : `<p style="opacity:0.7;">${perms && perms.canViewScoutDetailsAndAllergies ? 'Nog geen individuele leden ingelezen voor deze PaRoBa.' : 'Scout-details zijn afgeschermd voor jouw rol.'}</p>`}
+                ` : ''}
 
-                <button class="btn-primary" style="margin-top:20px;" onclick="closePatrolModal()">Sluiten</button>
+                <h3 style="margin:16px 0 8px 0; font-size:15px;">Ledenlijst (${sortedMembers.length})</h3>
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                    ${sortedMembers.map(m => `
+                        <div class="sub-box" style="padding:8px 12px; border-radius:var(--gp-radius-sm); font-size:13px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <b>${escapeHtml(m.firstName || '')} ${escapeHtml(m.preposition || '')} ${escapeHtml(m.lastName || '')}</b>
+                                <span class="badge badge-default">${escapeHtml(m.role || 'Lid')}</span>
+                            </div>
+                            ${perms.canViewScoutDetailsAndAllergies && m.dietNotes ? `<div style="color:var(--gp-amber-text); font-size:12px; margin-top:2px;">🥗 ${escapeHtml(m.dietNotes)}</div>` : ''}
+                            ${perms.canViewMedicalNotes && m.medicalNotes ? `<div style="color:var(--gp-red-text); font-size:12px; margin-top:2px;">💊 ${escapeHtml(m.medicalNotes)}</div>` : ''}
+                        </div>
+                    `).join('')}
+                </div>
             </div>
         </div>
     `;
-    modal.style.display = 'block';
+    modal.style.display = 'flex';
 }
 
-function closePatrolModal(e) {
-    document.getElementById('modalContainer').style.display = 'none';
+function closePatrolModal(event) {
+    if (!event || event.target.classList.contains('modal-overlay')) {
+        const modal = document.getElementById('modalContainer');
+        if (modal) {
+            modal.style.display = 'none';
+            modal.innerHTML = '';
+        }
+    }
 }

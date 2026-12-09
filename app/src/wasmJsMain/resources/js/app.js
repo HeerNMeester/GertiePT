@@ -1,5 +1,25 @@
 // Main Application Logic & Event Handlers
 
+function initTheme() {
+    try {
+        const saved = localStorage.getItem('gertie_theme');
+        const theme = saved || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+    } catch(e){}
+}
+
+function toggleTheme() {
+    try {
+        const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+        const next = current === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        localStorage.setItem('gertie_theme', next);
+        render();
+    } catch(e){}
+}
+
+initTheme();
+
 function selectMoment(mom) {
     selectedMoment = mom;
     render();
@@ -13,6 +33,24 @@ function selectPatrol(patrolId, mom) {
 function updateAspectValue(aspectId, val) {
     const el = document.getElementById('val_' + aspectId);
     if (el) el.innerText = val;
+}
+
+function adjustAspectValue(aspectId, delta, max) {
+    const slider = document.getElementById('pts_' + aspectId);
+    if (!slider) return;
+    let val = (parseInt(slider.value) || 0) + delta;
+    if (val < 0) val = 0;
+    if (val > max) val = max;
+    slider.value = val;
+    updateAspectValue(aspectId, val);
+}
+
+function setAspectPreset(aspectId, pct, max) {
+    const slider = document.getElementById('pts_' + aspectId);
+    if (!slider) return;
+    const val = Math.round((pct / 100) * max);
+    slider.value = val;
+    updateAspectValue(aspectId, val);
 }
 
 function filterProgramDay(day) {
@@ -70,12 +108,12 @@ function saveAllScoresInMoment() {
           .collection("momentScores").doc(docId).set(momentEntry)
           .then(() => {
               trackWebWrite(1);
-              alert("Alle scores gebundeld opgeslagen voor deze PaRoBa!");
+              showToast("Alle scores opgeslagen voor deze PaRoBa!", "success");
               recalculateTotalScores(true);
           })
           .catch(err => alert("Fout bij opslaan: " + err.message));
     } else {
-        alert("Alle scores opgeslagen!");
+        showToast("Alle scores opgeslagen!", "success");
         recalculateTotalScores(true);
     }
 }
@@ -257,7 +295,7 @@ function copyKitchenSummary() {
         }
     });
 
-    navigator.clipboard.writeText(summary).then(() => alert("Kookstaf samenvatting gekopieerd naar klembord!")).catch(e => alert("Kopiëren mislukt."));
+    navigator.clipboard.writeText(summary).then(() => showToast("Kookstaf samenvatting gekopieerd naar klembord!", "success")).catch(e => showToast("Kopiëren mislukt.", "error"));
 }
 
 function formatProgramDate(rawDate) {
@@ -1026,6 +1064,12 @@ function render() {
         const logoutBtn = document.getElementById('logoutBtn');
         const userNameSpan = document.getElementById('userNameSpan');
 
+        const themeIcon = document.getElementById('themeIcon');
+        if (themeIcon) {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            themeIcon.innerText = isDark ? 'light_mode' : 'dark_mode';
+        }
+
         if (authState === 'loading') {
             if (logoutBtn) logoutBtn.style.display = 'none';
             renderTopNav();
@@ -1044,13 +1088,13 @@ function render() {
             const emailText = escapeHtml(firebaseUser && firebaseUser.email ? firebaseUser.email : '');
             container.innerHTML = `
                 <div class="login-box card">
-                    <span class="material-icons" style="font-size:48px; color:#2E7D32;">mark_email_read</span>
+                    <span class="material-icons" style="font-size:48px; color:var(--gp-brand);">mark_email_read</span>
                     <h2 style="margin:8px 0;">E-mailadres bevestigen</h2>
-                    <p style="color:#666; font-size:14px; margin-bottom:16px;">
+                    <p style="color:var(--gp-muted); font-size:14px; margin-bottom:16px;">
                         We hebben een verificatielink gestuurd naar <b>${emailText}</b>. Klik op de link in je mailbox en klik daarna op Status vernieuwen.
                     </p>
-                    ${authError ? `<div style="color:#C62828; font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authError)}</div>` : ''}
-                    ${authInfo ? `<div style="color:#2E7D32; font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authInfo)}</div>` : ''}
+                    ${authError ? `<div style="color:var(--gp-red-text); font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authError)}</div>` : ''}
+                    ${authInfo ? `<div style="color:var(--gp-brand-text); font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authInfo)}</div>` : ''}
                     <button class="btn-primary" ${authBusy ? 'disabled' : ''} onclick="refreshAuthStatusWeb()">
                         <span class="material-icons">refresh</span> Status vernieuwen
                     </button>
@@ -1072,10 +1116,10 @@ function render() {
             const uEmail = escapeHtml(currentUser ? currentUser.email : (firebaseUser ? firebaseUser.email : ''));
 
             const claimHtml = (!projectHasOwner && firebaseUser && firebaseUser.emailVerified) ? `
-                <div style="margin-top: 16px; padding: 12px; border-radius: 8px; background: #E8F5E9; border: 1px solid #C8E6C9;">
-                    <b style="color:#2E7D32; font-size: 14px;">Dit is een nieuwe, lege omgeving.</b>
-                    <p style="color:#1B5E20; font-size: 12px; margin: 6px 0 10px 0;">Omdat jij de eerste bent die zich registreert met een geverifieerd e-mailadres, kun je jezelf activeren als Hoofd-admin.</p>
-                    <button class="btn-primary" style="width:100%; background:#2E7D32;" ${authBusy ? 'disabled' : ''} onclick="claimProjectAsOwnerWeb()">
+                <div style="margin-top: 16px; padding: 12px; border-radius: 12px; background: var(--gp-brand-soft); border: 1px solid var(--gp-brand);">
+                    <b style="color:var(--gp-brand-text); font-size: 14px;">Dit is een nieuwe, lege omgeving.</b>
+                    <p style="color:var(--gp-brand-text); font-size: 12px; margin: 6px 0 10px 0;">Omdat jij de eerste bent die zich registreert met een geverifieerd e-mailadres, kun je jezelf activeren als Hoofd-admin.</p>
+                    <button class="btn-primary" style="width:100%;" ${authBusy ? 'disabled' : ''} onclick="claimProjectAsOwnerWeb()">
                         <span class="material-icons">admin_panel_settings</span> Activeer mij als Hoofd-admin
                     </button>
                 </div>
@@ -1083,12 +1127,12 @@ function render() {
 
             container.innerHTML = `
                 <div class="login-box card">
-                    <span class="material-icons" style="font-size:48px; color:#E65100;">hourglass_top</span>
+                    <span class="material-icons" style="font-size:48px; color:var(--gp-amber-text);">hourglass_top</span>
                     <h2 style="margin:8px 0;">Wachten op goedkeuring</h2>
-                    <p style="color:#666; font-size:14px; margin-bottom:16px;">
+                    <p style="color:var(--gp-muted); font-size:14px; margin-bottom:16px;">
                         Je account <b>${uName}</b> (${uEmail}) wacht nog op goedkeuring door het OrganisatieTeam.
                     </p>
-                    ${authError ? `<div style="color:#C62828; font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authError)}</div>` : ''}
+                    ${authError ? `<div style="color:var(--gp-red-text); font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authError)}</div>` : ''}
                     <button class="btn-primary" ${authBusy ? 'disabled' : ''} onclick="refreshAuthStatusWeb()">
                         <span class="material-icons">refresh</span> Status vernieuwen
                     </button>
@@ -1106,20 +1150,24 @@ function render() {
             renderTopNav();
             container.innerHTML = `
                 <div class="login-box card">
-                    <span class="material-icons" style="font-size:48px; color:#2E7D32;">scouting</span>
-                    <h2 style="margin:8px 0;">GERTIE-PT Toegang</h2>
-                    <p style="color:#666; font-size:14px; margin-bottom:16px;">Log in met je e-mailadres en wachtwoord</p>
+                    <div style="display:flex; justify-content:center; margin-bottom:12px;">
+                        <div style="width:64px; height:64px; border-radius:50%; background:var(--gp-brand-soft); display:flex; align-items:center; justify-content:center; color:var(--gp-brand);">
+                            <span class="material-icons" style="font-size:36px;">scouting</span>
+                        </div>
+                    </div>
+                    <h2 style="margin:4px 0 2px 0;">GERTIE-PT</h2>
+                    <p style="color:var(--gp-muted); font-size:13px; margin-bottom:16px;">Scouting Kamp Administratie & Jurering</p>
 
-                    <div style="display:flex; gap:8px; margin-bottom:16px;">
-                        <button class="chip ${authMode==='login'?'active':''}" style="flex:1; padding:10px;" onclick="authMode='login'; authError=''; authInfo=''; render();">Inloggen</button>
-                        <button class="chip ${authMode==='register'?'active':''}" style="flex:1; padding:10px;" onclick="authMode='register'; authError=''; authInfo=''; render();">Registreren</button>
+                    <div style="display:flex; background:var(--gp-surface-2); padding:4px; border-radius:var(--gp-radius-pill); margin-bottom:16px;">
+                        <button class="chip ${authMode==='login'?'active':''}" style="flex:1; padding:8px; border:none; margin:0;" onclick="authMode='login'; authError=''; authInfo=''; render();">Inloggen</button>
+                        <button class="chip ${authMode==='register'?'active':''}" style="flex:1; padding:8px; border:none; margin:0;" onclick="authMode='register'; authError=''; authInfo=''; render();">Registreren</button>
                     </div>
 
                     ${authMode === 'login' ? `
                         <input id="emailInput" type="email" placeholder="E-mailadres" class="text-input">
                         <input id="passwordInput" type="password" placeholder="Wachtwoord" class="text-input">
-                        ${authError ? `<div style="color:#C62828; font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authError)}</div>` : ''}
-                        ${authInfo ? `<div style="color:#2E7D32; font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authInfo)}</div>` : ''}
+                        ${authError ? `<div style="color:var(--gp-red-text); font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authError)}</div>` : ''}
+                        ${authInfo ? `<div style="color:var(--gp-brand-text); font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authInfo)}</div>` : ''}
                         <button class="btn-primary" ${authBusy ? 'disabled' : ''} onclick="loginWithEmailWeb()">
                             <span class="material-icons">login</span> ${authBusy ? 'Bezig...' : 'Inloggen'}
                         </button>
@@ -1134,17 +1182,17 @@ function render() {
                         </select>
                         <input id="regPasswordInput" type="password" placeholder="Wachtwoord (min. 6 tekens)" class="text-input">
                         <input id="regConfirmPasswordInput" type="password" placeholder="Bevestig wachtwoord" class="text-input">
-                        ${authError ? `<div style="color:#C62828; font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authError)}</div>` : ''}
-                        ${authInfo ? `<div style="color:#2E7D32; font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authInfo)}</div>` : ''}
+                        ${authError ? `<div style="color:var(--gp-red-text); font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authError)}</div>` : ''}
+                        ${authInfo ? `<div style="color:var(--gp-brand-text); font-weight:bold; font-size:13px; margin-bottom:12px;">${escapeHtml(authInfo)}</div>` : ''}
                         <button class="btn-primary" ${authBusy ? 'disabled' : ''} onclick="registerWithEmailWeb()">
                             <span class="material-icons">person_add</span> ${authBusy ? 'Bezig...' : 'Account aanvragen'}
                         </button>
                     `}
 
-                    <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #eee;">
-                        <div style="font-size: 11px; color: #666; margin-bottom: 8px;">Huidige Omgeving:</div>
-                        <div style="font-weight: bold; font-size: 13px; color: #1565C0; margin-bottom: 12px;">${escapeHtml(activeTenantConfig.name || activeTenantConfig.projectId)}</div>
-                        <button class="btn-outlined" style="width:100%; justify-content:center; font-size: 12px; padding: 6px;" onclick="promptSwitchEnvironment()">
+                    <div style="margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--gp-border);">
+                        <div style="font-size: 11px; color: var(--gp-muted); margin-bottom: 6px;">Huidige Omgeving:</div>
+                        <div style="font-weight: bold; font-size: 13px; color: var(--gp-brand-text); margin-bottom: 10px;">● ${escapeHtml(activeTenantConfig.name || activeTenantConfig.projectId)}</div>
+                        <button class="btn-outlined" style="width:100%; justify-content:center; font-size: 12px; padding: 6px;" onclick="openSwitchEnvironmentModal()">
                             <span class="material-icons" style="font-size:16px;">swap_horiz</span> Ander Firebase koppelen
                         </button>
                     </div>
@@ -1651,50 +1699,111 @@ function initApp() {
     }
 }
 
-function promptSwitchEnvironment() {
-    const input = prompt("Plak hier de Koppel-link (?connect=...) of het Firebase config-object (JSON) om van omgeving te wisselen.\nLaat leeg en klik OK om terug te gaan naar de Standaard NVF-omgeving.");
-    if (input === null) return;
+function openSwitchEnvironmentModal() {
+    const container = document.getElementById('modalContainer');
+    if (!container) return;
 
-    if (input.trim() === "") {
-        localStorage.removeItem('gertie_firebase_config');
-        auth.signOut().then(() => location.reload());
-        return;
+    container.style.display = 'flex';
+    container.className = 'modal-overlay';
+
+    const currName = escapeHtml(activeTenantConfig.name || activeTenantConfig.projectId || 'Standaard NVF');
+    const currProj = escapeHtml(activeTenantConfig.projectId || '');
+
+    container.innerHTML = `
+        <div class="modal-body">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <h3 style="margin:0; font-size:18px;">🔥 Firebase Omgeving Koppelen</h3>
+                <button class="btn-icon" onclick="closeModal()"><span class="material-icons">close</span></button>
+            </div>
+            <p style="font-size:13px; color:var(--gp-muted); margin-bottom:12px;">
+                Plak hieronder een koppel-link (bijv. <code>?connect=...</code>) of een Firebase configuratie (JSON / JS object) om naar een ander kamp of regio te schakelen.
+            </p>
+
+            <div class="card card-blue" style="margin-bottom:12px; padding:10px;">
+                <div style="font-size:11px; color:var(--gp-blue-text);">Actieve omgeving:</div>
+                <div style="font-weight:bold; font-size:13px; color:var(--gp-blue-text);">● ${currName} (${currProj})</div>
+            </div>
+
+            <textarea id="envConnectInput" class="textarea-input" rows="4" placeholder="Plak hier je koppel-link of firebaseConfig..."></textarea>
+            <div id="envModalError" style="color:var(--gp-red-text); font-weight:bold; font-size:12px; margin-bottom:12px; display:none;"></div>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+                <button class="btn-primary" style="flex:1;" onclick="submitSwitchEnvironmentModal()">Koppelen & Herladen</button>
+                <button class="btn-outlined" onclick="resetToDefaultTenantWeb()">Terug naar NVF</button>
+                <button class="btn-outlined" onclick="closeModal()">Annuleren</button>
+            </div>
+        </div>
+    `;
+}
+
+function promptSwitchEnvironment() {
+    openSwitchEnvironmentModal();
+}
+
+function parseConfigFromInputString(input) {
+    if (!input || !input.trim()) return null;
+    let jsonStr = input.trim();
+    if (jsonStr.includes('?connect=')) {
+        const rawConnect = jsonStr.substring(jsonStr.indexOf('?connect=') + 9).split('&')[0].split('#')[0];
+        const decodedUrl = decodeURIComponent(rawConnect);
+        const decodedJson = safeBase64Decode(decodedUrl) || safeBase64Decode(rawConnect);
+        if (decodedJson) jsonStr = decodedJson;
     }
 
     try {
-        let parsed = null;
-        let jsonStr = input.trim();
-        if (jsonStr.includes('?connect=')) {
-            const rawConnect = jsonStr.substring(jsonStr.indexOf('?connect=') + 9).split('&')[0].split('#')[0];
-            const decodedUrl = decodeURIComponent(rawConnect);
-            const decodedJson = safeBase64Decode(decodedUrl) || safeBase64Decode(rawConnect);
-            if (decodedJson) jsonStr = decodedJson;
-        }
+        return JSON.parse(jsonStr);
+    } catch (_) {
+        let cleaned = jsonStr
+            .replace(/(^|\s)\/\/.*/gm, "$1")
+            .replace(/\/\*[\s\S]*?\*\//g, "")
+            .replace(/([{,\n]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+            .replace(/'([^'\\]*(\\.[^'\\]*)*)'/g, '"$1"')
+            .replace(/,\s*([}\]])/g, "$1");
 
+        const match = cleaned.match(/\{[^}]+\}/);
+        if (match) cleaned = match[0];
         try {
-            parsed = JSON.parse(jsonStr);
-        } catch (_) {
-            let cleaned = jsonStr
-                .replace(/(^|\s)\/\/.*/gm, "$1")
-                .replace(/\/\*[\s\S]*?\*\//g, "")
-                .replace(/([{,\n]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
-                .replace(/'([^'\\]*(\\.[^'\\]*)*)'/g, '"$1"')
-                .replace(/,\s*([}\]])/g, "$1");
-
-            const match = cleaned.match(/\{[^}]+\}/);
-            if (match) cleaned = match[0];
-            parsed = JSON.parse(cleaned);
+            return JSON.parse(cleaned);
+        } catch(e) {
+            return null;
         }
+    }
+}
 
-        if (parsed && parsed.projectId && parsed.apiKey) {
-            if (!parsed.name) parsed.name = parsed.projectId;
-            localStorage.setItem('gertie_firebase_config', JSON.stringify(parsed));
-            auth.signOut().then(() => location.reload());
-        } else {
-            alert("Ongeldige configuratie. Zorg dat apiKey en projectId aanwezig zijn.");
-        }
-    } catch (e) {
-        alert("Fout bij verwerken van de configuratie: " + e.message);
+function submitSwitchEnvironmentModal() {
+    const input = (document.getElementById('envConnectInput')?.value || '').trim();
+    const errDiv = document.getElementById('envModalError');
+    if (!input) {
+        if (errDiv) { errDiv.innerText = "Voer eerst een koppel-link of Firebase configuratie in."; errDiv.style.display = 'block'; }
+        return;
+    }
+
+    const parsed = parseConfigFromInputString(input);
+    if (parsed && parsed.projectId && parsed.apiKey) {
+        if (!parsed.name) parsed.name = parsed.projectId;
+        localStorage.setItem('gertie_firebase_config', JSON.stringify(parsed));
+        showToast("Omgeving gekoppeld! Pagina herladen...", "success");
+        setTimeout(() => {
+            auth.signOut().then(() => location.reload()).catch(() => location.reload());
+        }, 600);
+    } else {
+        if (errDiv) { errDiv.innerText = "Ongeldige configuratie. Zorg dat apiKey en projectId aanwezig zijn."; errDiv.style.display = 'block'; }
+    }
+}
+
+function resetToDefaultTenantWeb() {
+    localStorage.removeItem('gertie_firebase_config');
+    showToast("Standaard NVF omgeving hersteld...", "info");
+    setTimeout(() => {
+        auth.signOut().then(() => location.reload()).catch(() => location.reload());
+    }, 600);
+}
+
+function closeModal() {
+    const container = document.getElementById('modalContainer');
+    if (container) {
+        container.style.display = 'none';
+        container.innerHTML = '';
     }
 }
 
