@@ -9,10 +9,15 @@ Het systeem combineert realtime jurering op het terrein, gewogen klassementen, d
 
 ## ✨ Belangrijkste Functionaliteiten
 
-* 🗳️ **Jurysysteem (2-Stappen Flow):**
-  * **Stap 1:** Jurymomenten-overzicht met live geopende/voltooide status.
-  * **Stap 2:** Overzichtelijk scoren per PaRoBa en jurymoment met **"✅ Alles Opslaan"** knop.
+* 🗳️ **Sneller Scoren in het Veld (2-Stappen Flow):**
+  * **Stap 1:** Jurymomenten-overzicht met visuele voortgangsbalk (`LinearProgressIndicator`) en geopende/voltooide status per jurymoment.
+  * **Stap 2:** Snel switchen tussen PaRoBa's via **vorige/volgende sneltab-knoppen**, 3 snelkeuze chips (**`0 pt`**, **`50%`**, **`Max`**) bij sliders en **"✅ Alles Opslaan"** knop.
+  * **Volgende Open Snelkoppeling:** Na opslaan verschijnt via de Snackbar direct de actieknop **"Volgende open →"** om meteen door te gaan.
   * Scores worden per jurymoment gebundeld opgeslagen (`momentScores`).
+
+* 📱 **Moderne Navigatie & Status:**
+  * **Bottom Navigation Bar:** Snelle eenhandige bediening met rol-afhankelijke startbestemming (`Scoren` voor jury, `Programma` voor niet-jury).
+  * **TopAppBar & Profiel:** Schone titel- en editieweergave, profielkaart in het navigatiemenu en live **Online/Offline netwerkindicator** met `SnackbarHost`.
 
 * 🏆 **Gewogen Klassement & Sleutel/Weging:**
   * Officiële RSW-berekening geschaald naar **1337 max punten** over aanpasbare categorie-percentages.
@@ -32,9 +37,11 @@ Het systeem combineert realtime jurering op het terrein, gewogen klassementen, d
   * **📋 Kopiëren Knop:** Kopieert de kookstaf-samenvatting met 1 tik naar het klembord om te delen via WhatsApp of e-mail.
 
 * 🛡️ **Beheerderspaneel (Admin Dashboard):**
+  * **Modulaire Structuur:** Opgesplitst in een schone `ui/screens/admin/` architectuur met 7 overzichtelijke onderdelen.
   * **Kamp-Schakelen:** Wissel van actief kamp (bijv. *RSW 2027* / *RSW 2028*), waarna alle telefoons op het kampterrein instant meeschakelen.
   * **Rollen & Rechten:** Fijnmazige bevoegdheidsinstellingen per teamrol.
-  * **🔥 Firebase Request Teller:** Live netwerk- en quota-tracking (Reads/Writes) over alle actieve toestellen samen, met automatische middernacht-reset (00:00 uur) en ververs-knop.
+  * **🔥 Firebase Tab:** Combineert **Omgeving Delen** (klembord & QR-code) met de live **Firebase Request Teller** (Reads/Writes) over alle actieve toestellen samen.
+  * **📷 1-Klik QR Scanner:** Ingebouwde Google Code Scanner voor snelle omgevingskoppeling zonder camera-permissies.
 
 * 🌐 **Cross-Platform Web-App (PWA):**
   * Werkt live in de browser op iPhone, iPad, Android of PC via 👉 **`https://gertie-rswnvf.web.app`**.

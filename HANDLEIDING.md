@@ -41,7 +41,7 @@
 
 GERTIE-PT ondersteunt het werken met verschillende kamp-omgevingen. Elke scoutingregio kan de app gebruiken met een eigen afgeschermde Firebase-database.
 
-* **Schakelen op het inlogscherm:** Tik onderaan het inlogscherm op **"Ander Firebase koppelen"** om een ontvangen Koppel-link of JSON-configuratie in te voeren.
+* **Schakelen op het inlogscherm:** Tik onderaan het inlogscherm op **"Ander Firebase koppelen"** om een ontvangen Koppel-link of JSON-configuratie in te voeren, of gebruik de knop **"Scan QR-code"** om een koppel-link direct via de camera te scannen.
 * **Koppelen via link:** Als een beheerder je een koppel-link heeft gestuurd (`https://.../?connect=...`), schakelt de app bij het openen van de link automatisch over naar die kamp-omgeving.
 
 > 📘 **Installatie- & Setup handleiding:** Raadpleeg het document [FIREBASE_INSTALLATIE.md](FIREBASE_INSTALLATIE.md) voor de volledige stapsgewijze instructies voor het aanmaken, inrichten, beveiligen en claimen van een nieuw Firebase-project.
@@ -58,20 +58,24 @@ GERTIE-PT ondersteunt automatische weergave in Lichte Modus (Light Mode) en Donk
 ### 🛡️ Kamp-Embleem & Badge
 Elk kamp/jaartal (bijv. *RSW 2027*) kan worden voorzien van een eigen **Kamp-Embleem / Badge Afbeelding URL**. Het kamplogo wordt getoond in de header van het navigatiemenu en bij het kampenbeheer.
 
+### 📱 Bottom Navigation Bar & TopAppBar
+* **Bottom Navigation Bar:** Biedt snelle eenhandige bediening met rol-gebaseerde startbestemming (`Scoren` voor jury, `Programma` voor niet-jury).
+* **TopAppBar & Profielkaart:** Rustige TopAppBar met het actieve schermlabel, editie-subtitel en een live **Online/Offline netwerkindicator** (oranje Offline badge bij wegvallen van verbinding). De profielkaart met gebruikersnaam, rol en kleur-avatar is geplaatst in de header van het navigatiemenu.
+
 ### ≡ Navigatiemenu
 Het hoofdmenu open je via de menuknop (≡) of het ondernavigatiemenu op de web-app. Het menu toont uitsluitend de tabbladen waar jouw specifieke rol bevoegdheid voor heeft:
-* **Bovenaan:** Kamp-Embleem badge, GERTIE-PT Logo & actieve kamp-editie.
+* **Bovenaan:** Kamp-Embleem badge, GERTIE-PT Logo, gebruikersprofiel & actieve kamp-editie.
 * **Jury-onderdelen (Jury / Admin):**
   * 🗳️ **Scoren:** Punten en opmerkingen invoeren per jurymoment.
   * 🏆 **Klassement:** Totaalstand van de PaRoBa's met top-3 podium en uitvouwbare samenvatting per hoofdonderdeel.
   * 🔑 **Sleutel:** Wegingspercentages over 1337 punten herberekenen.
-  * 📋 **Onderdelen:** Jurymomenten en beoordelingsonderdelen inzien/beheren.
+  * 📋 **Onderdelen:** Jurymomenten meewegen en beoordelingsonderdelen inzien/beheren.
 * **Algemeen:**
   * 📅 **Programma:** Draaiboek met tijden, locaties, dag-badges en teamtaken.
   * 👥 **PaRoBa's:** Patrouilles/Rondes/Baks, contactpersonen, LSW-checks en leden.
   * 🍳 **Kookstaf:** Maaltijdboxen overzicht, aantallen, allergieën en dieetwensen.
 * **Beheer (alleen voor Beheerders / OT):**
-  * 🛡️ **Beheer:** Gebruikers, kampen, CSV-imports, rechten, score-logboek, omgeving delen en de **Firebase Teller**.
+  * 🛡️ **Beheer:** Gebruikers, kampen, CSV-imports, rechten, score-logboek en de **🔥 Firebase** tab (omgeving delen + request teller).
 * **Onderaan:** Versienummer, build-datum en de rode **Uitloggen**-knop.
 
 ---
@@ -81,12 +85,13 @@ Het hoofdmenu open je via de menuknop (≡) of het ondernavigatiemenu op de web-
 Het scorescherm werkt met een 2-stappen flow voor snelle invoer:
 
 1. **Kies Jurymoment** (bijv. *01 Vrijdagavond*)
-2. **Kies PaRoBa** uit de geordende keuzelijst
-3. Vul punten & opmerkingen in per onderdeel
+2. **Kies PaRoBa** uit de keuzelijst of gebruik de **vorige/volgende sneltab-knoppen** (`◀` / `▶`)
+3. Vul punten in via sliders of de 3 snelkeuze-chips (**`0 pt`**, **`50%`**, **`Max`**) & voeg optioneel opmerkingen toe
 4. Klik onderaan op **"✅ Alles Opslaan"**
+5. Tik in de verschijnende Snackbar op **"Volgende open →"** om direct naar de volgende onvoltooide PaRoBa te springen
 
 ### 📊 Jurymomenten Voortgang
-* Elke kaart toont live hoeveel onderdelen nog openstaan per jurymoment. Zodra alle PaRoBa's beoordeeld zijn, krijgt de kaart de status `🟢 COMPLEET`.
+* Elke kaart toont een visuele voortgangsbalk (`LinearProgressIndicator`) en een live indicator van het aantal beoordeelde onderdelen (`X/Y beoordeeld`). Zodra alle PaRoBa's beoordeeld zijn, krijgt de kaart de status `🟢 COMPLEET`.
 
 ### 👥 PaRoBa Keuzelijst met Voortgang
 * De keuzelijst sorteert PaRoBa's altijd **numeriek op nummer** (#01, #02, #10).
@@ -164,20 +169,25 @@ Het scherm **Kookstaf** is ingericht voor de maaltijdvoorziening en foeragering:
 
 ---
 
-## 9. Beheerderspaneel (OT Admin), Hoofd-Admin & Firebase Teller
+## 9. Beheerderspaneel (OT Admin), Hoofd-Admin & Firebase Tab
 
-Beheerders (Admin / OrganisatieTeam) hebben toegang tot het tabblad **Beheer**.
+Beheerders (Admin / OrganisatieTeam) hebben toegang tot het tabblad **Beheer**. Het beheerderspaneel is modulair georganiseerd in de package `ui/screens/admin/`:
 
-Tabs: **Kampen** | **Gebruikers** | **Subkampen** | **Programma CSV** | **Rollen & Rechten** | **Score Logboek** | **🔥 Firebase Teller**
+Tabs: **Kampen** | **Gebruikers** | **Subkampen** | **Programma CSV** | **Rollen & Rechten** | **Score Logboek** | **🔥 Firebase**
 
 ### 👑 Hoofd-Admin (Master-Admin)
 * **Bescherming:** Een Hoofd-admin (opgeslagen in `/systemConfig/owner` in Firestore) kan door een gewone admin niet worden verwijderd of gedegradeerd. Dit is zowel in de interface als server-side in `firestore.rules` afgedwongen.
 * **Beheer:** Een Hoofd-admin kan in Firestore eventueel extra Hoofd-admins toevoegen aan de lijst `masterAdminUids`.
 
-### 🔗 Omgeving Delen
-In **Beheer ➔ Gebruikers** staat een kaart **"🔗 Omgeving Delen"**.
-* Klik op het **Kopieer-icoon** om de unieke koppel-link (`https://gertie-rswnvf.web.app/?connect=...`) naar je klembord te kopiëren.
-* Stuur deze link naar staf en juryleden: wanneer zij de link openen op hun telefoon of PC, schakelt hun app automatisch over naar de juiste kampomgeving.
+### 🔥 Firebase Tab (Omgeving Delen & Request Teller)
+In **Beheer ➔ 🔥 Firebase** staan de omgevingsinstellingen en de netwerkteller bij elkaar:
+* **🔗 Omgeving Delen:** Klik op het **Kopieer-icoon** om de unieke koppel-link (`https://gertie-rswnvf.web.app/?connect=...`) naar je klembord te kopiëren en te delen met staf en juryleden.
+* **🔥 Firebase Request Teller:** Live netwerk- en quota-tracking (Reads/Writes) over alle actieve toestellen samen:
+  * **📖 Reads Meter:** Telt downloads van de Firebase-server vergeleken met de gratis daglimiet (50.000 reads).
+  * **✏️ Writes Meter:** Telt bewaarde wijzigingen vergeleken met de gratis daglimiet (20.000 writes).
+  * **Project Totaal:** Berekent de som van alle actieve toestellen.
+  * **`🔄 Verversen` Knop:** Herlaadt de meest actuele stand van alle actieve toestellen.
+  * **🕛 Dagelijkse Reset:** De teller reset elke nacht om middernacht (00:00 uur) automatisch naar 0.
 
 ### 🎪 Kampen / Edities
 * **Meerdere edities beheren:** Maak een nieuwe editie aan (bijv. *RSW 2028*), voeg optioneel een **Kamp-Embleem URL** toe, of schakel over naar een ander kamp.
@@ -188,14 +198,6 @@ Stel per rol (bijv. *Theaterteam*, *Kookstaf*, *Subkampleiding*) in welke scherm
 
 ### 📜 Score Logboek (Audit)
 * Registreert alle score-herzieningen en wijzigingen voor het OrganisatieTeam.
-
-### 🔥 Firebase Request Teller
-Toont het netwerk- en quota-verbruik (ge-scoped per actieve Firebase-omgeving):
-* **📖 Reads Meter:** Telt downloads van de Firebase-server vergeleken met de daglimiet. *(Gegevens uit het lokale geheugen kosten 0 server-reads).*
-* **✏️ Writes Meter:** Telt bewaarde wijzigingen vergeleken met de daglimiet.
-* **Project Totaal:** Berekent de som van alle actieve toestellen.
-* **`🔄 Verversen` Knop:** Herlaadt de meest actuele stand van alle actieve toestellen.
-* **🕛 Dagelijkse Reset:** De teller reset elke nacht om middernacht (00:00 uur) automatisch naar 0.
 
 ---
 

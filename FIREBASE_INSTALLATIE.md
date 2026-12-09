@@ -217,7 +217,7 @@ service cloud.firestore {
 1. Open **GERTIE-PT** (op de Web-app of in de Android-app).
 2. Onderaan het inlogscherm staat een kaart met de **actieve omgeving**.
 3. Tik op **"Ander Firebase koppelen"**.
-4. Plak het gekopieerde JSON-configuratieblok (of een eerder ontvangen `?connect=` link).
+4. Plak het gekopieerde JSON-configuratieblok, plak een eerder ontvangen `?connect=` link, of gebruik de knop **"Scan QR-code"** om de koppeling direct te scannen.
 5. Klik op **Opslaan & Koppelen**. De app herlaadt en is nu gekoppeld aan jouw Firebase-project.
 
 ---
@@ -243,8 +243,8 @@ Zodra je gekoppeld bent aan jouw nieuwe (lege) Firebase-omgeving:
 Als Hoofd-admin kun je jouw omgeving eenvoudig delen met de rest van het team:
 
 1. Log in als Beheerder in GERTIE-PT.
-2. Ga in het navigatiemenu naar **Beheer** ➔ **Gebruikers**.
-3. Bovenaan staat de blauwe kaart **"🔗 Omgeving Delen"**.
+2. Ga in het navigatiemenu naar **Beheer** ➔ **🔥 Firebase**.
+3. Bovenaan staat de blauwe kaart **"🔗 Firebase Omgeving Delen"**.
 4. Tik op het **Kopieer-icoon** om de unieke link te kopiëren (`https://gertie-rswnvf.web.app/?connect=...`).
 5. Deel deze link in de WhatsApp-groep van je staf en juryleden.
-6. Wanneer zij op de link tikken op hun telefoon of PC, schakelt hun app **automatisch in 1 klik** over naar jouw kampomgeving!
+6. Wanneer zij op de link tikken (of de QR-code scannen) op hun telefoon of PC, schakelt hun app **automatisch in 1 klik** over naar jouw kampomgeving!
