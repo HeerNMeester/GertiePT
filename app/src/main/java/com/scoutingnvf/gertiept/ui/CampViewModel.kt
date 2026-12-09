@@ -1917,6 +1917,29 @@ class CampViewModel : ViewModel() {
     }
 
     // --- Sleutel & Gewichten Beheer ---
+    fun importCategoryWeightsFromCsv(csvText: String, replaceExisting: Boolean = false): Int {
+        val parsed = SampleData.parseCategoryWeightsFromCsv(csvText)
+        if (parsed.isEmpty()) return 0
+
+        val newList = if (replaceExisting) {
+            parsed
+        } else {
+            val current = _categoryWeights.value.toMutableList()
+            parsed.forEach { item ->
+                val existingIdx = current.indexOfFirst { it.categoryName.equals(item.categoryName, ignoreCase = true) }
+                if (existingIdx >= 0) {
+                    current[existingIdx] = item
+                } else {
+                    current.add(item)
+                }
+            }
+            current
+        }
+
+        updateAllCategoryWeights(newList)
+        return parsed.size
+    }
+
     fun updateAllCategoryWeights(weights: List<CategoryWeight>) {
         updateActiveEditionData { e -> e.copy(categoryWeights = weights) }
         try {

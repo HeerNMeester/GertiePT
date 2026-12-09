@@ -391,9 +391,13 @@ fun RankedPatrolCard(
     val progress = (item.totalPoints.toFloat() / maxPossiblePoints).coerceIn(0f, 1f)
     val subcampColor = Color(item.patrol.subcampColorHex)
 
-    // Unieke categorieën / hoofdonderdelen
+    // Unieke categorieën / hoofdonderdelen met actieve jury-onderdelen
     val categories = remember(aspects) {
-        aspects.map { it.category }.filter { it.isNotBlank() }.distinct()
+        aspects.map { it.category }
+            .filter { cat ->
+                cat.isNotBlank() && aspects.any { a -> a.category.equals(cat, ignoreCase = true) && a.maxPoints > 0 }
+            }
+            .distinct()
     }
 
     ElevatedCard(

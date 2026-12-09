@@ -702,6 +702,46 @@ Datum;Jurymoment;Onderdeel;Onderwerp;Max aantal Punten;Uitleg
     }
 
     /**
+     * Parst categorieën en sleutel-percentages uit een CSV string.
+     * Verwacht kolommen zoals: Naam Categorie; Standaard Sleutel Percentage
+     */
+    fun parseCategoryWeightsFromCsv(csvContent: String): List<CategoryWeight> {
+        val cleanCsv = csvContent.replace("\uFEFF", "")
+        val lines = cleanCsv.lines().filter { it.isNotBlank() }
+        if (lines.isEmpty()) return emptyList()
+
+        val results = mutableListOf<CategoryWeight>()
+
+        val firstLine = lines.first()
+        val headerTokens = splitCsvLine(firstLine).map { it.trim().removeSurrounding("\"").lowercase() }
+
+        var categoryIdx = headerTokens.indexOfFirst { it.contains("categorie") || it.contains("onderdeel") || it.contains("naam") }
+        var percentageIdx = headerTokens.indexOfFirst { it.contains("percentage") || it.contains("sleutel") || it.contains("gewicht") || it.contains("%") || it.contains("gewenst") }
+
+        val hasHeader = categoryIdx >= 0 || percentageIdx >= 0
+        val dataLines = if (hasHeader) lines.drop(1) else lines
+
+        if (categoryIdx < 0) categoryIdx = 0
+        if (percentageIdx < 0) percentageIdx = 1
+
+        for (line in dataLines) {
+            val tokens = splitCsvLine(line).map { it.trim().removeSurrounding("\"") }
+            if (tokens.size <= categoryIdx) continue
+
+            val catName = tokens[categoryIdx]
+            if (catName.isBlank() || catName.equals("totaal", ignoreCase = true) || catName.equals("categorie", ignoreCase = true) || catName.equals("naam categorie", ignoreCase = true)) continue
+
+            val rawPctStr = if (tokens.size > percentageIdx) tokens[percentageIdx] else ""
+            val cleanPctStr = rawPctStr.replace("%", "").replace(",", ".").trim()
+            val pctFloat = cleanPctStr.toFloatOrNull() ?: 0f
+
+            results.add(CategoryWeight(categoryName = catName, percentage = pctFloat))
+        }
+
+        return results
+    }
+
+    /**
      * Parst patrouilles / PaRoBa's uit een CSV string.
      * Ondersteunt zowel het officiële RSW Inschrijfformulier als eenvoudige CSV lijsten.
      */

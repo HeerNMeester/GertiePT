@@ -114,6 +114,8 @@ Bij het klikken op **"Alles Opslaan"** bundelt de app alle cijfers en notities v
 
 ### 🔑 Sleutel & Weging
 * Per categorie (bijv. *Op/Afbouw*, *Keuken*, *Hike*, *Thema*) stel je het gewenste gewichtspercentage van de 1337 punten in.
+* **📥 CSV Import:** Beheerders kunnen categorieën en hun wegingspercentages direct importeren via de knoppen **"Bestand CSV"** of **"Plak CSV"**.
+* **⚠️ Ongebruikte Categorieën:** Als een categorie wel in de sleutel staat maar er geen jury-onderdelen aan gekoppeld zijn, toont het Sleutel-scherm de melding `⚠️ Geen onderdelen gekoppeld` en wordt deze categorie automatisch verborgen in de gedetailleerde uitslag op het klassement.
 * **🔒/🔓 Slotje:** Sliders in het sleutelscherm zijn standaard vergrendeld tegen per ongeluk verschuiven tijdens het scrollen.
 * **🔄 Totaalscores Herberekenen:** Herrekent de gewogen eindstand voor alle PaRoBa's tegelijk door en synchroniseert deze wereldwijd naar alle telefoons en de web-app.
 
@@ -305,6 +307,31 @@ Jurymoment;Categorie;Onderdeel;MaxPunten;Toelichting
 
 ---
 
+### D. Categorieën & Sleutel-percentages CSV Structuur (`Sleutel CSV`)
+
+Gebruik dit formaat om categorieën en gewichtspercentages in te laden via **Menu ➔ Sleutel ➔ Bestand CSV** of **Plak CSV**.
+
+#### Header-regel (optioneel, puntkomma- `;` of komma-gescheiden `,`):
+```csv
+Naam Categorie;Standaard Sleutel Percentage
+```
+
+#### Voorbeeld:
+```csv
+Kampement;16.5
+Hike;16.0
+Maaltijd;16.0
+Op/Afbouw;10.0
+Thema;10.0
+Spellen;17.0
+Logboek;8.0
+Uniform;2.0
+Tijd;2.5
+Rust;2.0
+```
+
+---
+
 ## 12. Performance, Beveiliging & Offline Synchronisatie
 
 GERTIE-PT is gebouwd voor betrouwbaarheid onder zware omstandigheden op een kampterrein:
@@ -317,7 +344,7 @@ GERTIE-PT is gebouwd voor betrouwbaarheid onder zware omstandigheden op een kamp
 * **🔄 Automatische Sync:** Zodra een telefoon weer bereik heeft via Wi-Fi of mobiel netwerk, worden bewaarde gegevens automatisch gesynchroniseerd met de centrale cloud.
 
 ## 14. To-Do lijstje
-* **Jury categorie** nog variabel maken
-* **Jurysleutel** nog variabel maken
-* **Medewerkersrollen** nog variabel maken
-* Testen.... :(
+* [x] **Jury categorie & sleutel variabel** en via CSV te importeren
+* [x] **Jurysleutel** variabel en aanpasbaar via Sleutel-scherm
+* [ ] **Medewerkersrollen** nog variabel maken
+* [ ] Testen.... :(

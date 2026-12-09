@@ -965,6 +965,7 @@ fun GertieApp(
                             },
                             onSaveCategoryWeights = { viewModel.updateAllCategoryWeights(it) },
                             onResetCategoryWeights = { viewModel.resetCategoryWeightsToDefault() },
+                            onImportCategoryWeightsCsv = { viewModel.importCategoryWeightsFromCsv(it) },
                             onRecalculateScores = { viewModel.recalculateAllTotalScores() }
                         )
                     }

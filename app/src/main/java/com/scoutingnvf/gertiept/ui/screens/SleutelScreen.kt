@@ -1,6 +1,9 @@
 package com.scoutingnvf.gertiept.ui.screens
 
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +23,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Refresh
@@ -46,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,9 +70,15 @@ import com.scoutingnvf.gertiept.model.CalculatedSummary
 import com.scoutingnvf.gertiept.model.CategoryWeight
 import com.scoutingnvf.gertiept.model.ScoringAspect
 import com.scoutingnvf.gertiept.model.getOnderdeelColorHex
+import com.scoutingnvf.gertiept.ui.screens.admin.PasteCsvDialog
 import com.scoutingnvf.gertiept.ui.theme.GertieTheme
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // Standaard maximale punten zonder sleutel uit de officiële template
 val defaultRawMaxMap = mapOf(
@@ -92,13 +104,43 @@ fun SleutelScreen(
     onVerifyPassword: (password: String, onResult: (Boolean, String?) -> Unit) -> Unit = { _, cb -> cb(true, null) },
     onSaveCategoryWeights: (List<CategoryWeight>) -> Unit,
     onResetCategoryWeights: () -> Unit = {},
+    onImportCategoryWeightsCsv: (String) -> Int = { 0 },
     onRecalculateScores: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showOtPasswordDialog by remember { mutableStateOf(false) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
+    var showPasteCsvDialog by remember { mutableStateOf(false) }
     var isEditingEnabled by remember { mutableStateOf(false) }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetMultipleContents()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                try {
+                    var totalCount = 0
+                    withContext(Dispatchers.IO) {
+                        uris.forEach { uri ->
+                            context.contentResolver.openInputStream(uri)?.use { stream ->
+                                val content = BufferedReader(InputStreamReader(stream)).readText()
+                                totalCount += onImportCategoryWeightsCsv(content)
+                            }
+                        }
+                    }
+                    Toast.makeText(
+                        context,
+                        "Succesvol $totalCount categorieën/sleutels geïmporteerd!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Fout bij inlezen CSV: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
 
     val allCategories = remember(aspects, categoryWeights) {
         val aspectCategories = aspects.map { it.category }.filter { it.isNotBlank() }.distinct()
@@ -120,12 +162,13 @@ fun SleutelScreen(
 
     // Bereken het totale aantal punten zonder sleutel
     val totalRawPoints = allCategories.sumOf { cat ->
-        val aspectMax = aspects.filter { it.category.equals(cat, ignoreCase = true) }.sumOf { it.maxPoints }
-        if (aspectMax > 0) aspectMax else (defaultRawMaxMap[cat] ?: 100)
+        val catAspects = aspects.filter { it.category.equals(cat, ignoreCase = true) }
+        val aspectMax = catAspects.sumOf { it.maxPoints }
+        if (catAspects.isNotEmpty()) aspectMax else if (aspects.isEmpty()) (defaultRawMaxMap[cat] ?: 100) else 0
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Kopkaart met uitleg (percentage en gelijk verdelen knopje verwijderd op verzoek)
+        // Kopkaart met uitleg
         ElevatedCard(
             modifier = Modifier
                 .fillMaxWidth()
@@ -159,6 +202,32 @@ fun SleutelScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                if (isAdmin) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { filePickerLauncher.launch("text/*") },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Bestand CSV")
+                        }
+                        OutlinedButton(
+                            onClick = { showPasteCsvDialog = true },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Plak CSV")
+                        }
+                    }
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -301,8 +370,10 @@ fun SleutelScreen(
                 val currentPct = draftWeights[category] ?: 0f
                 val onderdeelColor = Color(getOnderdeelColorHex(category))
 
-                val aspectMax = aspects.filter { it.category.equals(category, ignoreCase = true) }.sumOf { it.maxPoints }
-                val rawMax = if (aspectMax > 0) aspectMax else (defaultRawMaxMap[category] ?: 100)
+                val catAspects = aspects.filter { it.category.equals(category, ignoreCase = true) }
+                val hasAspects = catAspects.isNotEmpty()
+                val aspectMax = catAspects.sumOf { it.maxPoints }
+                val rawMax = if (hasAspects) aspectMax else if (aspects.isEmpty()) (defaultRawMaxMap[category] ?: 100) else 0
 
                 val maxInclSleutel = (currentPct / 100.0) * 1337.0
                 val sleutelFactor = if (rawMax > 0) maxInclSleutel / rawMax else 0.0
@@ -317,23 +388,33 @@ fun SleutelScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.weight(1.3f),
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier.weight(1.3f)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(onderdeelColor)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = category,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    fontStyle = FontStyle.Italic
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(onderdeelColor)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = category,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        fontStyle = FontStyle.Italic
+                                    )
+                                }
+                                if (aspects.isNotEmpty() && !hasAspects) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "⚠️ Geen onderdelen gekoppeld",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
                             }
 
                             Text(
@@ -535,6 +616,19 @@ fun SleutelScreen(
                 TextButton(onClick = { showResetConfirmDialog = false }) {
                     Text("Annuleren")
                 }
+            }
+        )
+    }
+
+    if (showPasteCsvDialog && isAdmin) {
+        PasteCsvDialog(
+            title = "Categorieën & Sleutel Importeren via CSV",
+            placeholder = "Format: Naam Categorie; Standaard Sleutel Percentage\nBijv:\nKampement; 16.5\nHike; 16.0",
+            onDismiss = { showPasteCsvDialog = false },
+            onConfirm = { csv ->
+                showPasteCsvDialog = false
+                val count = onImportCategoryWeightsCsv(csv)
+                Toast.makeText(context, "Succesvol $count categorieën/sleutels verwerkt!", Toast.LENGTH_SHORT).show()
             }
         )
     }
