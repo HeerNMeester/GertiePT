@@ -753,7 +753,7 @@ function renderAdmin(wrapper) {
             <button class="chip ${adminSubTab==='program'?'active':''}" onclick="switchAdminSubTab('program')">Draaiboek Beheer</button>
             <button class="chip ${adminSubTab==='permissions'?'active':''}" onclick="switchAdminSubTab('permissions')">Rollen & Rechten</button>
             <button class="chip ${adminSubTab==='audit'?'active':''}" onclick="switchAdminSubTab('audit')">Score Logboek</button>
-            <button class="chip ${adminSubTab==='firebase'?'active':''}" onclick="switchAdminSubTab('firebase')">🔥 Firebase Teller</button>
+            <button class="chip ${adminSubTab==='firebase'?'active':''}" onclick="switchAdminSubTab('firebase')">🔥 Firebase</button>
         </div>
     `;
 
@@ -801,21 +801,7 @@ function renderAdmin(wrapper) {
         const pendingUsers = users.filter(u => !u.approved);
         const approvedUsers = users.filter(u => u.approved);
 
-        const base64Config = safeBase64Encode(JSON.stringify(activeTenantConfig));
-        const connectUrl = window.location.protocol + "//" + window.location.host + window.location.pathname + "?connect=" + encodeURIComponent(base64Config);
-
         html += `
-            <div class="card card-blue" style="margin-bottom:16px;">
-                <h3 style="margin-top:0; color:var(--gp-blue-text);">🔗 Omgeving Delen</h3>
-                <p style="font-size:13px; margin-bottom:8px;">Deel deze koppeling met jouw staf of juryleden zodat ze in deze omgeving ('${escapeHtml(activeTenantConfig.name || activeTenantConfig.projectId)}') inloggen:</p>
-                <div style="display:flex; gap:8px; align-items:center;">
-                    <input type="text" readonly value="${escapeHtml(connectUrl)}" class="text-input" style="margin:0; flex:1; font-size:12px; font-family:monospace; background:var(--gp-surface-2);" id="connectUrlInput">
-                    <button class="btn-primary" style="width:auto; padding:10px;" onclick="navigator.clipboard.writeText(document.getElementById('connectUrlInput').value).then(() => showToast('Koppel-link gekopieerd!', 'success'))">
-                        <span class="material-icons" style="font-size:18px;">content_copy</span>
-                    </button>
-                </div>
-            </div>
-
             <div class="card" style="margin-bottom:16px;">
                 <h3 style="margin-top:0;">Nieuwe Gebruiker Toevoegen</h3>
                 <input id="newUserName" type="text" placeholder="Naam medewerker..." class="text-input">
@@ -1088,12 +1074,26 @@ function renderAdmin(wrapper) {
         }
         html += `</div>`;
     } else if (adminSubTab === 'firebase') {
+        const base64Config = safeBase64Encode(JSON.stringify(activeTenantConfig));
+        const connectUrl = window.location.protocol + "//" + window.location.host + window.location.pathname + "?connect=" + encodeURIComponent(base64Config);
+
         const readsPct = Math.min(100, Math.round((totalWebReads / 50000) * 100));
         const writesPct = Math.min(100, Math.round((totalWebWrites / 20000) * 100));
 
         const getBarColor = (pct) => pct > 90 ? 'var(--gp-red-text)' : (pct > 70 ? 'var(--gp-amber-text)' : 'var(--gp-brand)');
 
         html += `
+            <div class="card card-blue" style="margin-bottom:16px;">
+                <h3 style="margin-top:0; color:var(--gp-blue-text);">🔗 Omgeving Delen</h3>
+                <p style="font-size:13px; margin-bottom:8px;">Deel deze koppeling met jouw staf of juryleden zodat ze in deze omgeving ('${escapeHtml(activeTenantConfig.name || activeTenantConfig.projectId)}') inloggen:</p>
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <input type="text" readonly value="${escapeHtml(connectUrl)}" class="text-input" style="margin:0; flex:1; font-size:12px; font-family:monospace; background:var(--gp-surface-2);" id="connectUrlInput">
+                    <button class="btn-primary" style="width:auto; padding:10px;" onclick="navigator.clipboard.writeText(document.getElementById('connectUrlInput').value).then(() => showToast('Koppel-link gekopieerd!', 'success'))">
+                        <span class="material-icons" style="font-size:18px;">content_copy</span>
+                    </button>
+                </div>
+            </div>
+
             <div class="card card-blue" style="margin-bottom:16px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                     <h3 style="margin:0; color:var(--gp-blue-text);">🔥 Firebase Request Teller (${activeDevices} toestellen)</h3>

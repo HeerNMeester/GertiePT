@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -655,6 +656,7 @@ fun JuryLoginScreen(
         }
 
     if (showSwitchTenantDialog) {
+        val context = androidx.compose.ui.platform.LocalContext.current
         var inputConfig by remember { mutableStateOf("") }
         var parseError by remember { mutableStateOf<String?>(null) }
 
@@ -664,9 +666,45 @@ fun JuryLoginScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Plak hier de Koppel-link (?connect=...) of de JSON configuratie uit jouw Firebase Console:",
+                        text = "Plak hier de Koppel-link (?connect=...) of de JSON configuratie uit jouw Firebase Console, of scan de QR-code:",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    OutlinedButton(
+                        onClick = {
+                            try {
+                                val options = com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+                                    .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
+                                    .enableAutoZoom()
+                                    .build()
+                                val scanner = com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(context, options)
+                                scanner.startScan()
+                                    .addOnSuccessListener { barcode ->
+                                        val rawValue = barcode.rawValue
+                                        if (!rawValue.isNullOrBlank()) {
+                                            inputConfig = rawValue
+                                            val parsed = com.scoutingnvf.gertiept.data.FirebaseTenantManager.parseConfigString(rawValue)
+                                            if (parsed != null) {
+                                                onSwitchTenant(parsed)
+                                                showSwitchTenantDialog = false
+                                            } else {
+                                                parseError = "Gescande QR-code bevat geen geldige Firebase koppeling."
+                                            }
+                                        }
+                                    }
+                                    .addOnFailureListener { e ->
+                                        parseError = "QR Scannen mislukt: ${e.localizedMessage}"
+                                    }
+                            } catch (e: Exception) {
+                                parseError = "QR Scanner niet beschikbaar: ${e.localizedMessage}"
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Scan QR-code")
+                    }
+
                     OutlinedTextField(
                         value = inputConfig,
                         onValueChange = { inputConfig = it; parseError = null },

@@ -208,7 +208,7 @@ fun ProgramScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "#RSW_NVF Draaiboek",
+                    text = "Draaiboek",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -326,9 +326,9 @@ fun ProgramScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isActive) Color(0xFFE8F5E9) else MaterialTheme.colorScheme.surfaceVariant
+                                containerColor = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
                             ),
-                            border = if (isActive) BorderStroke(2.dp, Color(0xFF2E7D32)) else null
+                            border = if (isActive) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
                                 Row(

@@ -33,6 +33,8 @@ import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -57,14 +59,21 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -193,6 +202,7 @@ fun GertieApp(
     val rolePermissions by viewModel.rolePermissions.collectAsState()
     val categoryWeights by viewModel.categoryWeights.collectAsState()
     val campEditions by viewModel.campEditions.collectAsState()
+    val activeTenantConfig by viewModel.activeTenantConfig.collectAsState()
     val activeEditionId by viewModel.activeEditionId.collectAsState()
     val activeEdition = campEditions.find { it.id == activeEditionId } ?: campEditions.firstOrNull()
 
@@ -258,7 +268,6 @@ fun GertieApp(
 
     // Als jurylid/gebruiker niet is ingelogd of nog niet goedgekeurd, toon auth-scherm
     if (authUiState !is AuthUiState.Authenticated || currentJury == null) {
-        val activeTenantConfig by viewModel.activeTenantConfig.collectAsState()
         val canClaimAsMasterAdmin by viewModel.canClaimAsMasterAdmin.collectAsState()
 
         JuryLoginScreen(
@@ -298,12 +307,79 @@ fun GertieApp(
     val isAdmin = userPermission.canViewAdmin
 
     var currentDestination by rememberSaveable(currentJury?.id) {
-        mutableStateOf(CampDestination.PROGRAM)
+        mutableStateOf(if (isJuryMember) CampDestination.SCORING else CampDestination.PROGRAM)
     }
     var juryExpanded by remember { mutableStateOf(true) }
 
+    val bottomNavDestinations = remember(userPermission, isJuryMember, isAdmin) {
+        if (isJuryMember) {
+            val list = mutableListOf(CampDestination.SCORING, CampDestination.LEADERBOARD, CampDestination.PROGRAM)
+            if (userPermission.canViewPatrols) {
+                list.add(CampDestination.PATROLS)
+            } else if (userPermission.canViewScoutDetailsAndAllergies || currentJury?.role?.contains("Kook", ignoreCase = true) == true) {
+                list.add(CampDestination.KITCHEN)
+            }
+            list
+        } else {
+            val list = mutableListOf(CampDestination.PROGRAM)
+            if (userPermission.canViewPatrols) {
+                list.add(CampDestination.PATROLS)
+            }
+            if (userPermission.canViewScoutDetailsAndAllergies || currentJury?.role?.contains("Kook", ignoreCase = true) == true) {
+                list.add(CampDestination.KITCHEN)
+            }
+            if (isAdmin) {
+                list.add(CampDestination.USERS)
+            }
+            list
+        }
+    }
+
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val showSnackbar: (String, String?, (() -> Unit)?) -> Unit = { message, actionLabel, onAction ->
+        scope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = actionLabel,
+                duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                onAction?.invoke()
+            }
+        }
+    }
+
+    val isOnlineState = remember { mutableStateOf(true) }
+    DisposableEffect(context) {
+        val connectivityManager = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                isOnlineState.value = true
+            }
+            override fun onLost(network: android.net.Network) {
+                isOnlineState.value = false
+            }
+        }
+        val request = android.net.NetworkRequest.Builder()
+            .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        try {
+            connectivityManager?.registerNetworkCallback(request, callback)
+            val activeNetwork = connectivityManager?.activeNetwork
+            val caps = connectivityManager?.getNetworkCapabilities(activeNetwork)
+            isOnlineState.value = caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        } catch (_: Exception) {}
+
+        onDispose {
+            try {
+                connectivityManager?.unregisterNetworkCallback(callback)
+            } catch (_: Exception) {}
+        }
+    }
+    val isOnline by isOnlineState
 
     // Navigatiebeveiliging op basis van rechten
     if (currentDestination == CampDestination.USERS && !userPermission.canViewAdmin) {
@@ -349,7 +425,7 @@ fun GertieApp(
                                     fontWeight = FontWeight.ExtraBold
                                 )
                                 Text(
-                                    text = "#RSW_NVF",
+                                    text = activeTenantConfig.name,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold
@@ -405,6 +481,51 @@ fun GertieApp(
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
 
+                                }
+                            }
+                        }
+
+                        // Gebruikersprofiel Kaart in Navigatiemenu Header
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(currentJury?.avatarColorHex ?: 0xFF2E7D32)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = currentJury?.name?.take(1)?.uppercase() ?: "J",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = currentJury?.name ?: "Gebruiker",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (isAdmin)
+                                            "${currentJury?.role} (Beheerder)"
+                                        else
+                                            currentJury?.role ?: "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
@@ -593,6 +714,7 @@ fun GertieApp(
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 CenterAlignedTopAppBar(
                     navigationIcon = {
@@ -607,47 +729,77 @@ fun GertieApp(
                     },
                     title = {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "GERTIE-PT",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = activeEdition?.displayTitle ?: "#RSW_NVF",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                            Text(
+                                text = currentDestination.label,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = activeEdition?.displayTitle ?: activeTenantConfig.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    },
+                    actions = {
+                        if (isOnline) {
+                            IconButton(onClick = {
+                                showSnackbar("Verbonden — synchroniseert automatisch met cloud.", null, null)
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Default.CloudDone,
+                                    contentDescription = "Online",
+                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
                                 )
                             }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(top = 2.dp)
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .clickable {
+                                        showSnackbar("Geen internet — scores worden lokaal opgeslagen en automatisch gesynct zodra je weer bereik hebt.", null, null)
+                                    }
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(currentJury?.avatarColorHex ?: 0xFF2E7D32))
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (isAdmin)
-                                        "${currentJury?.name} • ${currentJury?.role} (Beheerder)"
-                                    else
-                                        "${currentJury?.name} • ${currentJury?.role}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CloudOff,
+                                        contentDescription = "Offline",
+                                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Offline",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
                             }
                         }
                     },
-                    actions = {},
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer
                     )
                 )
+            },
+            bottomBar = {
+                NavigationBar {
+                    bottomNavDestinations.forEach { destination ->
+                        NavigationBarItem(
+                            selected = currentDestination == destination,
+                            onClick = { currentDestination = destination },
+                            icon = { Icon(destination.icon, contentDescription = destination.label) },
+                            label = { Text(destination.label, maxLines = 1) }
+                        )
+                    }
+                }
             }
         ) { innerPadding ->
             Column(
@@ -781,7 +933,8 @@ fun GertieApp(
                             },
                             onSubmitMomentScores = { patrolId, juryMoment, momentMap ->
                                 viewModel.submitMomentScores(patrolId, juryMoment, momentMap)
-                            }
+                            },
+                            onShowMessage = showSnackbar
                         )
                     }
 

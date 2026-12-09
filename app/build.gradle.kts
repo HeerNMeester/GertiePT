@@ -52,6 +52,7 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
 
     implementation("io.coil-kt:coil-compose:2.6.0")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

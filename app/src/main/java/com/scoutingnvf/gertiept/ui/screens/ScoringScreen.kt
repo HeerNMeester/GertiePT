@@ -24,6 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Remove
@@ -35,10 +37,13 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -79,6 +84,7 @@ fun ScoringScreen(
     getScore: (patrolId: String, aspectId: String) -> ScoreEntry?,
     onSubmitScore: (patrolId: String, aspectId: String, points: Int, notes: String) -> Unit,
     onSubmitMomentScores: (patrolId: String, juryMoment: String, momentScoresMap: Map<String, Pair<Int, String>>) -> Unit = { _, _, _ -> },
+    onShowMessage: ((message: String, actionLabel: String?, onAction: (() -> Unit)?) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -118,6 +124,7 @@ fun ScoringScreen(
             getScore = getScore,
             onSubmitScore = onSubmitScore,
             onSubmitMomentScores = onSubmitMomentScores,
+            onShowMessage = onShowMessage,
             onBack = { selectedJuryMoment = null },
             modifier = modifier
         )
@@ -181,7 +188,7 @@ fun ScoringScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.elevatedCardColors(
-                        containerColor = if (isComplete) Color(0xFFE8F5E9) else MaterialTheme.colorScheme.surfaceContainer
+                        containerColor = if (isComplete) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
                     )
                 ) {
                     Row(
@@ -195,7 +202,7 @@ fun ScoringScreen(
                                 .width(6.dp)
                                 .height(50.dp)
                                 .clip(RoundedCornerShape(3.dp))
-                                .background(if (isComplete) Color(0xFF2E7D32) else rainbowColor)
+                                .background(if (isComplete) MaterialTheme.colorScheme.primary else rainbowColor)
                         )
 
                         Spacer(modifier = Modifier.width(14.dp))
@@ -208,14 +215,14 @@ fun ScoringScreen(
                                 Icon(
                                     imageVector = if (isComplete) Icons.Default.CheckCircle else Icons.Default.Event,
                                     contentDescription = null,
-                                    tint = if (isComplete) Color(0xFF2E7D32) else rainbowColor,
+                                    tint = if (isComplete) MaterialTheme.colorScheme.primary else rainbowColor,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
                                     text = moment,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isComplete) Color(0xFF1B5E20) else MaterialTheme.colorScheme.onSurface
+                                    color = if (isComplete) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                 )
                             }
 
@@ -226,6 +233,19 @@ fun ScoringScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+
+                            val doneCount = (totalRequired - totalOpen).coerceAtLeast(0)
+                            val progress = if (totalRequired > 0) doneCount.toFloat() / totalRequired.toFloat() else 0f
+                            Spacer(modifier = Modifier.height(6.dp))
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp)),
+                                color = if (isComplete) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
                         }
 
                         Spacer(modifier = Modifier.width(8.dp))
@@ -234,8 +254,8 @@ fun ScoringScreen(
                             if (isComplete) {
                                 SuggestionChip(
                                     onClick = { selectedJuryMoment = moment },
-                                    label = { Text("🟢 Compleet", fontWeight = FontWeight.Bold, color = Color(0xFF1B5E20)) },
-                                    colors = SuggestionChipDefaults.suggestionChipColors(containerColor = Color(0xFFC8E6C9)),
+                                    label = { Text("🟢 Compleet", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer) },
+                                    colors = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                                     modifier = Modifier.height(28.dp)
                                 )
                             } else {
@@ -268,6 +288,7 @@ fun JuryMomentScoringDetailView(
     getScore: (patrolId: String, aspectId: String) -> ScoreEntry?,
     onSubmitScore: (patrolId: String, aspectId: String, points: Int, notes: String) -> Unit,
     onSubmitMomentScores: (patrolId: String, juryMoment: String, momentScoresMap: Map<String, Pair<Int, String>>) -> Unit,
+    onShowMessage: ((message: String, actionLabel: String?, onAction: (() -> Unit)?) -> Unit)? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -355,168 +376,201 @@ fun JuryMomentScoringDetailView(
                     )
                 }
 
-                // Regel 2: PaRoBa Selectie Dropdown
-                ExposedDropdownMenuBox(
-                    expanded = patrolDropdownExpanded,
-                    onExpandedChange = { patrolDropdownExpanded = !patrolDropdownExpanded },
-                    modifier = Modifier.fillMaxWidth()
+                // Regel 2: PaRoBa Selectie Dropdown met Vorige/Volgende snelknoppen
+                val currentPatrolIndex = patrols.indexOfFirst { it.id == selectedPatrol.id }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    val selectedTitle = selectedPatrol.displayTitle
-                    val displayText = if (isSelectedPatrolComplete)
-                        "$selectedTitle (✓)"
-                    else
-                        "$selectedTitle ($selectedOpenCount open)"
-
-                    OutlinedTextField(
-                        value = displayText,
-                        onValueChange = {},
-                        readOnly = true,
-                        singleLine = true,
-                        maxLines = 1,
-                        label = { Text("PaRoBa (${patrols.size})", maxLines = 1) },
-                        leadingIcon = {
-                            if (isSelectedPatrolComplete) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF2E7D32))
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(selectedPatrol.subcampColorHex))
-                                )
+                    FilledTonalIconButton(
+                        onClick = {
+                            if (currentPatrolIndex > 0) {
+                                selectedPatrolId = patrols[currentPatrolIndex - 1].id
                             }
                         },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = patrolDropdownExpanded) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = if (isSelectedPatrolComplete) Color(0xFFE8F5E9) else MaterialTheme.colorScheme.surface,
-                            unfocusedContainerColor = if (isSelectedPatrolComplete) Color(0xFFE8F5E9) else MaterialTheme.colorScheme.surface,
-                            focusedBorderColor = if (isSelectedPatrolComplete) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = if (isSelectedPatrolComplete) Color(0xFF81C784) else MaterialTheme.colorScheme.outline
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .menuAnchor()
-                            .fillMaxWidth()
-                    )
-
-                    ExposedDropdownMenu(
-                        expanded = patrolDropdownExpanded,
-                        onDismissRequest = { patrolDropdownExpanded = false }
+                        enabled = currentPatrolIndex > 0,
+                        modifier = Modifier.size(48.dp)
                     ) {
-                        if (uncompletedPatrols.isNotEmpty()) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = "⏳ Openstaand (${uncompletedPatrols.size})",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1
-                                    )
-                                },
-                                onClick = {},
-                                enabled = false
-                            )
+                        Icon(Icons.Default.ChevronLeft, contentDescription = "Vorige PaRoBa")
+                    }
 
-                            uncompletedPatrols.forEach { patrol ->
-                                val open = momentAspects.count { getScore(patrol.id, it.id) == null }
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(10.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color(patrol.subcampColorHex))
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = patrol.displayTitle,
-                                                    fontWeight = if (patrol.id == selectedPatrolId) FontWeight.Bold else FontWeight.Normal,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                            Text(
-                                                text = "$open open",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.error,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        selectedPatrolId = patrol.id
-                                        patrolDropdownExpanded = false
+                    Box(modifier = Modifier.weight(1f)) {
+                        ExposedDropdownMenuBox(
+                            expanded = patrolDropdownExpanded,
+                            onExpandedChange = { patrolDropdownExpanded = !patrolDropdownExpanded },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            val selectedTitle = selectedPatrol.displayTitle
+                            val displayText = if (isSelectedPatrolComplete)
+                                "$selectedTitle (✓)"
+                            else
+                                "$selectedTitle ($selectedOpenCount open)"
+
+                            OutlinedTextField(
+                                value = displayText,
+                                onValueChange = {},
+                                readOnly = true,
+                                singleLine = true,
+                                maxLines = 1,
+                                label = { Text("PaRoBa (${patrols.size})", maxLines = 1) },
+                                leadingIcon = {
+                                    if (isSelectedPatrolComplete) {
+                                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(selectedPatrol.subcampColorHex))
+                                        )
                                     }
-                                )
-                            }
-                        }
-
-                        if (uncompletedPatrols.isNotEmpty() && completedPatrols.isNotEmpty()) {
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        }
-
-                        if (completedPatrols.isNotEmpty()) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = "✓ Compleet (${completedPatrols.size})",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF2E7D32),
-                                        maxLines = 1
-                                    )
                                 },
-                                onClick = {},
-                                enabled = false
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = patrolDropdownExpanded) },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = if (isSelectedPatrolComplete) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                    unfocusedContainerColor = if (isSelectedPatrolComplete) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                    focusedBorderColor = if (isSelectedPatrolComplete) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = if (isSelectedPatrolComplete) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .menuAnchor()
+                                    .fillMaxWidth()
                             )
 
-                            completedPatrols.forEach { patrol ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = Icons.Default.CheckCircle,
-                                                    contentDescription = null,
-                                                    tint = Color(0xFF2E7D32),
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = patrol.displayTitle,
-                                                    fontWeight = if (patrol.id == selectedPatrolId) FontWeight.Bold else FontWeight.Normal,
-                                                    color = Color(0xFF1B5E20),
-                                                    maxLines = 1
-                                                )
-                                            }
+                            ExposedDropdownMenu(
+                                expanded = patrolDropdownExpanded,
+                                onDismissRequest = { patrolDropdownExpanded = false }
+                            ) {
+                                if (uncompletedPatrols.isNotEmpty()) {
+                                    DropdownMenuItem(
+                                        text = {
                                             Text(
-                                                text = "✓",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFF2E7D32),
+                                                text = "⏳ Openstaand (${uncompletedPatrols.size})",
+                                                style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
                                                 maxLines = 1
                                             )
-                                        }
-                                    },
-                                    onClick = {
-                                        selectedPatrolId = patrol.id
-                                        patrolDropdownExpanded = false
-                                    },
-                                    modifier = Modifier.background(Color(0xFFF1F8E9))
-                                )
+                                        },
+                                        onClick = {},
+                                        enabled = false
+                                    )
+
+                                    uncompletedPatrols.forEach { patrol ->
+                                        val open = momentAspects.count { getScore(patrol.id, it.id) == null }
+                                        DropdownMenuItem(
+                                            text = {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(10.dp)
+                                                                .clip(CircleShape)
+                                                                .background(Color(patrol.subcampColorHex))
+                                                        )
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Text(
+                                                            text = patrol.displayTitle,
+                                                            fontWeight = if (patrol.id == selectedPatrolId) FontWeight.Bold else FontWeight.Normal,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = "$open open",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.error,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            },
+                                            onClick = {
+                                                selectedPatrolId = patrol.id
+                                                patrolDropdownExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+
+                                if (uncompletedPatrols.isNotEmpty() && completedPatrols.isNotEmpty()) {
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                }
+
+                                if (completedPatrols.isNotEmpty()) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = "✓ Compleet (${completedPatrols.size})",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 1
+                                            )
+                                        },
+                                        onClick = {},
+                                        enabled = false
+                                    )
+
+                                    completedPatrols.forEach { patrol ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.CheckCircle,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(14.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Text(
+                                                            text = patrol.displayTitle,
+                                                            fontWeight = if (patrol.id == selectedPatrolId) FontWeight.Bold else FontWeight.Normal,
+                                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = "✓",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            },
+                                            onClick = {
+                                                selectedPatrolId = patrol.id
+                                                patrolDropdownExpanded = false
+                                            },
+                                            modifier = Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+                                        )
+                                    }
+                                }
                             }
                         }
+                    }
+
+                    FilledTonalIconButton(
+                        onClick = {
+                            if (currentPatrolIndex >= 0 && currentPatrolIndex < patrols.size - 1) {
+                                selectedPatrolId = patrols[currentPatrolIndex + 1].id
+                            }
+                        },
+                        enabled = currentPatrolIndex >= 0 && currentPatrolIndex < patrols.size - 1,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.ChevronRight, contentDescription = "Volgende PaRoBa")
                     }
                 }
             }
@@ -581,14 +635,24 @@ fun JuryMomentScoringDetailView(
                             momentMap[aspect.id] = Pair(pts, nts)
                         }
                         onSubmitMomentScores(selectedPatrol.id, juryMoment, momentMap)
-                        Toast.makeText(
-                            context,
-                            "Scores opgeslagen voor ${selectedPatrol.displayTitle} ($juryMoment)!",
-                            Toast.LENGTH_SHORT
-                        ).show()
+
+                        val nextOpenPatrol = uncompletedPatrols.firstOrNull { it.id != selectedPatrol.id }
+                        val msg = "Scores opgeslagen voor ${selectedPatrol.displayTitle} ($juryMoment)!"
+
+                        if (onShowMessage != null) {
+                            if (nextOpenPatrol != null) {
+                                onShowMessage(msg, "Volgende open →") {
+                                    selectedPatrolId = nextOpenPatrol.id
+                                }
+                            } else {
+                                onShowMessage(msg, null, null)
+                            }
+                        } else {
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
                     },
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32), contentColor = Color.White)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
@@ -622,7 +686,7 @@ fun AspectScoreCard(
     val isScored = existingScore != null
 
     val onderdeelColor = Color(getOnderdeelColorHex(aspect.category))
-    val cardBgColor = if (isScored) Color(0xFFE8F5E9) else MaterialTheme.colorScheme.surface
+    val cardBgColor = if (isScored) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surface
 
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
@@ -757,6 +821,35 @@ fun AspectScoreCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
                         color = onderdeelColor
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val halfPoints = aspect.maxPoints / 2
+                    FilterChip(
+                        selected = draftPoints == 0,
+                        onClick = { onPointsChange(0) },
+                        label = { Text("0 pt", style = MaterialTheme.typography.labelSmall) },
+                        modifier = Modifier.height(26.dp)
+                    )
+                    if (aspect.maxPoints > 1) {
+                        FilterChip(
+                            selected = draftPoints == halfPoints,
+                            onClick = { onPointsChange(halfPoints) },
+                            label = { Text("50% ($halfPoints pt)", style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.height(26.dp)
+                        )
+                    }
+                    FilterChip(
+                        selected = draftPoints == aspect.maxPoints,
+                        onClick = { onPointsChange(aspect.maxPoints) },
+                        label = { Text("Max (${aspect.maxPoints} pt)", style = MaterialTheme.typography.labelSmall) },
+                        modifier = Modifier.height(26.dp)
                     )
                 }
 
