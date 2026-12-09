@@ -2,6 +2,7 @@ package com.scoutingnvf.gertiept.ui.screens.admin
 
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +72,40 @@ fun generateQrCodeBitmap(content: String, width: Int = 500, height: Int = 500): 
         bmp
     } catch (_: Exception) {
         null
+    }
+}
+
+fun shareOrCopyQrCodeImage(context: android.content.Context, bitmap: Bitmap, title: String, copyOnly: Boolean) {
+    try {
+        val cachePath = java.io.File(context.cacheDir, "images")
+        cachePath.mkdirs()
+        val file = java.io.File(cachePath, "qr_code.png")
+        val stream = java.io.FileOutputStream(file)
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+        stream.close()
+
+        val contentUri: Uri = androidx.core.content.FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file
+        )
+
+        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val clip = android.content.ClipData.newUri(context.contentResolver, title, contentUri)
+        clipboard.setPrimaryClip(clip)
+
+        if (copyOnly) {
+            Toast.makeText(context, "QR-afbeelding gekopieerd naar klembord!", Toast.LENGTH_SHORT).show()
+        } else {
+            val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(android.content.Intent.EXTRA_STREAM, contentUri)
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(android.content.Intent.createChooser(shareIntent, "Deel QR-code afbeelding"))
+        }
+    } catch (e: Exception) {
+        Toast.makeText(context, "Fout bij verwerken QR-afbeelding: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
     }
 }
 
@@ -216,6 +251,32 @@ fun FirebaseShareEnvironmentCard(
                                     .size(240.dp)
                                     .padding(12.dp)
                             )
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Button(
+                                onClick = {
+                                    shareOrCopyQrCodeImage(ctx, qrBitmap, activeTenantConfig.name.ifBlank { "GERTIE-PT" }, copyOnly = true)
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Kopieer QR", style = MaterialTheme.typography.labelSmall)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    shareOrCopyQrCodeImage(ctx, qrBitmap, activeTenantConfig.name.ifBlank { "GERTIE-PT" }, copyOnly = false)
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Deel QR", style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     } else {
                         Text("QR-code kon niet gegenereerd worden.", color = MaterialTheme.colorScheme.error)

@@ -1096,8 +1096,13 @@ function renderAdmin(wrapper) {
                     </button>
                 </div>
                 <div id="webQrCodeContainer" style="display:none; text-align:center; margin-top:12px; padding:16px; background:#ffffff; border-radius:12px; border:1px solid var(--gp-border);">
-                    <img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(connectUrl)}" alt="QR-code Koppel-link" style="width:200px; height:200px; display:block; margin:0 auto;">
+                    <img id="webQrImgElement" src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(connectUrl)}" alt="QR-code Koppel-link" style="width:200px; height:200px; display:block; margin:0 auto;">
                     <div style="font-size:12px; color:#333; margin-top:8px; font-weight:bold;">Scan met GERTIE-PT QR-scanner op je telefoon</div>
+                    <div style="margin-top:10px; display:flex; gap:8px; justify-content:center;">
+                        <button class="btn-primary" style="width:auto; padding:6px 14px; font-size:12px;" onclick="copyWebQrImageToClipboard()">
+                            <span class="material-icons" style="font-size:16px; vertical-align:middle;">content_copy</span> Kopieer QR Afbeelding
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -1144,6 +1149,21 @@ function renderAdmin(wrapper) {
 function toggleWebQrDisplay() {
     const el = document.getElementById('webQrCodeContainer');
     if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+async function copyWebQrImageToClipboard() {
+    try {
+        const img = document.getElementById('webQrImgElement');
+        if (!img) return;
+        const response = await fetch(img.src);
+        const blob = await response.blob();
+        await navigator.clipboard.write([
+            new ClipboardItem({ [blob.type]: blob })
+        ]);
+        showToast('QR-code afbeelding gekopieerd naar klembord!', 'success');
+    } catch (e) {
+        showToast('Kopiëren van afbeelding mislukt. Gebruik rechtermuisklik -> Afbeelding kopiëren.', 'info');
+    }
 }
 
 function openPatrolModal(patrolId) {
