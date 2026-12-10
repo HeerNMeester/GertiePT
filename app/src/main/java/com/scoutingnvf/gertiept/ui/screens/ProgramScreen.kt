@@ -362,7 +362,7 @@ fun ProgramScreen(
                                                 )
                                             },
                                             colors = SuggestionChipDefaults.suggestionChipColors(
-                                                containerColor = Color(0xFFC8E6C9)
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer
                                             ),
                                             modifier = Modifier.height(28.dp)
                                         )

@@ -789,7 +789,7 @@ fun AspectScoreCard(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .background(if (isScored) Color(0xFFC8E6C9) else MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .background(if (isScored) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
                     ) {
                         Icon(Icons.Default.Remove, contentDescription = "Verlagen", modifier = Modifier.size(16.dp))
                     }
@@ -810,7 +810,7 @@ fun AspectScoreCard(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .background(if (isScored) Color(0xFFC8E6C9) else MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .background(if (isScored) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "Verhogen", modifier = Modifier.size(16.dp))
                     }

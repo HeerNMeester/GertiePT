@@ -360,7 +360,11 @@ fun GertieApp(
                 isOnlineState.value = true
             }
             override fun onLost(network: android.net.Network) {
-                isOnlineState.value = false
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    val activeNetwork = connectivityManager?.activeNetwork
+                    val caps = connectivityManager?.getNetworkCapabilities(activeNetwork)
+                    isOnlineState.value = caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+                }
             }
         }
         val request = android.net.NetworkRequest.Builder()

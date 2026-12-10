@@ -1028,7 +1028,7 @@ class CampViewModel : ViewModel() {
             edition.programs.forEach { edRef.collection("programs").document(it.id).set(it) }
             edition.patrols.forEach { edRef.collection("patrols").document(it.id).set(it) }
             edition.scores.forEach { edRef.collection("scores").document(it.id).set(it) }
-            edition.categoryWeights.forEach { edRef.collection("categoryWeights").document(it.categoryName).set(it) }
+            edition.categoryWeights.forEach { edRef.collection("categoryWeights").document(it.categoryName.replace("/", "_")).set(it) }
         } catch (_: Exception) {}
     }
 
@@ -1945,7 +1945,7 @@ class CampViewModel : ViewModel() {
         try {
             val edRef = db.collection("editions").document(_activeEditionId.value)
             val cwRef = edRef.collection("categoryWeights")
-            weights.forEach { cwRef.document(it.categoryName).set(it) }
+            weights.forEach { cwRef.document(it.categoryName.replace("/", "_")).set(it) }
             edRef.collection("data").document("weights").set(WeightsBundle(weights))
         } catch (_: Exception) {}
         recalculateAllTotalScores()
@@ -1959,10 +1959,10 @@ class CampViewModel : ViewModel() {
             val cwRef = edRef.collection("categoryWeights")
             current.forEach { old ->
                 if (SampleData.defaultCategoryWeights.none { it.categoryName == old.categoryName }) {
-                    cwRef.document(old.categoryName).delete()
+                    cwRef.document(old.categoryName.replace("/", "_")).delete()
                 }
             }
-            SampleData.defaultCategoryWeights.forEach { cwRef.document(it.categoryName).set(it) }
+            SampleData.defaultCategoryWeights.forEach { cwRef.document(it.categoryName.replace("/", "_")).set(it) }
             edRef.collection("data").document("weights").set(WeightsBundle(SampleData.defaultCategoryWeights))
         } catch (_: Exception) {}
         recalculateAllTotalScores()

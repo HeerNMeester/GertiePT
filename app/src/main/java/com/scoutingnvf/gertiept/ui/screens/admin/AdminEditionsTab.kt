@@ -196,7 +196,7 @@ fun CampEditionsAdminTab(
                                     } else {
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
-                                            color = if (isActive) Color(0xFFC8E6C9) else MaterialTheme.colorScheme.primaryContainer,
+                                            color = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primaryContainer,
                                             modifier = Modifier.size(36.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
@@ -221,7 +221,7 @@ fun CampEditionsAdminTab(
                                     SuggestionChip(
                                         onClick = {},
                                         label = { Text("🟢 ACTIEF KAMP", fontWeight = FontWeight.Bold, color = Color(0xFF1B5E20)) },
-                                        colors = SuggestionChipDefaults.suggestionChipColors(containerColor = Color(0xFFC8E6C9)),
+                                        colors = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                                         modifier = Modifier.height(26.dp)
                                     )
                                 } else {

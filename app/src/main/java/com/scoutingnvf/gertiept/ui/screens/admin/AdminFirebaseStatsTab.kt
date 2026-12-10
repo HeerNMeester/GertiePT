@@ -80,9 +80,9 @@ fun shareOrCopyQrCodeImage(context: android.content.Context, bitmap: Bitmap, tit
         val cachePath = java.io.File(context.cacheDir, "images")
         cachePath.mkdirs()
         val file = java.io.File(cachePath, "qr_code.png")
-        val stream = java.io.FileOutputStream(file)
-        bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-        stream.close()
+        java.io.FileOutputStream(file).use { stream ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+        }
 
         val contentUri: Uri = androidx.core.content.FileProvider.getUriForFile(
             context,
@@ -90,17 +90,17 @@ fun shareOrCopyQrCodeImage(context: android.content.Context, bitmap: Bitmap, tit
             file
         )
 
-        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        val clip = android.content.ClipData.newUri(context.contentResolver, title, contentUri)
-        clipboard.setPrimaryClip(clip)
-
         if (copyOnly) {
+            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val clip = android.content.ClipData.newUri(context.contentResolver, title, contentUri)
+            clipboard.setPrimaryClip(clip)
             Toast.makeText(context, "QR-afbeelding gekopieerd naar klembord!", Toast.LENGTH_SHORT).show()
         } else {
             val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(android.content.Intent.EXTRA_STREAM, contentUri)
                 addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                clipData = android.content.ClipData.newRawUri(title, contentUri)
             }
             context.startActivity(android.content.Intent.createChooser(shareIntent, "Deel QR-code afbeelding"))
         }

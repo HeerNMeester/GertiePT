@@ -683,12 +683,15 @@ function adminImportCategoryWeightsCsv(csvContent) {
         categoryWeights = newWeights;
         const edRef = db.collection("editions").doc(activeEditionId);
         const cwRef = edRef.collection("categoryWeights");
-        categoryWeights.forEach(cw => cwRef.doc(cw.categoryName).set(cw));
+        categoryWeights.forEach(cw => cwRef.doc(cw.categoryName.replace(/\//g, '_')).set(cw));
         edRef.collection("data").doc("weights").set({ list: categoryWeights });
-        alert(`Succesvol ${importedCount} categorieën & sleutel-percentages geïmporteerd!`);
+
+        trackWebWrite(importedCount);
+        recalculateTotalScores(true);
+        showToast(`Succesvol ${importedCount} categorieën & sleutel-percentages geïmporteerd!`, "success");
         render();
     } else {
-        alert("Geen geldige categorieën gevonden in de CSV data.");
+        showToast("Geen geldige categorieën gevonden in de CSV data.", "error");
     }
 }
 
@@ -842,10 +845,11 @@ function adminResetCategoryWeightsToDefault() {
         { categoryName: "Rust", percentage: 2.0 }
     ];
     const cwRef = db.collection("editions").doc(activeEditionId).collection("categoryWeights");
-    categoryWeights.forEach(cw => cwRef.doc(cw.categoryName).set(cw));
+    categoryWeights.forEach(cw => cwRef.doc(cw.categoryName.replace(/\//g, '_')).set(cw));
     trackWebWrite(categoryWeights.length);
     syncWeightsBundle();
-    alert("Wegingen hersteld naar standaard!");
+    recalculateTotalScores(true);
+    showToast("Wegingen hersteld naar standaard!", "success");
     render();
 }
 
@@ -1843,6 +1847,7 @@ function closeModal() {
     if (container) {
         container.style.display = 'none';
         container.innerHTML = '';
+        container.className = '';
     }
 }
 
